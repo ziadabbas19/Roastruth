@@ -3,7 +3,8 @@
 module.exports = {
     async up(queryInterface) {
         await queryInterface.sequelize.transaction(async transaction => {
-            await queryInterface.sequelize.query(`
+            await queryInterface.sequelize.query(
+                `
                 CREATE TABLE users (
                     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
                     username varchar(64) NOT NULL UNIQUE,
@@ -47,7 +48,9 @@ module.exports = {
                 CREATE UNIQUE INDEX sessions_active_family_idx ON refresh_sessions (family_id)
                     WHERE revoked_at IS NULL;
                 CREATE INDEX sessions_user_idx ON refresh_sessions (user_id);
-            `, { transaction });
+            `,
+                { transaction }
+            );
         });
     },
 

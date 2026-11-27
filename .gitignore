@@ -24,3 +24,13 @@ coverage/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Next.js generated files
+next-env.d.ts
+*.tsbuildinfo
+
+# Playwright artifacts
+playwright-report/
+test-results/
+playwright/.cache/
+playwright/.auth/

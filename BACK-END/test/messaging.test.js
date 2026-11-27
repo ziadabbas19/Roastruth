@@ -5,34 +5,33 @@ const createApp = require('../app');
 
 async function serve(t, overrides = {}) {
     const messages = [];
-    const service = {
-        async createUser(name) {
-            assert.equal(name, 'Member');
-            return 'f00dcafe';
-        },
+    const messaging = {
         async deliverMessage(link, content) {
             if (link !== 'f00dcafe') return false;
             messages.push({ link, content });
             return true;
-        },
-        ...overrides
+        }
     };
-    const server = createApp(service).listen(0, '127.0.0.1');
+    const auth = { authenticate: async () => null, ...overrides };
+    const config = { production: true, origins: new Set(['https://example.test']) };
+    const server = createApp({ messaging, auth, config }).listen(0, '127.0.0.1');
     await once(server, 'listening');
     t.after(() => new Promise(resolve => server.close(resolve)));
     const url = `http://127.0.0.1:${server.address().port}`;
     const request = (path, options) => fetch(url + path, options);
-    const post = (path, data) => request(path, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
-    });
+    const post = (path, data) =>
+        request(path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Roastruth-Request': '1' },
+            body: JSON.stringify(data)
+        });
     return { request, post, messages };
 }
 
-test('profile creation preserves the share link and normalizes input', async t => {
+test('legacy profile creation is disabled', async t => {
     const { post } = await serve(t);
     const res = await post('/api/users', { username: ' Member ' });
-    assert.equal(res.status, 201);
-    assert.deepEqual(await res.json(), { message: 'User created', link: '/send/f00dcafe' });
+    assert.equal(res.status, 410);
 });
 
 test('both public submission paths deliver to the requested link', async t => {
@@ -50,30 +49,48 @@ test('both public submission paths deliver to the requested link', async t => {
     assert.equal(messages.at(-1).content, singleEmoji);
 });
 
-test('public links have no inbox reader and unimplemented private routes are closed', async t => {
+test('public links have no inbox reader and private routes require authentication', async t => {
     const { request } = await serve(t);
-    for (const path of ['/api/messaged/f00dcafe', '/api/messages/f00dcafe', '/api/me/messages']) {
+    for (const path of ['/api/messaged/f00dcafe', '/api/messages/f00dcafe']) {
         const res = await request(path);
         assert.equal(res.status, 404);
         assert.deepEqual(await res.json(), { error: 'Route not found.' });
     }
+    assert.equal((await request('/api/me/messages')).status, 401);
 });
 
 test('invalid fields, public links and out-of-range content are rejected before persistence', async t => {
     const { post, messages } = await serve(t);
     assert.equal((await post('/api/messages/invalid', { content: 'hello' })).status, 400);
-    for (const data of [{}, { content: '  ' }, { content: 'x'.repeat(2001) }, { content: 'hello', extra: true }]) {
+    for (const data of [
+        {},
+        { content: '  ' },
+        { content: 'x'.repeat(2001) },
+        { content: 'hello', extra: true }
+    ]) {
         assert.equal((await post('/api/messages/f00dcafe', data)).status, 400);
     }
     assert.deepEqual(messages, []);
-    assert.equal((await post('/api/users', { username: ' x ' })).status, 400);
+    assert.equal((await post('/api/auth/register', { username: ' x ' })).status, 400);
+    const account = { username: 'Member', email: 'member@example.test' };
+    for (const password of [' '.repeat(12), String.fromCodePoint(0x1f642).repeat(3)]) {
+        assert.equal((await post('/api/auth/register', { ...account, password })).status, 400);
+    }
 });
 
 test('parsing and content type errors use client error status codes', async t => {
     const { request, post } = await serve(t);
-    const path = '/api/users';
-    assert.equal((await request(path, { method: 'POST', body: 'plain text' })).status, 415);
-    assert.equal((await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })).status, 400);
+    const path = '/api/auth/register';
+    assert.equal(
+        (await request(path, { method: 'POST', headers: { 'X-Roastruth-Request': '1' }, body: 'plain text' }))
+            .status,
+        415
+    );
+    assert.equal(
+        (await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' }))
+            .status,
+        400
+    );
     assert.equal((await post(path, { username: 'x'.repeat(33 * 1024) })).status, 413);
 });
 
@@ -88,11 +105,42 @@ test('submission aliases share a single rate limit', async t => {
     assert.equal(messages.length, 5);
 });
 
-test('identifier conflicts produce a sanitized conflict response', async t => {
-    const { post } = await serve(t, {
-        async createUser() { throw Object.assign(new Error('internal detail'), { name: 'SequelizeUniqueConstraintError' }); }
+test('browser security requires the CSRF header and allowed origins', async t => {
+    const { request } = await serve(t);
+    const path = '/api/auth/login';
+    assert.equal((await request(path, { method: 'POST' })).status, 403);
+    const rejected = await request(path, {
+        method: 'POST',
+        headers: { Origin: 'https://other.test', 'X-Roastruth-Request': '1' }
     });
-    const res = await post('/api/users', { username: 'Member' });
-    assert.equal(res.status, 409);
-    assert.deepEqual(await res.json(), { error: 'The requested identifier is already in use.' });
+    assert.equal(rejected.status, 403);
+    assert.equal(rejected.headers.get('access-control-allow-origin'), null);
+    const allowed = await request(path, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://example.test', 'Access-Control-Request-Method': 'POST' }
+    });
+    assert.equal(allowed.headers.get('access-control-allow-origin'), 'https://example.test');
+    assert.equal(allowed.headers.get('access-control-allow-credentials'), 'true');
+    assert.equal(allowed.headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('login rate limiting and secure cookie settings', async t => {
+    const { post } = await serve(t, {
+        async login() {
+            return { access: 'sample', refresh: 'sample', expiresAt: new Date(Date.now() + 60000) };
+        }
+    });
+    const account = { username: 'Member', password: 'sample password' };
+    for (let i = 0; i < 10; i++) {
+        const res = await post('/api/auth/login', account);
+        assert.equal(res.status, 200);
+        const cookies = res.headers.getSetCookie();
+        assert.equal(cookies.length, 2);
+        for (const cookie of cookies) {
+            assert.match(cookie, /^__Host-/);
+            assert.match(cookie, /Path=\/;/);
+            assert.match(cookie, /HttpOnly; Secure; SameSite=Strict/);
+        }
+    }
+    assert.equal((await post('/api/auth/login', account)).status, 429);
 });

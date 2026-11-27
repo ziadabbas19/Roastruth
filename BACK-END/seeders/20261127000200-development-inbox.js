@@ -12,12 +12,28 @@ module.exports = {
     async up(queryInterface) {
         checkEnvironment();
         await queryInterface.sequelize.transaction(async transaction => {
-            await queryInterface.bulkInsert('users', [{
-                id: userId, username: 'Sample Inbox', public_link_id: linkId
-            }], { transaction });
-            await queryInterface.bulkInsert('messages', [{
-                id: messageId, recipient_id: userId, content: 'A sample anonymous message.'
-            }], { transaction });
+            await queryInterface.bulkInsert(
+                'users',
+                [
+                    {
+                        id: userId,
+                        username: 'Sample Inbox',
+                        public_link_id: linkId
+                    }
+                ],
+                { transaction }
+            );
+            await queryInterface.bulkInsert(
+                'messages',
+                [
+                    {
+                        id: messageId,
+                        recipient_id: userId,
+                        content: 'A sample anonymous message.'
+                    }
+                ],
+                { transaction }
+            );
         });
     },
 
@@ -31,10 +47,16 @@ module.exports = {
                 { bind: [userId, linkId], transaction }
             );
             if (!users.length) throw new Error('The sample profile could not be identified.');
-            const [sessions] = await db.query('SELECT id FROM refresh_sessions WHERE user_id = $1 LIMIT 1',
-                { bind: [userId], transaction });
+            const [sessions] = await db.query('SELECT id FROM refresh_sessions WHERE user_id = $1 LIMIT 1', {
+                bind: [userId],
+                transaction
+            });
             if (sessions.length) throw new Error('Sample profile has active or historical sessions.');
-            await queryInterface.bulkDelete('messages', { id: messageId, recipient_id: userId }, { transaction });
+            await queryInterface.bulkDelete(
+                'messages',
+                { id: messageId, recipient_id: userId },
+                { transaction }
+            );
             await queryInterface.bulkDelete('users', { id: userId, public_link_id: linkId }, { transaction });
         });
     }

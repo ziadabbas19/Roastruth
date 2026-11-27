@@ -1,35 +1,68 @@
 # Roastruth backend
 
-This Express service creates public messaging links and accepts anonymous messages into PostgreSQL. Public links grant submission access only. A profile created by the current API has no login credential. Inbox reading is disabled until authenticated ownership is available.
+Roastruth accepts anonymous messages at public messaging links and provides a private, account-scoped inbox. A previously created link continues to accept messages according to its reception settings. Existing profiles without credentials remain in the database. A username or public link cannot claim those profiles.
 
 ## Configuration and startup
 
-Use Node.js 22 and PostgreSQL 13 or later. Run commands from this directory. Configure an empty, dedicated database and role. Set `DATABASE_URL` in the environment or in a private `.env` file using `.env.example` as a template. Keep credentials out of source control. Set `NODE_ENV` explicitly to `development`, `test`, or `production`. Test mode reads only `TEST_DATABASE_URL`. `DB_POOL_MAX` defaults to five connections per process.
+Use Node.js 22.13 or later in the 22 series and a dedicated UTF-8 PostgreSQL 13 or later database. Run the following commands from this directory.
 
-Install the locked dependencies with `npm ci`. Run `npm run db:status`, then `npm run db:migrate` once per release from a single migration job. Run `npm start` after the migration succeeds. Startup verifies the migration before opening the HTTP port. Production connections require TLS and verify the database certificate. A private certificate authority must be trusted by the Node.js runtime. Development and test connections can use a private Unix socket through an absolute, URL-encoded `host` query parameter.
+- Set `NODE_ENV` to `development`, `test`, or `production`.
+- Set `DATABASE_URL` to the PostgreSQL connection URL. Test mode uses `TEST_DATABASE_URL` only. For a private development or test Unix socket, set the URL's `host` query parameter to the absolute, URL-encoded socket directory.
+- Set `JWT_SECRET` to an unpadded base64url value containing at least 32 random bytes. Generate a value for each environment and store it privately. For example, this command puts a generated value in the current shell environment without echoing it:
 
-## Public API
+    ```sh
+    export JWT_SECRET="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")"
+    ```
 
-JSON requests have a 32 KiB body limit. Each route group allows five requests per client IP per minute, per process. The two submission URLs share one limit. The default network configuration uses the direct peer address. A deployment behind a reverse proxy requires a reviewed trusted-proxy configuration.
+- Set `ALLOWED_ORIGINS` to a comma-separated list of exact browser origins, including the app origin for same-origin browser writes. Production origins require HTTPS. Cookie-authenticated browser clients must be same-site with the API. Cross-origin same-site clients must use credentialed fetch and be on the allowlist.
+- `PORT` defaults to 9000 and `DB_POOL_MAX` defaults to five connections per process. Production PostgreSQL connections require TLS with certificate verification.
 
-| Method and route | JSON body | Success |
-| --- | --- | --- |
-| POST /api/users | `{"username":"Sample Member"}` | 201 with `message` and a relative `/send/{publicLinkId}` link |
-| POST /api/messages/{publicLinkId} | `{"content":"Your message"}` | 201 with `{"message":"Message sent anonymously"}` |
-| POST /api/messaged/{publicLinkId} | Same as above | Existing submission URL with the same response |
+Run `npm ci`, `npm run db:migrate` once per release from a single migration job, and then `npm start`. Use `npm run db:status` to inspect migration status. Startup checks both required migrations before listening. Environment files are local.
 
-After trimming outer whitespace, names are limited to 64 Unicode code points and messages to 2000. Minimum lengths retain the original JavaScript string-length rules of three UTF-16 units for names and two for messages. A single supplementary-plane emoji remains a valid message. Use a UTF-8 database for Unicode content. Usernames are case-sensitive. New links use a random UUID. Submission also recognizes the previous eight-character hexadecimal format. The service stores the recipient, message content, creation time and message ID. The rate limiter temporarily uses the direct peer address in memory. A separate frontend is required to serve the public share page.
+## API and browser sessions
 
-Errors have an `error` string. Invalid input produces 400, unsupported content type 415, oversized requests 413, duplicate identifiers 409, a missing recipient or route 404, and rate limiting 429. Both public GET variants return 404.
+The [OpenAPI specification](openapi.json) lists endpoint contracts. Requests with JSON bodies have a 32 KiB limit. The legacy public submission route `POST /api/messaged/{linkId}` remains an alias for `POST /api/messages/{linkId}`. The former username-only creation route returns 410.
 
-## Database changes and recovery
+Registration returns a uniform 202 response for new and duplicate identifiers. The login endpoint accepts a password and either the case-sensitive username or normalized email. Email addresses are unverified at this stage. Passwords are hashed with bcrypt at cost 12 and accepted with at least 12 characters and a maximum of 72 UTF-8 bytes. Login responses contain the account's ID, username and share link. Browser tokens are delivered in HttpOnly, SameSite=Strict cookies and use the Secure flag and `__Host-` prefix in production.
 
-The schema migration creates users, anonymous messages, and refresh session storage in one transaction. The inbox index orders each recipient's messages by creation time and ID. Session storage accepts a unique 32-byte digest and one unrevoked token per family. Token issuance and rotation require a subsequent authentication implementation.
+Browser writes to authentication and private account routes require `X-Roastruth-Request: 1`. If an Origin header is present, it must match the allowlist. Responses for private routes use `Cache-Control: no-store`. Access tokens expire after five minutes. Refresh tokens expire 30 days after login, including after rotation. Clients should serialize refreshes across requests and tabs. Reuse of a rotated token revokes its family, including the token returned by the winning request during a concurrent refresh. Logout invalidates the current family. Logout from all devices revokes all families for the account. In-flight requests that already passed authentication can finish.
 
-For a clean development database, set `NODE_ENV=development` and run `npm run db:seed` after migrating. Seeder history is stored in PostgreSQL. `npm run db:unseed` removes the identified sample rows in one transaction. Additional messages or sessions associated with the sample profile prevent its removal.
+Authentication and sending limits use the direct client IP and are local to each process. The public aliases share five submissions per minute. Registration allows five requests per minute, login ten, refresh thirty, logout thirty, and logout from all devices ten. Link regeneration allows five per minute. A deployment behind a reverse proxy needs a reviewed trusted-proxy and rate-limiting setup. No sender IP, device data or identifier is persisted with messages.
 
-Back up any database containing records and verify the restore in isolation before schema changes. The foundation rollback command (`npm run db:rollback`) takes a table lock and refuses to remove populated tables. For a clean test database, undo the sample data, roll back, migrate again, and check migration status. For a database with real writes, preserve it, restore the backup separately, and reconcile writes before redirecting traffic. The application does not synchronize or reset the schema at startup. It does not import or change MongoDB.
+The default inbox excludes archived messages. The unread count and bulk read endpoint apply to this active inbox. Marking a message archived preserves its read status. Pagination uses a stable timestamp and UUID order, including PostgreSQL microseconds. Keep folder, status and sort the same between pages. A profile is private by default. Users can publish their display name, bio, username and reception state. Reception can be paused independently of profile visibility. Rotating the public link retires the old link for both sending and public profile access.
 
-## Verification
+## Email verification and account recovery design
 
-`npm test` runs HTTP contract tests on an ephemeral loopback port with an in-memory persistence double. `npm run test:postgres` runs integration tests using local PostgreSQL server tools (`initdb` and `pg_ctl`) as a non-root user. It creates a new private cluster and socket inside this directory, overrides database settings for the test processes, and removes its own cluster after shutdown. A filesystem supporting PostgreSQL permissions and Unix sockets is required.
+Email is a login identifier when accompanied by the password. Verification and recovery require proof of mailbox possession and are pending approval of a delivery integration. Until then, an unverified address can occupy a unique email slot and no self-service recovery is available. Uniform responses reduce direct account enumeration. Immediate password-based activation still leaves registration state open to inference.
+
+- Before enabling delivery, add a purpose-specific token table referencing the user and the intended email. Use a cryptographically random opaque token, store only its digest, and record issuance, expiration and consumption. Use a unique digest and a lookup index for outstanding tokens. Bind verification to the normalized address and issue a new challenge after a change.
+- Rate-limit requests by IP and identifier. Use uniform responses and avoid returning token details. Construct email links from a configured HTTPS origin. Deliver the token only to the mailbox, keep it out of logs, and require an explicit POST confirmation to consume it.
+- Consume a token once inside a transaction that checks the digest, purpose, expiration, address and account state. Verification sets `email_verified_at`. Recovery is available only for verified addresses. A successful password reset replaces the hash and revokes all session families in the same transaction.
+- Decide how unverified email reservations expire and how changes to verified addresses are confirmed before a public launch. Profiles without credentials require independent proof of ownership and have no public adoption endpoint.
+
+## Database and verification
+
+Run `npm run db:seed` only in an isolated development or test environment. The seeder uses synthetic data with fixed identifiers. `npm run db:unseed` removes its sample rows in a transaction and refuses to remove profiles with dependent data.
+
+The account migration preserves prior profiles and messages. Its rollback refuses to discard any populated account, inbox or refresh-session state introduced by the release. Back up and verify a restore on an isolated database before changes to persistent data. If a rollback would discard state, use a reviewed forward correction or restore separately and reconcile later writes before redirecting traffic. Startup never synchronizes schemas or imports legacy database records.
+
+`npm test` runs HTTP contract tests on loopback. `npm run test:postgres` requires local PostgreSQL server tools and a non-root user. It creates and removes a private cluster inside the project and verifies migrations, authentication and messaging. `npm run lint` checks JavaScript. Use `npm run format:check` to check formatting.
+
+## Moderator provisioning
+
+Use a dedicated account and verify the operator's identity through an approved channel before assigning access. Obtain the account UUID through the authorized operator workflow. A public messaging link, username, or unverified email address is insufficient evidence of ownership. Run provisioning only on the intended database, using the authorized database operator role.
+
+Set the `account_id` variable in a trusted interactive `psql` session to the agreed account UUID. Confirm that the statement returns the intended ID.
+
+```sql
+BEGIN;
+INSERT INTO moderators (user_id)
+SELECT id FROM users
+WHERE id = :'account_id'::uuid AND email IS NOT NULL AND password_hash IS NOT NULL
+RETURNING user_id;
+COMMIT;
+```
+
+To revoke moderation access, the operator can remove the membership row by account UUID. Past decision events retain the responsible account ID. Access is checked for every queue, detail, and decision request. The queue returns report metadata, and the detail route returns only the reported text and optional note. Moderators cannot browse recipients' inboxes. Reports and decisions remain in the database after the original message is deleted. Set a retention policy and define secure removal before enabling public moderation operations.
+
+Public submissions share a five-per-minute IP budget and a 50-per-minute public-link budget per process. Reporting allows ten requests per authenticated account per minute. Moderator queue and detail requests each allow 60 per account per minute, and decisions allow 20. These in-memory limits are local to each process.

@@ -10,17 +10,24 @@ function databaseConfig(env = process.env) {
     } catch {
         throw new Error(`A valid ${setting} is required.`);
     }
-    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.username ||
-        !/^\/[^/]+$/.test(url.pathname) || url.hash) {
+    if (
+        !['postgres:', 'postgresql:'].includes(url.protocol) ||
+        !url.hostname ||
+        !url.username ||
+        !/^\/[^/]+$/.test(url.pathname) ||
+        url.hash
+    ) {
         throw new Error(`Invalid ${setting}.`);
     }
 
     const socket = url.searchParams.get('host');
     const sslMode = url.searchParams.get('sslmode') || (mode === 'production' ? 'verify-full' : 'disable');
-    if ([...url.searchParams.keys()].some(key => !['host', 'sslmode'].includes(key)) ||
+    if (
+        [...url.searchParams.keys()].some(key => !['host', 'sslmode'].includes(key)) ||
         (socket !== null && (!path.isAbsolute(socket) || mode === 'production')) ||
         !['disable', 'require', 'verify-full'].includes(sslMode) ||
-        (mode === 'production' && sslMode === 'disable')) {
+        (mode === 'production' && sslMode === 'disable')
+    ) {
         throw new Error('Unsupported database connection options.');
     }
     const max = Number(env.DB_POOL_MAX || 5);

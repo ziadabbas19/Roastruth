@@ -2,18 +2,34 @@ const { Sequelize, QueryTypes } = require('sequelize');
 const databaseConfig = require('./database');
 const defineModels = require('../models');
 const messagingService = require('../services/messaging');
+const moderationService = require('../services/moderation');
+const createAuth = require('../services/auth');
+const authConfig = require('./auth');
 
 module.exports = async function connectToDB(env = process.env) {
     const sequelize = new Sequelize(databaseConfig(env));
     try {
         const models = defineModels(sequelize);
-        const migration = await sequelize.query(
-            'SELECT name FROM "SequelizeMeta" WHERE name = $1',
-            { bind: ['20261127000100-create-messaging-foundation.js'], type: QueryTypes.SELECT, plain: true }
+        const requiredMigrations = [
+            '20261127000100-create-messaging-foundation.js',
+            '20261127000300-add-accounts-and-inbox.js',
+            '20261127000500-add-message-moderation.js'
+        ];
+        const migrations = await sequelize.query(
+            'SELECT name FROM "SequelizeMeta" WHERE name = ANY($1::text[])',
+            {
+                bind: [requiredMigrations],
+                type: QueryTypes.SELECT
+            }
         );
-        if (!migration) throw new Error('The foundation migration is pending.');
+        if (migrations.length !== requiredMigrations.length)
+            throw new Error('Required migrations are pending.');
+        const config = authConfig(env);
         return {
             messaging: messagingService(sequelize, models),
+            moderation: moderationService(sequelize),
+            auth: createAuth(sequelize, models, config.secret),
+            config,
             close: () => sequelize.close()
         };
     } catch (error) {

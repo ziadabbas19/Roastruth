@@ -1,0 +1,47 @@
+module.exports = function authMiddleware(auth, config) {
+    const prefix = config.production ? '__Host-' : '';
+    const access = prefix + 'rt_access';
+    const refresh = prefix + 'rt_refresh';
+    const cookie = { httpOnly: true, secure: config.production, sameSite: 'strict', path: '/' };
+
+    function read(req, name) {
+        const values = (req.headers.cookie || '')
+            .split(';')
+            .map(value => value.trim())
+            .filter(value => value.startsWith(name + '='));
+        return values.length === 1 ? values[0].slice(name.length + 1) : undefined;
+    }
+
+    return {
+        noStore(req, res, next) {
+            res.set('Cache-Control', 'no-store');
+            next();
+        },
+        csrf(req, res, next) {
+            if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+            const origin = req.get('origin');
+            if (
+                req.get('X-Roastruth-Request') !== '1' ||
+                (origin !== undefined && !config.origins.has(origin))
+            ) {
+                return res.status(403).json({ error: 'Request origin or CSRF header rejected.' });
+            }
+            next();
+        },
+        async required(req, res, next) {
+            const userId = await auth.authenticate(read(req, access));
+            if (!userId) return res.status(401).json({ error: 'Authentication required.' });
+            res.locals.userId = userId;
+            next();
+        },
+        getRefresh: req => read(req, refresh),
+        setCookies(res, session) {
+            res.cookie(access, session.access, { ...cookie, maxAge: 300000 });
+            res.cookie(refresh, session.refresh, { ...cookie, expires: session.expiresAt });
+        },
+        clearCookies(res) {
+            res.clearCookie(access, cookie);
+            res.clearCookie(refresh, cookie);
+        }
+    };
+};
