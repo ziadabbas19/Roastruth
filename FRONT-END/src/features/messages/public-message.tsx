@@ -6,9 +6,8 @@ import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { MessageSquare, Send, ShieldCheck, Check } from 'lucide-react';
 import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
-import { Failure, Loading } from '@/components/feedback';
 
-export default function PublicMessage({ id, profileOnly = false }: { id: string; profileOnly?: boolean }) {
+export default function PublicMessage({ id }: { id: string }) {
     const t = useTranslations('send');
     const common = useTranslations('common');
     const locale = useLocale();
@@ -22,22 +21,7 @@ export default function PublicMessage({ id, profileOnly = false }: { id: string;
     const message = useMutation({ mutationFn: (value: string) => submitMessage(id, value) });
     const paused = profile.data?.receiveMessages === false;
     const count = Array.from(content.trim()).length;
-    const path = `/${locale}/send/${id}`;
 
-    if (profileOnly && (profile.isPending || profile.isError)) {
-        return (
-            <div className="container centered">
-                {profile.isPending ? (
-                    <Loading block />
-                ) : (
-                    <Failure
-                        error={profile.error}
-                        retry={httpStatus(profile.error) !== 404 ? () => void profile.refetch() : undefined}
-                    />
-                )}
-            </div>
-        );
-    }
     return (
         <div className="container centered">
             <section className="content-panel send-panel">
@@ -48,20 +32,7 @@ export default function PublicMessage({ id, profileOnly = false }: { id: string;
                 <h1 dir="auto">
                     {profile.data ? profile.data.displayName || profile.data.username : t('title')}
                 </h1>
-                {profileOnly && profile.data ? (
-                    <>
-                        <p dir="auto" className="message-content">
-                            {profile.data.bio}
-                        </p>
-                        {paused ? (
-                            <p className="notice">{t('paused')}</p>
-                        ) : (
-                            <Link className="button primary" href={path}>
-                                {t('submit')}
-                            </Link>
-                        )}
-                    </>
-                ) : message.isSuccess ? (
+                {message.isSuccess ? (
                     <div role="status" className="notice success-notice">
                         <Check size={22} />
                         <div>

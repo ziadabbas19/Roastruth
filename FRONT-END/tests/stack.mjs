@@ -95,6 +95,7 @@ try {
     httpBackend = await startBackend({
         ...env,
         TEST_DATABASE_URL: testUrl,
+        ROASTRUTH_AVATAR_DIRECTORY: join(cluster, 'avatars'),
         JWT_SECRET: randomBytes(32).toString('base64url'),
         ALLOWED_ORIGINS: origin,
         PORT: '4318',
@@ -126,6 +127,7 @@ try {
         env: {
             PATH: process.env.PATH,
             BACKEND_API_URL: 'http://127.0.0.1:4318',
+            ROASTRUTH_PUBLIC_ORIGIN: origin,
             NEXT_TELEMETRY_DISABLED: '1',
             ROASTRUTH_E2E_BUILD: '1'
         }

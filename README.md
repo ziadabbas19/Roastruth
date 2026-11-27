@@ -1,6 +1,6 @@
 # Roastruth
 
-Roastruth is an anonymous messaging web application. Users share a public link that accepts messages. They sign in separately to read and manage their private inbox. Messages store their content and recipient, along with timestamps and inbox state.
+Roastruth is an anonymous Q&A platform. People send messages through an opaque messaging link. Account owners can save answers in their inbox or publish the question and answer together on their public profile.
 
 ## Features
 
@@ -8,7 +8,10 @@ Roastruth is an anonymous messaging web application. Users share a public link t
 - Cookie-based sessions with short-lived JWTs, rotating refresh tokens, and logout from one or all devices.
 - Anonymous message submission through a shareable link.
 - Private inbox with cursor pagination, filters, sorting, unread counts, archive, and deletion.
-- Opt-in public profiles, reception controls, and public-link regeneration.
+- One editable reply per message, with private saving, publishing, unpublishing, and server-side reply filters.
+- Opt-in public Q&A profiles with avatars, display names, bios and validated social links.
+- Stable public reply pages and editable usernames with a change cooldown.
+- Client-side PNG cards for questions and answers, with optional profile details, messaging links and QR codes.
 - English and Arabic interfaces, right-to-left layouts, and light, dark, black, and system appearance settings.
 - Copyable public links, native sharing on supported devices, and downloadable QR codes.
 - Message reporting and a moderator queue scoped to explicitly reported content.
@@ -23,7 +26,7 @@ The [OpenAPI specification](BACK-END/openapi.json) describes endpoints, authenti
 
 ## Local setup
 
-Use Node.js 22.13 or newer in the Node.js 22 series and a dedicated UTF-8 PostgreSQL database version 13 or later. Install the locked dependencies from the project root.
+Use Node.js 22.13 or newer in the Node.js 22 series and a dedicated UTF-8 PostgreSQL 18.3 or a newer PostgreSQL 18 release. Install the locked dependencies from the project root.
 
 ```sh
 cd BACK-END
@@ -45,7 +48,8 @@ Set the following variables in the shell or a private `BACK-END/.env` file. Keep
 Apply migrations to the dedicated database, then start the API.
 
 ```sh
-npm run db:migrate
+NODE_ENV=development npm run db:migrate
+NODE_ENV=development npm run db:status
 npm start
 ```
 
@@ -70,7 +74,7 @@ npm ci
 BACKEND_API_URL=http://127.0.0.1:9000 npm run dev
 ```
 
-Open `http://localhost:3000`. `BACKEND_API_URL` is a server-side HTTP(S) origin for the /api rewrite. The development default is `http://127.0.0.1:9000`.
+Open `http://localhost:3000`. `BACKEND_API_URL` is a server-side HTTP(S) origin for the /api rewrite. The development default is `http://127.0.0.1:9000`. Set `ROASTRUTH_PUBLIC_ORIGIN` to the external frontend origin for canonical Open Graph URLs. It defaults to `http://localhost:3000`.
 
 ```sh
 npm run typecheck
@@ -87,6 +91,27 @@ The browser suite uses ports 4317 and 4318 with a new PostgreSQL cluster under `
 
 Run migrations once before starting the backend. Build the frontend, then serve it with `npm start` in `FRONT-END`. Use one HTTPS origin for the browser and route `/api/*` to Express and other paths to Next.js through a reviewed reverse proxy. A Next.js API rewrite is also available when `BACKEND_API_URL` is set at build time. Both the allowed-origin list and HTTPS must reflect the browser's real origin. Backend production cookies are host-only, Secure, HttpOnly, and SameSite=Strict. Preserve the CSRF request header and avoid caching private routes, API responses, or HTML carrying a CSP nonce. Configure trusted proxy addresses before relying on forwarded client addresses for rate limiting. Back up PostgreSQL and rehearse recovery on an isolated database before upgrades.
 
+## Public Q&A and sharing
+
+Open Settings → Reply preferences to choose the initial visibility for new replies. Private is the default. Every reply can override it, and changing the default leaves existing replies alone. Hiding a profile removes its public Q&A, avatars and social links from application endpoints while preserving its stored settings. Archiving a message changes its inbox folder. Deleting the message removes its reply, while deleting the reply keeps the message.
+
+Public profiles live at `/{locale}/profile/{linkId}` and public replies at `/{locale}/reply/{publicReplyId}`. Both use opaque identifiers. Username changes leave sessions, inbox ownership and these links intact. The first change is immediate and subsequent changes have a configurable 30-day cooldown. Usernames are unique under Unicode case folding. Rotating a messaging link explicitly retires the previous messaging and profile paths.
+
+An image can be downloaded from either a public or a private reply. Browser file sharing requires device support, and sharing a private image also requires confirmation. Facebook and X can open their web sharing flows for a public reply URL. Instagram and Snapchat use the device share menu when available, with manual upload from a PNG as a fallback. Files render in the browser, and long posts can span several cards. Export each page at its selected format.
+
+| Format    | Pixels      |
+| --------- | ----------- |
+| Story     | 1080 × 1920 |
+| Portrait  | 1080 × 1350 |
+| Square    | 1080 × 1080 |
+| Landscape | 1200 × 675  |
+
+Public reply pages and their Open Graph images are generated on request. External platforms can retain previews, downloads or reposts after the original is hidden or deleted. Roastruth has no way to recall those copies.
+
+The site logo, reply card exports, and social previews use the approved vector artwork in `FRONT-END/public/logo-light.svg` and `logo-dark.svg`. The PWA and Apple touch icon use the matching Roastruth symbol.
+
+Profile photos are stored locally under `BACK-END/.cache/avatars` by default. See the [backend storage guide](BACK-END/README.md#profile-pictures-and-storage) for configuration and future R2 migration.
+
 ## Current limitations
 
 Email sign-in still requires the password. Email verification and self-service account recovery are design work pending a delivery integration and a policy for unverified email reservations. Existing profiles without credentials require separate proof of ownership. The policy pages and report retention policy require owner review. The web manifest is in place, with offline support pending.
@@ -95,6 +120,6 @@ Rate limits are local to each process and use the direct peer address. Browser r
 
 ## Moderation
 
-Recipients can report a specific message from their inbox. Only its text and the optional report note are visible to moderators. Reports retain a snapshot if the original message is deleted. Reviewed and dismissed reports are retained with a decision event. Define a retention period and deletion procedure before collecting reports from the public.
+Recipients can report a message from their inbox. Signed-in visitors can also report a public Q&A once per reply, with categories for personal information and impersonation. Moderators can review, dismiss, or restrict reported public Q&A. A restricted question remains in its owner’s inbox and cannot be republished. Report snapshots and decision events survive deletion. Define a retention period and deletion procedure before collecting reports from the public.
 
 The moderator queue lives at `/en/app/moderation` and `/ar/app/moderation`. Access requires an authenticated account explicitly provisioned by a database operator. See the [operator procedure](BACK-END/README.md#moderator-provisioning).

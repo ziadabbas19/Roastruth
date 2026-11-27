@@ -73,7 +73,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
             <div className="workspace-main">
                 <header className="app-header">
                     <div className="mobile-brand">
-                        <Brand href={base + '/app'} label={t('logo')} />
+                        <Brand href={base + '/app'} label={t('logo')} variant="navbar" />
                     </div>
                     <div className="mobile-tools">
                         <Appearance />

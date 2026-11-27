@@ -1,4 +1,5 @@
 const Joi = require('joi');
+const { username } = require('./profile');
 const { userSchema } = require('./userValidation');
 
 const email = Joi.string()
@@ -15,7 +16,7 @@ const password = Joi.string()
     })
     .messages({ 'password.invalid': 'Password must use at most 72 UTF-8 bytes and valid Unicode.' });
 
-const registration = userSchema.keys({
+const registration = username.keys({
     email: email.required(),
     password: password
         .custom((value, helpers) =>

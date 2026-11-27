@@ -1,27 +1,68 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 
-export interface Profile {
+export type Visibility = 'public' | 'private';
+export const socialFields = ['facebookUrl', 'xUrl', 'instagramUrl', 'snapchatUrl', 'websiteUrl'] as const;
+export type SocialField = (typeof socialFields)[number];
+
+export interface PublicProfile extends Record<SocialField, string | null> {
     username: string;
     displayName: string | null;
     bio: string | null;
     receiveMessages: boolean;
+    avatarKey: string | null;
+}
+export interface Profile extends PublicProfile {
     profilePublic: boolean;
     publicLinkId: string;
+    defaultReplyVisibility: Visibility;
+    emailVerified: boolean;
+    usernameChangeAvailableAt: string | null;
+    limits: { reply: number; displayName: number; bio: number; usernameCooldownDays: number };
 }
-export type PublicProfile = Pick<Profile, 'username' | 'displayName' | 'bio' | 'receiveMessages'>;
 export type ProfileUpdate = Partial<
-    Pick<Profile, 'displayName' | 'bio' | 'profilePublic' | 'receiveMessages'>
+    Pick<
+        Profile,
+        'displayName' | 'bio' | 'profilePublic' | 'receiveMessages' | 'defaultReplyVisibility' | SocialField
+    >
 >;
+export interface Reply {
+    content: string;
+    visibility: Visibility;
+    publicReplyId: string | null;
+    createdAt: string;
+    updatedAt: string;
+    publishedAt: string | null;
+}
+export interface PublicAnswer {
+    publicReplyId: string;
+    question: string;
+    answer: string;
+    publishedAt: string;
+}
+export type PublicAuthor = Pick<
+    PublicProfile,
+    'username' | 'displayName' | 'avatarKey' | 'receiveMessages'
+> & {
+    publicLinkId: string;
+};
+export type PublicReply = PublicAnswer & { profile: PublicAuthor };
+export interface PublicFeed {
+    replies: PublicAnswer[];
+    nextCursor: string | null;
+}
 export interface InboxMessage {
     id: string;
     content: string;
     createdAt: string;
     readAt: string | null;
     archivedAt: string | null;
+    reply: Reply | null;
+    publicationRestricted: boolean;
 }
 export interface InboxFilters {
     folder: 'inbox' | 'archive' | 'all';
     status: 'all' | 'read' | 'unread';
+    reply: 'all' | 'unreplied' | 'replied' | 'published' | 'private';
     sort: 'newest' | 'oldest';
 }
 export interface Page {
@@ -158,7 +199,11 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
         error.response?.status !== 401 ||
         !config ||
         config.attemptedRefresh ||
-        !(config.url?.startsWith('/me/') || config.url?.startsWith('/moderation/')) ||
+        !(
+            config.url?.startsWith('/me/') ||
+            config.url?.startsWith('/moderation/') ||
+            (config.url?.startsWith('/replies/') && config.url.endsWith('/report'))
+        ) ||
         config.signal?.aborted
     )
         throw error;
@@ -237,23 +282,69 @@ export const updateMessage = (id: string, status: { read?: boolean; archived?: b
     api.patch('/me/messages/' + linkPath(id), status);
 export const deleteMessage = (id: string) => api.delete('/me/messages/' + linkPath(id));
 
+const ownerReplyPath = (id: string) => '/me/messages/' + linkPath(id) + '/reply';
+
+export const saveReply = async (
+    id: string,
+    existing: boolean,
+    body: { content: string; visibility: Visibility }
+) =>
+    (
+        await api.request<{ reply: Reply }>({
+            method: existing ? 'patch' : 'post',
+            url: ownerReplyPath(id),
+            data: body
+        })
+    ).data.reply;
+export const changeReplyVisibility = async (id: string, visibility: Visibility) =>
+    (await api.patch<{ reply: Reply }>(ownerReplyPath(id), { visibility })).data.reply;
+export const deleteReply = (id: string) => api.delete(ownerReplyPath(id));
+export const getPublicFeed = async (id: string, cursor: string | null, signal: AbortSignal) =>
+    (
+        await direct.get<PublicFeed>('/replies/profile/' + linkPath(id), {
+            params: { cursor },
+            signal
+        })
+    ).data;
+
+export const checkUsername = async (username: string, signal?: AbortSignal) =>
+    (await api.get<{ available: boolean }>('/me/profile/username', { params: { username }, signal })).data
+        .available;
+export const changeUsername = async (username: string) =>
+    (await api.patch<{ profile: Profile }>('/me/profile/username', { username })).data.profile;
+export const uploadAvatar = async (image: Blob) =>
+    (
+        await api.post<{ profile: Profile }>('/me/profile/avatar', image, {
+            headers: { 'Content-Type': image.type }
+        })
+    ).data.profile;
+export const removeAvatar = async () =>
+    (await api.delete<{ profile: Profile }>('/me/profile/avatar')).data.profile;
+export const avatarPath = (key: string, linkId?: string) =>
+    '/api' + (linkId ? '/users/' + linkPath(linkId) : '/me/profile') + '/avatar/' + linkPath(key);
+
 export const reportCategories = ['harassment', 'threats', 'hate', 'sexual', 'spam', 'other'] as const;
-export type ReportCategory = (typeof reportCategories)[number];
+export const publicReportCategories = [...reportCategories, 'privacy', 'impersonation'] as const;
+export type ReportCategory = (typeof publicReportCategories)[number];
 export type ReportStatus = 'pending' | 'reviewed' | 'dismissed';
-export type ReportDecision = Exclude<ReportStatus, 'pending'>;
+export type ReportDecision = Exclude<ReportStatus, 'pending'> | 'restricted';
 export interface ReportSummary {
     id: string;
     category: ReportCategory;
+    target?: 'publicReply';
     status: ReportStatus;
     createdAt: string;
 }
 export interface ReportDetail extends ReportSummary {
     content: string;
     description: string | null;
+    replySnapshot?: string;
 }
 
 export const reportMessage = (id: string, body: { category: ReportCategory; description: string }) =>
     api.post('/me/messages/' + linkPath(id) + '/report', body);
+export const reportPublicReply = (id: string, body: { category: ReportCategory; description: string }) =>
+    api.post('/replies/' + linkPath(id) + '/report', body);
 export const getReportQueue = async (
     status: ReportStatus | 'all',
     cursor: string | null,

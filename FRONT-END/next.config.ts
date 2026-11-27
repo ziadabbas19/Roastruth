@@ -35,6 +35,10 @@ const config: NextConfig = {
                 source: '/:locale/' + path,
                 headers: privateHeaders
             })),
+            ...['profile/:path*', 'reply/:path*'].map((path) => ({
+                source: '/:locale/' + path,
+                headers: privateHeaders
+            })),
             { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] }
         ];
     }

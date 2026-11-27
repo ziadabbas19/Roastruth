@@ -1,0 +1,94 @@
+import Link from 'next/link';
+import { Send } from 'lucide-react';
+import { Avatar } from '@/components/avatar';
+import { platforms, SocialIcon } from '@/components/social-icon';
+import { socialFields, type PublicAuthor, type PublicProfile } from '@/lib/api';
+
+import en from '@/i18n/en.json';
+import ar from '@/i18n/ar.json';
+
+export function PublicIdentity({
+    profile,
+    linkId,
+    locale,
+    preview,
+    showProfileLink
+}: {
+    profile: PublicProfile | PublicAuthor;
+    linkId: string;
+    locale: string;
+    preview?: boolean;
+    showProfileLink?: boolean;
+}) {
+    const { reply, send } = locale === 'ar' ? ar : en;
+    const name = profile.displayName || profile.username;
+    return (
+        <header className="panel social-identity">
+            <div className="social-identity-main">
+                <Avatar name={name} avatarKey={profile.avatarKey} linkId={preview ? undefined : linkId} />
+                <div>
+                    <h1 dir="auto">{name}</h1>
+                    <bdi className="profile-handle">@{profile.username}</bdi>
+                </div>
+            </div>
+            {'bio' in profile && profile.bio && (
+                <p dir="auto" className="message-content">
+                    {profile.bio}
+                </p>
+            )}
+            {'bio' in profile && socialFields.some((field) => profile[field]) && (
+                <div className="button-row profile-socials">
+                    {socialFields.map((field) => {
+                        const url = profile[field];
+                        if (!url) return null;
+                        const label = field === 'websiteUrl' ? reply.website : platforms[field].title;
+                        const content = (
+                            <>
+                                <SocialIcon field={field} />
+                                {label}
+                            </>
+                        );
+                        if (preview)
+                            return (
+                                <span key={field} className="button secondary small">
+                                    {content}
+                                </span>
+                            );
+                        return (
+                            <a
+                                key={field}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer me"
+                                className="button secondary small"
+                            >
+                                {content}
+                            </a>
+                        );
+                    })}
+                </div>
+            )}
+            {!preview && (
+                <div className="button-row">
+                    {profile.receiveMessages ? (
+                        <Link className="button primary" href={`/${locale}/send/${linkId}`} prefetch={false}>
+                            <Send size={17} className="directional" />
+                            {send.submit}
+                        </Link>
+                    ) : (
+                        <span className="fine-print">{send.paused}</span>
+                    )}
+                    {showProfileLink && (
+                        <Link
+                            className="button secondary"
+                            href={`/${locale}/profile/${linkId}`}
+                            prefetch={false}
+                        >
+                            {send.profile}
+                        </Link>
+                    )}
+                </div>
+            )}
+        </header>
+    );
+}

@@ -1,22 +1,33 @@
 const { randomUUID } = require('node:crypto');
 const { QueryTypes } = require('sequelize');
+const { replyView } = require('./replies');
+const { linkFields } = require('../validations/profile');
 
 const cursorTime = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const messageFields =
     'id, content, created_at AS "createdAt", read_at AS "readAt", archived_at AS "archivedAt"';
-const profileFields = ['username', 'displayName', 'bio', 'receiveMessages'];
-const privateProfileFields = [...profileFields, 'profilePublic', 'publicLinkId'];
+const profileFields = ['username', 'displayName', 'bio', 'receiveMessages', 'avatarKey', ...linkFields];
+const privateProfileFields = [
+    ...profileFields,
+    'profilePublic',
+    'publicLinkId',
+    'defaultReplyVisibility',
+    'usernameChangedAt',
+    'emailVerifiedAt'
+];
 
 function cursorFor(row, query) {
     return Buffer.from(
-        JSON.stringify([row.cursorTime, row.id, query.folder, query.status, query.sort])
+        JSON.stringify([row.cursorTime, row.id, query.folder, query.status, query.sort, query.reply])
     ).toString('base64url');
 }
 
 function readCursor(value, query) {
     try {
-        const [time, id, folder, status, sort] = JSON.parse(Buffer.from(value, 'base64url').toString());
+        const [time, id, folder, status, sort, reply = 'all'] = JSON.parse(
+            Buffer.from(value, 'base64url').toString()
+        );
         if (
             typeof time !== 'string' ||
             !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(time) ||
@@ -24,7 +35,8 @@ function readCursor(value, query) {
             !uuid.test(id) ||
             folder !== query.folder ||
             status !== query.status ||
-            sort !== query.sort
+            sort !== query.sort ||
+            reply !== query.reply
         )
             return null;
         const date = new Date(time);
@@ -40,10 +52,21 @@ function readCursor(value, query) {
     }
 }
 
-module.exports = function messagingService(sequelize, { User, Message }) {
+module.exports = function messagingService(sequelize, { User, Message }, limits) {
     const select = (sql, bind, plain = false) =>
         sequelize.query(sql, { bind, type: QueryTypes.SELECT, plain });
     const privateProfileColumns = privateProfileFields.map(field => User.getAttributes()[field].field);
+    const profileResponse = user => {
+        const { emailVerifiedAt, usernameChangedAt, ...fields } = user.get({ plain: true });
+        return {
+            ...fields,
+            emailVerified: Boolean(emailVerifiedAt),
+            limits,
+            usernameChangeAvailableAt: usernameChangedAt
+                ? new Date(+usernameChangedAt + limits.usernameCooldownDays * 86400000)
+                : null
+        };
+    };
     return {
         async deliverMessage(linkId, content) {
             const row = await select(
@@ -65,7 +88,14 @@ module.exports = function messagingService(sequelize, { User, Message }) {
 
         async inbox(userId, query) {
             const bind = [userId, query.limit + 1];
-            const conditions = ['recipient_id = $1'];
+            const conditions = ['m.recipient_id = $1'];
+            const replyFilters = {
+                unreplied: 'r.id IS NULL',
+                replied: 'r.id IS NOT NULL',
+                published: "r.visibility = 'public'",
+                private: "r.visibility = 'private'"
+            };
+            if (replyFilters[query.reply]) conditions.push(replyFilters[query.reply]);
             if (query.folder === 'inbox') conditions.push('archived_at IS NULL');
             if (query.folder === 'archive') conditions.push('archived_at IS NOT NULL');
             if (query.status === 'read') conditions.push('read_at IS NOT NULL');
@@ -75,26 +105,34 @@ module.exports = function messagingService(sequelize, { User, Message }) {
                 const cursor = readCursor(query.cursor, query);
                 if (!cursor) return null;
                 bind.push(...cursor);
-                conditions.push(`(created_at, id) ${descending ? '<' : '>'} ($3::timestamptz, $4::uuid)`);
+                conditions.push(`(m.created_at, m.id) ${descending ? '<' : '>'} ($3::timestamptz, $4::uuid)`);
             }
             const order = descending ? 'DESC' : 'ASC';
             const rows = await select(
                 `
-                SELECT ${messageFields}, to_char(created_at AT TIME ZONE 'UTC', '${cursorTime}') AS "cursorTime"
-                FROM messages WHERE ${conditions.join(' AND ')}
-                ORDER BY created_at ${order}, id ${order} LIMIT $2
+                SELECT m.id, m.content, m.created_at AS "createdAt", m.read_at AS "readAt", m.archived_at AS "archivedAt",
+                    m.public_restricted_at IS NOT NULL AS "publicationRestricted",
+                    CASE WHEN r.id IS NOT NULL THEN ${replyView('r')} END AS reply,
+                    to_char(m.created_at AT TIME ZONE 'UTC', '${cursorTime}') AS "cursorTime"
+                FROM messages m LEFT JOIN replies r ON r.message_id = m.id
+                WHERE ${conditions.join(' AND ')}
+                ORDER BY m.created_at ${order}, m.id ${order} LIMIT $2
             `,
                 bind
             );
             const page = rows.slice(0, query.limit);
             return {
-                messages: page.map(({ id, content, createdAt, readAt, archivedAt }) => ({
-                    id,
-                    content,
-                    createdAt,
-                    readAt,
-                    archivedAt
-                })),
+                messages: page.map(
+                    ({ id, content, createdAt, readAt, archivedAt, reply, publicationRestricted }) => ({
+                        id,
+                        content,
+                        createdAt,
+                        readAt,
+                        archivedAt,
+                        reply,
+                        publicationRestricted
+                    })
+                ),
                 nextCursor: rows.length > query.limit ? cursorFor(page.at(-1), query) : null
             };
         },
@@ -146,17 +184,20 @@ module.exports = function messagingService(sequelize, { User, Message }) {
             return User.findOne({ attributes: profileFields, where: { publicLinkId, profilePublic: true } });
         },
 
-        profile(id) {
-            return User.findByPk(id, { attributes: privateProfileFields });
+        async profile(id) {
+            return profileResponse(await User.findByPk(id, { attributes: privateProfileFields }));
         },
 
         async updateProfile(id, { regenerate, ...changes }) {
             if (regenerate) changes.publicLinkId = randomUUID();
+            for (const field of ['displayName', 'bio', ...linkFields]) {
+                if (changes[field] === '') changes[field] = null;
+            }
             const [, [updated]] = await User.update(changes, {
                 where: { id },
                 returning: privateProfileColumns
             });
-            return updated;
+            return profileResponse(updated);
         }
     };
 };

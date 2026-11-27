@@ -2,8 +2,8 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Roastruth API",
-        "version": "1.1.0",
-        "description": "Cookie-authenticated API for anonymous messaging. The login response contains a profile and sets cookies. Protected mutations require the CSRF request header. A browser Origin must be configured on the API allowlist. Messages and profile text are plain text."
+        "version": "1.2.0",
+        "description": "Cookie-authenticated API for anonymous messaging. The login response contains a profile and sets cookies. Protected mutations require the CSRF request header. A browser Origin must be configured on the API allowlist. Messages and profile text are plain text. Published Q&A and avatars are visible only while the owner profile is public."
     },
     "paths": {
         "/api/auth/register": {
@@ -771,6 +771,15 @@
                         }
                     },
                     {
+                        "name": "reply",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["all", "unreplied", "replied", "published", "private"],
+                            "default": "all"
+                        }
+                    },
+                    {
                         "name": "sort",
                         "in": "query",
                         "schema": {
@@ -795,7 +804,7 @@
                         "schema": {
                             "type": "string",
                             "maxLength": 256,
-                            "description": "Continue with the same folder, status and sort."
+                            "description": "Continue with the same folder, status, reply filter and sort."
                         }
                     }
                 ],
@@ -816,7 +825,7 @@
                                         "messages": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/Message"
+                                                "$ref": "#/components/schemas/InboxMessage"
                                             }
                                         },
                                         "nextCursor": {
@@ -1338,7 +1347,8 @@
                             }
                         }
                     }
-                }
+                },
+                "description": "Updates only the supplied fields. The reply preference affects new replies only."
             }
         },
         "/api/me/profile/regenerate-link": {
@@ -1744,7 +1754,7 @@
         "/api/moderation/reports/{id}": {
             "get": {
                 "summary": "Read a report snapshot",
-                "description": "Moderator access required. 60 requests per minute per account and process.",
+                "description": "Shows only snapshots and notes in the selected report. Public Q&A includes both the question and reply.",
                 "security": [
                     {
                         "accessCookie": []
@@ -1850,7 +1860,7 @@
             },
             "patch": {
                 "summary": "Resolve a pending report",
-                "description": "Moderator access required. Records a decision event. 20 requests per minute per account and process.",
+                "description": "Record a moderator decision. Restricted applies to public reports and removes the question from publication, including future replies to the same message.",
                 "security": [
                     {
                         "accessCookie": []
@@ -1886,7 +1896,7 @@
                                 "properties": {
                                     "decision": {
                                         "type": "string",
-                                        "enum": ["reviewed", "dismissed"]
+                                        "enum": ["reviewed", "dismissed", "restricted"]
                                     }
                                 },
                                 "additionalProperties": false
@@ -1899,7 +1909,7 @@
                         "description": "Report resolved"
                     },
                     "400": {
-                        "description": "Validation error",
+                        "description": "Invalid input",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1988,6 +1998,1208 @@
                     },
                     "500": {
                         "description": "Unexpected failure",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/me/messages/{id}/reply": {
+            "get": {
+                "summary": "Read the reply to a received message",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["reply"],
+                                    "properties": {
+                                        "reply": {
+                                            "$ref": "#/components/schemas/Reply"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Create the only active reply for a received message",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReplyCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["reply"],
+                                    "properties": {
+                                        "reply": {
+                                            "$ref": "#/components/schemas/Reply"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the maximum size",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported media type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "summary": "Edit, publish or unpublish the reply",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReplyEdit"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["reply"],
+                                    "properties": {
+                                        "reply": {
+                                            "$ref": "#/components/schemas/Reply"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the maximum size",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported media type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Delete the reply and keep the received message",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted"
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/me/profile/username": {
+            "get": {
+                "summary": "Check whether the username is available",
+                "description": "Allowed for signed-in users. Up to 20 requests per account per minute.",
+                "parameters": [
+                    {
+                        "name": "username",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64,
+                            "description": "Trimmed, 3 UTF-16 units minimum, Unicode case-folded for uniqueness. Reserved names and control characters are rejected."
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["available"],
+                                    "properties": {
+                                        "available": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "summary": "Change the signed-in account username",
+                "description": "The first change is immediate. Subsequent changes require 30 days by default. Account and link identifiers remain stable.",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UsernameChange"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["profile"],
+                                    "properties": {
+                                        "profile": {
+                                            "$ref": "#/components/schemas/PrivateProfile"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Username unavailable or change cooldown active",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "nextEligibleAt": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the maximum size",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported media type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/me/profile/avatar": {
+            "post": {
+                "summary": "Upload or replace the signed-in account image",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "description": "Raw JPEG, PNG, or WebP bytes, maximum 5 MiB. The image is decoded and re-encoded as 512×512 WebP.",
+                    "content": {
+                        "image/jpeg": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        },
+                        "image/png": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        },
+                        "image/webp": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["profile"],
+                                    "properties": {
+                                        "profile": {
+                                            "$ref": "#/components/schemas/PrivateProfile"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the maximum size",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported media type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Remove the signed-in account image",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["profile"],
+                                    "properties": {
+                                        "profile": {
+                                            "$ref": "#/components/schemas/PrivateProfile"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/me/profile/avatar/{id}": {
+            "get": {
+                "summary": "Read the current owner-only avatar",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Optimized WebP. Cache-Control: no-store.",
+                        "content": {
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/users/{linkId}/avatar/{id}": {
+            "get": {
+                "summary": "Read the current avatar of a visible profile",
+                "parameters": [
+                    {
+                        "name": "linkId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^(?:[a-f0-9]{8}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Optimized WebP. Cache-Control: no-store.",
+                        "content": {
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/replies/profile/{linkId}": {
+            "get": {
+                "summary": "List currently public questions and replies",
+                "description": "Cache-Control: no-store. Archiving an inbox message does not remove an already public reply.",
+                "parameters": [
+                    {
+                        "name": "linkId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^(?:[a-f0-9]{8}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50,
+                            "default": 15
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 240
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Public page, newest publication first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["replies", "nextCursor"],
+                                    "properties": {
+                                        "replies": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PublicAnswer"
+                                            }
+                                        },
+                                        "nextCursor": {
+                                            "type": ["string", "null"]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/replies/{id}": {
+            "get": {
+                "summary": "Read a currently public question and reply",
+                "description": "Cache-Control: no-store. The public identifier differs from the owner message identifier.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["reply"],
+                                    "properties": {
+                                        "reply": {
+                                            "$ref": "#/components/schemas/PublicReply"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/replies/{id}/report": {
+            "post": {
+                "summary": "Report a public question and reply",
+                "description": "One report per signed-in account per reply. Moderators receive snapshots of the reported question and reply.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["category"],
+                                "properties": {
+                                    "category": {
+                                        "enum": [
+                                            "harassment",
+                                            "threats",
+                                            "hate",
+                                            "sexual",
+                                            "spam",
+                                            "other",
+                                            "privacy",
+                                            "impersonation"
+                                        ]
+                                    },
+                                    "description": {
+                                        "type": ["string", "null"],
+                                        "maxLength": 500
+                                    }
+                                },
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Report queued",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["report"],
+                                    "properties": {
+                                        "report": {
+                                            "type": "object",
+                                            "required": ["id", "status"],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "const": "pending"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the maximum size",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported media type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2170,17 +3382,59 @@
                     },
                     "displayName": {
                         "type": ["string", "null"],
-                        "maxLength": 80
+                        "maxLength": 80,
+                        "description": "Defaults to 50 characters for new edits. Empty strings and null clear the field."
                     },
                     "bio": {
                         "type": ["string", "null"],
-                        "maxLength": 500
+                        "maxLength": 500,
+                        "description": "Defaults to 160 characters for new edits. Empty strings and null clear the field."
+                    },
+                    "facebookUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Facebook URL. Account links require a supported profile path."
+                    },
+                    "xUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS X or Twitter URL. Account links require a supported profile path."
+                    },
+                    "instagramUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Instagram URL. Account links require a supported profile path."
+                    },
+                    "snapchatUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Snapchat URL. Account links require a supported profile path."
+                    },
+                    "websiteUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS website URL. Account links require a supported profile path."
+                    },
+                    "defaultReplyVisibility": {
+                        "type": "string",
+                        "enum": ["public", "private"]
                     }
                 }
             },
             "PublicProfile": {
                 "type": "object",
-                "required": ["username", "displayName", "bio", "receiveMessages"],
+                "required": [
+                    "username",
+                    "displayName",
+                    "bio",
+                    "receiveMessages",
+                    "facebookUrl",
+                    "xUrl",
+                    "instagramUrl",
+                    "snapchatUrl",
+                    "websiteUrl",
+                    "avatarKey"
+                ],
                 "properties": {
                     "username": {
                         "type": "string"
@@ -2195,6 +3449,35 @@
                     },
                     "receiveMessages": {
                         "type": "boolean"
+                    },
+                    "facebookUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Facebook URL. Account links require a supported profile path."
+                    },
+                    "xUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS X or Twitter URL. Account links require a supported profile path."
+                    },
+                    "instagramUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Instagram URL. Account links require a supported profile path."
+                    },
+                    "snapchatUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Snapchat URL. Account links require a supported profile path."
+                    },
+                    "websiteUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS website URL. Account links require a supported profile path."
+                    },
+                    "avatarKey": {
+                        "type": ["string", "null"],
+                        "format": "uuid"
                     }
                 }
             },
@@ -2206,7 +3489,17 @@
                     "bio",
                     "receiveMessages",
                     "profilePublic",
-                    "publicLinkId"
+                    "publicLinkId",
+                    "facebookUrl",
+                    "xUrl",
+                    "instagramUrl",
+                    "snapchatUrl",
+                    "websiteUrl",
+                    "avatarKey",
+                    "defaultReplyVisibility",
+                    "emailVerified",
+                    "usernameChangeAvailableAt",
+                    "limits"
                 ],
                 "properties": {
                     "username": {
@@ -2228,6 +3521,65 @@
                     },
                     "publicLinkId": {
                         "type": "string"
+                    },
+                    "facebookUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Facebook URL. Account links require a supported profile path."
+                    },
+                    "xUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS X or Twitter URL. Account links require a supported profile path."
+                    },
+                    "instagramUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Instagram URL. Account links require a supported profile path."
+                    },
+                    "snapchatUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS Snapchat URL. Account links require a supported profile path."
+                    },
+                    "websiteUrl": {
+                        "type": ["string", "null"],
+                        "maxLength": 512,
+                        "description": "HTTPS website URL. Account links require a supported profile path."
+                    },
+                    "avatarKey": {
+                        "type": ["string", "null"],
+                        "format": "uuid"
+                    },
+                    "defaultReplyVisibility": {
+                        "type": "string",
+                        "enum": ["public", "private"],
+                        "default": "private"
+                    },
+                    "emailVerified": {
+                        "type": "boolean"
+                    },
+                    "usernameChangeAvailableAt": {
+                        "type": ["string", "null"],
+                        "format": "date-time"
+                    },
+                    "limits": {
+                        "type": "object",
+                        "required": ["reply", "displayName", "bio", "usernameCooldownDays"],
+                        "properties": {
+                            "reply": {
+                                "type": "integer"
+                            },
+                            "displayName": {
+                                "type": "integer"
+                            },
+                            "bio": {
+                                "type": "integer"
+                            },
+                            "usernameCooldownDays": {
+                                "type": "integer"
+                            }
+                        }
                     }
                 }
             },
@@ -2241,7 +3593,16 @@
                     },
                     "category": {
                         "type": "string",
-                        "enum": ["harassment", "threats", "hate", "sexual", "spam", "other"]
+                        "enum": [
+                            "harassment",
+                            "threats",
+                            "hate",
+                            "sexual",
+                            "spam",
+                            "other",
+                            "privacy",
+                            "impersonation"
+                        ]
                     },
                     "status": {
                         "type": "string",
@@ -2250,6 +3611,10 @@
                     "createdAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "target": {
+                        "const": "publicReply",
+                        "description": "Present for a public Q&A report."
                     }
                 }
             },
@@ -2263,7 +3628,16 @@
                     },
                     "category": {
                         "type": "string",
-                        "enum": ["harassment", "threats", "hate", "sexual", "spam", "other"]
+                        "enum": [
+                            "harassment",
+                            "threats",
+                            "hate",
+                            "sexual",
+                            "spam",
+                            "other",
+                            "privacy",
+                            "impersonation"
+                        ]
                     },
                     "status": {
                         "type": "string",
@@ -2278,8 +3652,192 @@
                     },
                     "description": {
                         "type": ["string", "null"]
+                    },
+                    "target": {
+                        "const": "publicReply",
+                        "description": "Present for a public Q&A report."
+                    },
+                    "replySnapshot": {
+                        "type": "string",
+                        "description": "Public reply text at the time of reporting. Present for a public Q&A report."
                     }
                 }
+            },
+            "Reply": {
+                "type": "object",
+                "required": [
+                    "content",
+                    "visibility",
+                    "publicReplyId",
+                    "createdAt",
+                    "updatedAt",
+                    "publishedAt"
+                ],
+                "properties": {
+                    "content": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2500
+                    },
+                    "visibility": {
+                        "type": "string",
+                        "enum": ["public", "private"]
+                    },
+                    "publicReplyId": {
+                        "type": ["string", "null"],
+                        "format": "uuid",
+                        "description": "Returned only when marked public. A hidden profile also prevents public access."
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "publishedAt": {
+                        "type": ["string", "null"],
+                        "format": "date-time"
+                    }
+                }
+            },
+            "ReplyEdit": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                    "content": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2500,
+                        "description": "Trimmed plain text. REPLY_MAX_LENGTH defaults to 2000."
+                    },
+                    "visibility": {
+                        "type": "string",
+                        "enum": ["public", "private"]
+                    }
+                },
+                "additionalProperties": false,
+                "minProperties": 1
+            },
+            "ReplyCreate": {
+                "type": "object",
+                "required": ["content"],
+                "properties": {
+                    "content": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2500,
+                        "description": "Trimmed plain text. REPLY_MAX_LENGTH defaults to 2000."
+                    },
+                    "visibility": {
+                        "type": "string",
+                        "enum": ["public", "private"]
+                    }
+                },
+                "additionalProperties": false,
+                "minProperties": 1,
+                "description": "Omit visibility to use the account preference."
+            },
+            "InboxMessage": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Message"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["reply", "publicationRestricted"],
+                        "properties": {
+                            "reply": {
+                                "anyOf": [
+                                    {
+                                        "$ref": "#/components/schemas/Reply"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "publicationRestricted": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                ]
+            },
+            "PublicAnswer": {
+                "type": "object",
+                "required": ["publicReplyId", "question", "answer", "publishedAt"],
+                "properties": {
+                    "publicReplyId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "answer": {
+                        "type": "string"
+                    },
+                    "publishedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "PublicReply": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PublicAnswer"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["profile"],
+                        "properties": {
+                            "profile": {
+                                "type": "object",
+                                "required": [
+                                    "publicLinkId",
+                                    "username",
+                                    "displayName",
+                                    "avatarKey",
+                                    "receiveMessages"
+                                ],
+                                "properties": {
+                                    "publicLinkId": {
+                                        "type": "string",
+                                        "pattern": "^(?:[a-f0-9]{8}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$"
+                                    },
+                                    "username": {
+                                        "type": "string"
+                                    },
+                                    "displayName": {
+                                        "type": ["string", "null"]
+                                    },
+                                    "avatarKey": {
+                                        "type": ["string", "null"],
+                                        "format": "uuid"
+                                    },
+                                    "receiveMessages": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+            "UsernameChange": {
+                "type": "object",
+                "required": ["username"],
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Trimmed, 3 UTF-16 units minimum, Unicode case-folded for uniqueness. Reserved names and control characters are rejected."
+                    }
+                },
+                "additionalProperties": false
             }
         }
     }

@@ -29,7 +29,8 @@
         "jsonwebtoken": "^9.0.3",
         "pg": "^8.23.1",
         "sequelize": "^6.37.8",
-        "sequelize-cli": "^6.6.5"
+        "sequelize-cli": "^6.6.5",
+        "sharp": "^0.35.5"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

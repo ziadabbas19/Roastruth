@@ -15,10 +15,14 @@ const reportQueue = Joi.object({
     limit: Joi.number().integer().min(1).max(50).default(20)
 }).required();
 
+const publicReportBody = reportBody.keys({
+    category: reportBody.extract('category').valid('privacy', 'impersonation')
+});
+
 const decisionBody = Joi.object({
     decision: Joi.string()
-        .valid(...decisions)
+        .valid(...decisions, 'restricted')
         .required()
 }).required();
 
-module.exports = { reportBody, reportQueue, decisionBody };
+module.exports = { reportBody, publicReportBody, reportQueue, decisionBody };

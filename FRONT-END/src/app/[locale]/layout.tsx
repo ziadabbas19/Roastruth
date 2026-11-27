@@ -9,6 +9,8 @@ import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
 import { isLocale } from '@/i18n/locales';
 import Providers from '@/components/providers';
+import { brandIcons } from '@/lib/brand-assets';
+import { publicOrigin } from '@/lib/public-data';
 
 export async function generateMetadata({
     params
@@ -18,9 +20,13 @@ export async function generateMetadata({
     const { locale } = await params;
     const t = locale === 'ar' ? ar : en;
     return {
+        metadataBase: new URL(publicOrigin()),
         title: { default: 'Roastruth', template: '%s · Roastruth' },
         description: t.home.intro,
-        icons: { icon: '/icon.svg' },
+        icons: {
+            icon: { url: brandIcons.favicon, type: 'image/svg+xml', sizes: 'any' },
+            apple: { url: brandIcons.apple, type: 'image/png', sizes: '180x180' }
+        },
         manifest: '/manifest.webmanifest',
         openGraph: {
             title: 'Roastruth',

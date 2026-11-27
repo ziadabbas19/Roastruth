@@ -20,6 +20,14 @@ module.exports = sequelize =>
             profilePublic: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
             displayName: { type: DataTypes.STRING(80) },
             bio: { type: DataTypes.STRING(500) },
+            defaultReplyVisibility: { type: DataTypes.TEXT, allowNull: false, defaultValue: 'private' },
+            usernameChangedAt: { type: DataTypes.DATE },
+            avatarKey: { type: DataTypes.UUID },
+            facebookUrl: { type: DataTypes.TEXT },
+            xUrl: { type: DataTypes.TEXT },
+            instagramUrl: { type: DataTypes.TEXT },
+            snapchatUrl: { type: DataTypes.TEXT },
+            websiteUrl: { type: DataTypes.TEXT },
             createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
         },
         {

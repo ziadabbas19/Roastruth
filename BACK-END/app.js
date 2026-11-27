@@ -9,7 +9,19 @@ const moderationRoutes = require('./routes/moderation');
 const authMiddleware = require('./middleware/auth');
 const errorHandler = require('./middleware/errHandler');
 
-function createApp({ messaging, auth, moderation, config }) {
+const { publicReplies } = require('./routes/replies');
+const profileConfig = require('./config/profile');
+
+function createApp({
+    messaging,
+    auth,
+    moderation,
+    config,
+    replies,
+    avatars,
+    usernames,
+    limits = profileConfig({})
+}) {
     const app = express();
     app.disable('x-powered-by');
     app.locals.messaging = messaging;
@@ -25,9 +37,13 @@ function createApp({ messaging, auth, moderation, config }) {
     );
     app.use(express.json({ limit: '32kb' }));
     app.use('/api/auth', authRoutes(auth, security));
-    app.use('/api/me', privateRoutes(messaging, moderation, security));
+    app.use(
+        '/api/me',
+        privateRoutes(messaging, moderation, security, { replies, avatars, usernames, limits })
+    );
     app.use('/api/moderation', moderationRoutes(moderation, security));
-    app.use('/api/users', userRoutes(messaging));
+    app.use('/api/users', userRoutes(messaging, avatars, security));
+    app.use('/api/replies', publicReplies(replies, moderation, security));
     app.use(['/api/messaged', '/api/messages'], messageRoutes());
     app.use((req, res) => res.status(404).json({ error: 'Route not found.' }));
     app.use(errorHandler);

@@ -1,10 +1,14 @@
 const express = require('express');
 const validate = require('../middleware/validator');
-const { messageId, inbox, messageStates, profile } = require('../validations/inbox');
+const { messageId, inbox, messageStates } = require('../validations/inbox');
 const { reportBody } = require('../validations/moderation');
 const createLimiter = require('../middleware/rateLimiter');
 
-module.exports = function privateRoutes(messaging, moderation, security) {
+const { ownerReplies } = require('./replies');
+const { ownerProfile } = require('./profile');
+const { replySchemas } = require('../validations/replies');
+
+module.exports = function privateRoutes(messaging, moderation, security, features) {
     const router = express.Router();
     router.use(security.noStore, security.csrf, security.required);
     const missing = res => res.status(404).json({ error: 'Message not found.' });
@@ -46,14 +50,7 @@ module.exports = function privateRoutes(messaging, moderation, security) {
             return res.status(201).json({ report: { id: result.id, status: 'pending' } });
         }
     );
-    router.get('/profile', async (req, res) => {
-        res.json({ profile: await messaging.profile(res.locals.userId) });
-    });
-    router.patch('/profile', validate(profile), async (req, res) => {
-        res.json({ profile: await messaging.updateProfile(res.locals.userId, req.body) });
-    });
-    router.post('/profile/regenerate-link', createLimiter(5), async (req, res) => {
-        res.json({ profile: await messaging.updateProfile(res.locals.userId, { regenerate: true }) });
-    });
+    ownerReplies(router, features.replies, replySchemas(features.limits.reply));
+    ownerProfile(router, messaging, features);
     return router;
 };

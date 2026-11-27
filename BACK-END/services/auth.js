@@ -3,6 +3,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Op, Transaction } = require('sequelize');
 
+const { lookupUsername } = require('./usernames');
+
 const ACCESS_SECONDS = 5 * 60;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const BCRYPT_COST = 12;
@@ -65,13 +67,23 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
         },
 
         async login({ username, email, password }) {
-            const account = await User.unscoped().findOne({ where: email ? { email } : { username } });
+            const usernameId = email ? null : await lookupUsername(sequelize, username);
+            const account = email
+                ? await User.unscoped().findOne({ where: { email } })
+                : usernameId
+                  ? await User.unscoped().findByPk(usernameId)
+                  : null;
             const valid = await bcrypt.compare(password, account?.passwordHash || (await dummyHash));
             if (!valid || !account?.passwordHash || !account.email) return null;
 
             return sequelize.transaction(sessionTransaction, async transaction => {
                 const user = await User.unscoped().findByPk(account.id, { transaction, lock: true });
-                if (!user || user.passwordHash !== account.passwordHash) return null;
+                if (
+                    !user ||
+                    user.passwordHash !== account.passwordHash ||
+                    (!email && user.username !== account.username)
+                )
+                    return null;
                 return {
                     ...(await issue(user.id, randomUUID(), new Date(Date.now() + SESSION_MS), transaction)),
                     profile: { id: user.id, username: user.username, link: `/send/${user.publicLinkId}` }

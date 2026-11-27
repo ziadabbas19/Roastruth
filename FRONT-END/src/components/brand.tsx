@@ -1,21 +1,34 @@
 import Link from 'next/link';
+import { brandLogo, navbarBrandLogo } from '@/lib/brand-assets';
 
-export function Mark() {
+export function Brand({
+    href,
+    label,
+    variant = 'stacked'
+}: {
+    href: string;
+    label: string;
+    variant?: 'stacked' | 'navbar';
+}) {
+    const logo = variant === 'navbar' ? navbarBrandLogo : brandLogo;
     return (
-        <svg className="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="currentColor" d="M3 5h42v28H23L9 44V33H3zm7 7v14h6v4l6-4h16V12z" />
-            <path fill="currentColor" d="M17 16h6v6h-6zm9 0h6v6h-6z" />
-        </svg>
-    );
-}
-
-export function Brand({ href, label }: { href: string; label: string }) {
-    return (
-        <Link className="brand" href={href} aria-label={label}>
-            <Mark />
-            <span dir="ltr">
-                roast<span>ruth</span>
-            </span>
+        <Link
+            className={variant === 'navbar' ? 'brand brand--navbar' : 'brand'}
+            href={href}
+            aria-label={label}
+        >
+            {(['light', 'dark'] as const).map((theme) => (
+                // The local SVG already scales to the reserved dimensions without image optimization.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                    key={theme}
+                    className={`brand-logo brand-logo-${theme}`}
+                    src={logo[theme]}
+                    width={logo.width}
+                    height={logo.height}
+                    alt=""
+                />
+            ))}
         </Link>
     );
 }

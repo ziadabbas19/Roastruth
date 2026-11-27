@@ -4,6 +4,12 @@ const defineModels = require('../models');
 const messagingService = require('../services/messaging');
 const moderationService = require('../services/moderation');
 const createAuth = require('../services/auth');
+const path = require('node:path');
+const profileConfig = require('./profile');
+const { replyService } = require('../services/replies');
+const { avatarService } = require('../services/avatars');
+const usernameService = require('../services/usernames');
+const localAvatars = require('../storage/avatars');
 const authConfig = require('./auth');
 
 module.exports = async function connectToDB(env = process.env) {
@@ -13,7 +19,9 @@ module.exports = async function connectToDB(env = process.env) {
         const requiredMigrations = [
             '20261127000100-create-messaging-foundation.js',
             '20261127000300-add-accounts-and-inbox.js',
-            '20261127000500-add-message-moderation.js'
+            '20261127000500-add-message-moderation.js',
+            '20261127000700-add-replies-and-profile-customization.js',
+            '20261127000900-add-public-reply-moderation.js'
         ];
         const migrations = await sequelize.query(
             'SELECT name FROM "SequelizeMeta" WHERE name = ANY($1::text[])',
@@ -25,8 +33,18 @@ module.exports = async function connectToDB(env = process.env) {
         if (migrations.length !== requiredMigrations.length)
             throw new Error('Required migrations are pending.');
         const config = authConfig(env);
+        const limits = profileConfig(env);
+        const directory =
+            env.ROASTRUTH_AVATAR_DIRECTORY ||
+            path.resolve(__dirname, '..', '.cache', 'avatars' + (env.NODE_ENV === 'test' ? '-test' : ''));
+        const avatars = avatarService(sequelize, models, localAvatars(directory));
+        if (env.NODE_ENV !== 'test') await avatars.sweep();
         return {
-            messaging: messagingService(sequelize, models),
+            limits,
+            avatars,
+            replies: replyService(sequelize),
+            usernames: usernameService(sequelize, models, limits),
+            messaging: messagingService(sequelize, models, limits),
             moderation: moderationService(sequelize),
             auth: createAuth(sequelize, models, config.secret),
             config,

@@ -5,64 +5,49 @@ import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { LockKeyhole, LogOut, UserRound } from 'lucide-react';
+import { LockKeyhole, LogOut, Globe, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { Appearance, LanguageLink } from '@/components/preferences';
 import { Confirm } from '@/components/confirm';
 import { Failure, Loading } from '@/components/feedback';
 import { profileKey, profileQuery } from '@/lib/queries';
-import { signOut, updateProfile, type Profile } from '@/lib/api';
+import { EditProfile, useUnsavedChanges } from './edit-profile';
+import { signOut, updateProfile, type Visibility, type Profile } from '@/lib/api';
 
-function PublicSettings({ profile }: { profile: Profile }) {
+function PrivacySettings({ profile }: { profile: Profile }) {
     const t = useTranslations('settings');
+    const reply = useTranslations('reply');
+    const edit = useTranslations('profileEdit');
     const common = useTranslations('common');
     const client = useQueryClient();
+    const [confirm, setConfirm] = useState<boolean>();
     const form = useForm({
         defaultValues: {
-            displayName: profile.displayName || '',
-            bio: profile.bio || '',
             profilePublic: profile.profilePublic,
             receiveMessages: profile.receiveMessages
         }
     });
     const save = useMutation({
-        mutationFn: (values: typeof form.formState.defaultValues) => updateProfile(values || {}),
+        mutationFn: (values: { profilePublic: boolean; receiveMessages: boolean }) => updateProfile(values),
         onSuccess(result) {
             client.setQueryData(profileKey, result);
-            form.reset({
-                displayName: result.displayName || '',
-                bio: result.bio || '',
-                profilePublic: result.profilePublic,
-                receiveMessages: result.receiveMessages
-            });
+            form.reset({ profilePublic: result.profilePublic, receiveMessages: result.receiveMessages });
+            setConfirm(undefined);
             toast.success(common('done'));
         }
     });
+    useUnsavedChanges(form.formState.isDirty, edit('unsaved'));
     return (
         <section className="panel settings-panel">
-            <div className="panel-heading">
-                <h2>{t('profileTitle')}</h2>
-                <UserRound size={21} />
-            </div>
+            <h2>{edit('privacy')}</h2>
             <p>{t('profileHelp')}</p>
             <form
                 className="form-stack"
-                onSubmit={form.handleSubmit((values) =>
-                    save.mutate({
-                        ...values,
-                        displayName: values.displayName.trim(),
-                        bio: values.bio.trim()
-                    })
-                )}
+                onSubmit={form.handleSubmit((values) => {
+                    if (values.profilePublic !== profile.profilePublic) setConfirm(values.profilePublic);
+                    else save.mutate(values);
+                })}
             >
-                <label className="field">
-                    {t('display')}
-                    <input dir="auto" maxLength={160} {...form.register('displayName')} />
-                </label>
-                <label className="field">
-                    {t('bio')}
-                    <textarea dir="auto" rows={4} maxLength={1000} {...form.register('bio')} />
-                </label>
                 <label className="check-field">
                     <input type="checkbox" {...form.register('profilePublic')} />
                     {t('public')}
@@ -71,10 +56,84 @@ function PublicSettings({ profile }: { profile: Profile }) {
                     <input type="checkbox" {...form.register('receiveMessages')} />
                     {t('receive')}
                 </label>
+                {save.isError && confirm === undefined && <Failure error={save.error} />}
+                <div className="button-row">
+                    <button className="button primary" disabled={!form.formState.isDirty || save.isPending}>
+                        {save.isPending ? common('loading') : common('save')}
+                    </button>
+                    <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!form.formState.isDirty || save.isPending}
+                        onClick={() => form.reset()}
+                    >
+                        {common('cancel')}
+                    </button>
+                </div>
+            </form>
+            {confirm !== undefined && (
+                <Confirm
+                    title={edit(confirm ? 'showProfile' : 'hideProfile')}
+                    body={reply(confirm ? 'publicHelp' : 'profileHidden')}
+                    action={edit(confirm ? 'showProfile' : 'hideProfile')}
+                    busy={save.isPending}
+                    error={save.isError ? <Failure error={save.error} /> : undefined}
+                    onClose={() => setConfirm(undefined)}
+                    onConfirm={() => save.mutate(form.getValues())}
+                />
+            )}
+        </section>
+    );
+}
+
+function ReplyPreferences({ profile }: { profile: Profile }) {
+    const t = useTranslations('reply');
+    const edit = useTranslations('profileEdit');
+    const common = useTranslations('common');
+    const client = useQueryClient();
+    const form = useForm({ defaultValues: { defaultReplyVisibility: profile.defaultReplyVisibility } });
+    const save = useMutation({
+        mutationFn: (values: { defaultReplyVisibility: Visibility }) => updateProfile(values),
+        onSuccess(result) {
+            client.setQueryData(profileKey, result);
+            form.reset({ defaultReplyVisibility: result.defaultReplyVisibility });
+            toast.success(common('done'));
+        }
+    });
+    useUnsavedChanges(form.formState.isDirty, edit('unsaved'));
+    return (
+        <section className="panel settings-panel">
+            <h2>{t('preferences')}</h2>
+            <p>{t('preferencesHelp')}</p>
+            <form className="form-stack" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+                <fieldset className="visibility-options">
+                    <legend>{t('defaultVisibility')}</legend>
+                    <label className="check-field">
+                        <input type="radio" value="private" {...form.register('defaultReplyVisibility')} />
+                        <Lock size={17} />
+                        {t('savePrivate')}
+                    </label>
+                    <label className="check-field">
+                        <input type="radio" value="public" {...form.register('defaultReplyVisibility')} />
+                        <Globe size={17} />
+                        {t('publish')}
+                    </label>
+                </fieldset>
+                {!profile.profilePublic && <p className="fine-print">{t('profileHidden')}</p>}
                 {save.isError && <Failure error={save.error} />}
-                <button className="button primary" disabled={!form.formState.isDirty || save.isPending}>
-                    {save.isPending ? common('loading') : common('save')}
-                </button>
+                <div className="button-row">
+                    <button className="button primary" disabled={!form.formState.isDirty || save.isPending}>
+                        {save.isPending ? common('loading') : t('savePreferences')}
+                    </button>
+                    <button
+                        type="button"
+                        className="button secondary"
+                        disabled={!form.formState.isDirty || save.isPending}
+                        onClick={() => form.reset()}
+                    >
+                        {common('cancel')}
+                    </button>
+                </div>
             </form>
         </section>
     );
@@ -82,12 +141,14 @@ function PublicSettings({ profile }: { profile: Profile }) {
 
 export default function Settings() {
     const t = useTranslations('settings');
+    const edit = useTranslations('profileEdit');
     const dashboard = useTranslations('dashboard');
     const share = useTranslations('share');
     const locale = useLocale();
     const account = useQuery(profileQuery);
     const [confirm, setConfirm] = useState(false);
     const logout = useMutation({ mutationFn: signOut });
+    if (account.isError) return <Failure error={account.error} retry={() => void account.refetch()} />;
     if (!account.data) return <Loading block />;
     return (
         <div className="app-flow narrow-flow">
@@ -95,7 +156,9 @@ export default function Settings() {
                 <h1>{t('title')}</h1>
                 <p>{t('intro')}</p>
             </header>
-            <PublicSettings profile={account.data} />
+            <EditProfile profile={account.data} />
+            <PrivacySettings profile={account.data} />
+            <ReplyPreferences profile={account.data} />
             <section className="panel settings-panel">
                 <h2>{share('title')}</h2>
                 <p>{share('body')}</p>
@@ -122,7 +185,7 @@ export default function Settings() {
                         <strong>{account.data.username}</strong>
                     </bdi>
                 </p>
-                <p>{t('email')}</p>
+                <p>{account.data.emailVerified ? edit('emailVerified') : t('email')}</p>
                 <p>{t('sessionsHelp')}</p>
                 <div className="button-row">
                     <button

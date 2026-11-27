@@ -28,6 +28,8 @@ module.exports = function moderationRoutes(moderation, security) {
         async (req, res) => {
             const result = await moderation.decide(res.locals.userId, req.params.id, req.body.decision);
             if (!result) return denied(res);
+            if (result.invalid)
+                return res.status(400).json({ error: 'Only public content can be restricted.' });
             if (!result.found) return missing(res);
             if (!result.updated) return res.status(409).json({ error: 'Report already resolved.' });
             return res.sendStatus(204);

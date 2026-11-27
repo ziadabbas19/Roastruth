@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const { Client } = require('pg');
 const { Sequelize } = require('sequelize');
 const jwt = require('jsonwebtoken');
+const sharp = require('sharp');
 const databaseConfig = require('../config/database');
 const connectToDB = require('../config/connectToDB');
 const defineModels = require('../models');
@@ -32,6 +33,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
     const role = 'roastruth_test';
     const secret = randomBytes(32);
     const env = {
+        ROASTRUTH_AVATAR_DIRECTORY: path.join(directory, 'avatars'),
         PATH: process.env.PATH,
         LC_ALL: 'C',
         NODE_ENV: 'test',
@@ -88,13 +90,21 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
     }
     env.TEST_DATABASE_URL = `postgresql://${role}@localhost/roastruth_test?host=${encodeURIComponent(socket)}`;
     db = new Sequelize(databaseConfig(env));
-    const { User, Message, RefreshSession } = defineModels(db);
+    const { User, Message, RefreshSession, Reply } = defineModels(db);
 
     await t.test('startup requires a migration, and migration up and seed are repeatable', async () => {
         await assert.rejects(connectToDB(env), { name: 'SequelizeDatabaseError' });
         await cli('db:migrate', '--to', '20261127000100-create-messaging-foundation.js');
         await cli('db:seed:all');
         await assert.rejects(connectToDB(env), /Required migrations are pending/);
+        await cli('db:migrate', '--to', '20261127000500-add-message-moderation.js');
+        await db.query("INSERT INTO users (username) VALUES ('Collision A'), ('collision a')");
+        await assert.rejects(cli('db:migrate'), /Case-insensitive username collision/);
+        const [[collisionRows]] = await db.query(
+            "SELECT count(*)::integer AS count FROM users WHERE lower(username) = 'collision a'"
+        );
+        assert.equal(collisionRows.count, 2);
+        await db.query("DELETE FROM users WHERE lower(username) = 'collision a'");
         await cli('db:migrate');
         backend = await connectToDB(env);
         await cli('db:seed:all');
@@ -109,8 +119,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
     await t.test(
         'schema rollback preserves populated tables; unseed and round-trip migration succeed',
         async () => {
-            await cli('db:migrate:undo');
-            await cli('db:migrate:undo');
+            for (let index = 0; index < 4; index++) await cli('db:migrate:undo');
             await assert.rejects(cli('db:migrate:undo'), /Foundation rollback requires empty tables/);
             assert.equal(await Message.count(), 1);
             await cli('db:seed:undo:all');
@@ -133,15 +142,15 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
         async () => {
             running = await startServer({ ...env, HOST: '127.0.0.1', PORT: '0' });
             const base = `http://127.0.0.1:${running.server.address().port}`;
-            request = (route, { method = 'GET', body, cookies = '' } = {}) =>
+            request = (route, { method = 'GET', body, cookies = '', contentType } = {}) =>
                 fetch(base + route, {
                     method,
                     headers: {
                         'X-Roastruth-Request': '1',
                         cookie: cookies,
-                        ...(body !== undefined && { 'Content-Type': 'application/json' })
+                        ...(body !== undefined && { 'Content-Type': contentType || 'application/json' })
                     },
-                    body: JSON.stringify(body)
+                    body: contentType ? body : JSON.stringify(body)
                 });
             const post = (route, body) => request(route, { method: 'POST', body });
             login = async (identifier, providedPassword = password) => {
@@ -386,7 +395,9 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
                     'content',
                     'createdAt',
                     'id',
-                    'readAt'
+                    'publicationRestricted',
+                    'readAt',
+                    'reply'
                 ]);
                 seen.push(page.messages[0]);
                 cursor = page.nextCursor;
@@ -466,7 +477,13 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
             username: 'Member',
             displayName: 'Member display',
             bio: 'Brief profile',
-            receiveMessages: false
+            receiveMessages: false,
+            avatarKey: null,
+            facebookUrl: null,
+            xUrl: null,
+            instagramUrl: null,
+            snapchatUrl: null,
+            websiteUrl: null
         });
         const rotated = await request(privatePath + '/regenerate-link', {
             method: 'POST',
@@ -595,6 +612,323 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
         );
         await db.query('DELETE FROM moderators WHERE user_id = $1', { bind: [secondAccount.id] });
         assert.equal((await request(itemPath, asModerator)).status, 403);
-        await assert.rejects(cli('db:migrate:undo'), /Moderation rollback requires empty tables/);
+        await assert.rejects(
+            cli('db:migrate:undo', '--name', '20261127000500-add-message-moderation.js'),
+            /Moderation rollback requires empty tables/
+        );
     });
+
+    const me = '/api/me/profile';
+    const inbox = '/api/me/messages';
+    const as = (user, route, method = 'GET', body) =>
+        request(route, { cookies: user?.cookies, method, body });
+
+    await t.test('replies use owner-scoped atomic CRUD, preferences and server pagination', async () => {
+        const owner = ownerAccount;
+        const other = secondAccount;
+        const { profile } = await (await as(owner, me)).json();
+        const link = profile.publicLinkId;
+        assert.equal(profile.defaultReplyVisibility, 'private');
+        assert.equal((await (await as(other, me)).json()).profile.defaultReplyVisibility, 'private');
+        const messages = await Message.bulkCreate(
+            ['سؤال مختلط 📝', 'Next public question', 'Another one', 'Unanswered'].map(content => ({
+                recipientId: owner.id,
+                content
+            }))
+        );
+        await assert.rejects(
+            Reply.create({ messageId: messages[0].id, ownerId: other.id, content: 'Cross-account content' }),
+            { name: 'SequelizeForeignKeyConstraintError' }
+        );
+        const [first, second, third, unanswered] = messages.map(message => `${inbox}/${message.id}`);
+        const answer = 'الإجابة بالعربية\nEnglish 😀';
+        const action = (who, path, method, body) => as(who, path + '/reply', method, body);
+        for (const [method, body] of [
+            ['POST', { content: answer }],
+            ['GET'],
+            ['PATCH', { visibility: 'public' }],
+            ['DELETE']
+        ]) {
+            assert.equal((await action(other, first, method, body)).status, 404);
+        }
+        assert.equal((await action(null, first, 'POST', { content: answer })).status, 401);
+        assert.equal((await action(owner, first, 'POST', { content: 'a'.repeat(2001) })).status, 400);
+        const concurrent = await Promise.all([
+            action(owner, first, 'POST', { content: answer }),
+            action(owner, first, 'POST', { content: answer })
+        ]);
+        assert.deepEqual(concurrent.map(response => response.status).sort(), [201, 409]);
+        const { reply: stored } = await concurrent.find(response => response.status === 201).json();
+        assert.equal(stored.visibility, 'private');
+        assert.equal(stored.publicReplyId, null);
+        assert.equal(stored.publishedAt, null);
+        assert.equal(stored.content, answer);
+        const [[record]] = await db.query('SELECT public_reply_id FROM replies WHERE message_id = $1', {
+            bind: [messages[0].id]
+        });
+        const firstPublic = '/api/replies/' + record.public_reply_id;
+        assert.equal((await request(firstPublic)).status, 404);
+        assert.equal((await action(owner, first, 'GET')).status, 200);
+        assert.equal((await as(owner, me, 'PATCH', { defaultReplyVisibility: 'public' })).status, 200);
+        assert.equal((await (await action(owner, first, 'GET')).json()).reply.visibility, 'private');
+        const created = await action(owner, second, 'POST', { content: 'Default public' });
+        assert.equal(created.status, 201);
+        const { reply: publicAnswer } = await created.json();
+        assert.equal(publicAnswer.visibility, 'public');
+        assert.ok(publicAnswer.publishedAt);
+        assert.equal(
+            (await action(owner, third, 'POST', { content: 'Explicit private', visibility: 'private' }))
+                .status,
+            201
+        );
+        const edit = await action(owner, third, 'PATCH', { content: 'Edited', visibility: 'public' });
+        assert.equal(edit.status, 200);
+        const { reply: edited } = await edit.json();
+        assert.equal(edited.content, 'Edited');
+        assert.ok(+new Date(edited.updatedAt) >= +new Date(edited.createdAt));
+        assert.equal((await action(owner, first, 'PATCH', { visibility: 'public' })).status, 200);
+        const publicResponse = await request(firstPublic);
+        assert.equal(publicResponse.status, 200);
+        assert.match(publicResponse.headers.get('cache-control'), /no-store/);
+        const publicData = await publicResponse.text();
+        assert.ok(!publicData.includes(messages[0].id) && !publicData.includes(owner.id));
+        assert.equal(JSON.parse(publicData).reply.question, messages[0].content);
+        assert.equal(JSON.parse(publicData).reply.answer, answer);
+        const feed = '/api/replies/profile/' + link;
+        const ids = new Set();
+        let cursor;
+        do {
+            const page = await request(feed + '?limit=1' + (cursor ? '&cursor=' + cursor : ''));
+            assert.equal(page.status, 200);
+            const payload = await page.json();
+            assert.equal(payload.replies.length, 1);
+            assert.ok(!ids.has(payload.replies[0].publicReplyId));
+            ids.add(payload.replies[0].publicReplyId);
+            cursor = payload.nextCursor;
+        } while (cursor && ids.size < 4);
+        assert.equal(ids.size, 3);
+        assert.equal(cursor, null);
+        assert.equal((await request(feed + '?cursor=malformed')).status, 400);
+
+        assert.equal((await as(owner, first, 'PATCH', { archived: true })).status, 200);
+        assert.equal((await request(firstPublic)).status, 200);
+        const archive = await (await as(owner, inbox + '?folder=archive&reply=published')).json();
+        assert.deepEqual(
+            archive.messages.map(row => row.id),
+            [messages[0].id]
+        );
+        const privatePage = await (await as(owner, inbox + '?reply=private')).json();
+        assert.deepEqual(privatePage.messages, []);
+        const unreplied = await (await as(owner, inbox + '?reply=unreplied')).json();
+        assert.ok(unreplied.messages.some(row => row.id === messages[3].id));
+        assert.equal((await action(owner, unanswered, 'GET')).status, 404);
+
+        assert.equal((await as(owner, me, 'PATCH', { profilePublic: false })).status, 200);
+        assert.equal((await request(firstPublic)).status, 404);
+        assert.equal((await request(feed)).status, 404);
+        assert.equal((await (await action(owner, first, 'GET')).json()).reply.visibility, 'public');
+        assert.equal((await as(owner, me, 'PATCH', { profilePublic: true })).status, 200);
+        assert.equal((await request(firstPublic)).status, 200);
+        assert.equal((await action(owner, first, 'PATCH', { visibility: 'private' })).status, 200);
+        assert.equal((await request(firstPublic)).status, 404);
+        assert.equal((await action(owner, first, 'PATCH', { visibility: 'public' })).status, 200);
+        assert.equal((await request(firstPublic)).status, 200);
+
+        const deletion = await Promise.all([
+            action(owner, second, 'PATCH', { visibility: 'public' }),
+            as(owner, second, 'DELETE')
+        ]);
+        assert.ok([200, 404].includes(deletion[0].status));
+        assert.equal(deletion[1].status, 204);
+        assert.equal((await request('/api/replies/' + publicAnswer.publicReplyId)).status, 404);
+        assert.equal((await action(owner, third, 'DELETE')).status, 204);
+        assert.ok(await Message.findByPk(messages[2].id));
+        assert.equal((await request('/api/replies/' + edited.publicReplyId)).status, 404);
+    });
+
+    await t.test(
+        'public moderation snapshots survive deletion and restrictions resist republishing',
+        async () => {
+            const target = await Message.create({
+                recipientId: ownerAccount.id,
+                content: 'Public reported question'
+            });
+            const messagePath = `${inbox}/${target.id}`;
+            const replyPath = messagePath + '/reply';
+            const { reply } = await (
+                await as(ownerAccount, replyPath, 'POST', {
+                    content: 'Public evidence',
+                    visibility: 'public'
+                })
+            ).json();
+            const path = '/api/replies/' + reply.publicReplyId;
+            assert.equal((await as(null, path + '/report', 'POST', { category: 'privacy' })).status, 401);
+            const reports = await Promise.all([
+                as(secondAccount, path + '/report', 'POST', {
+                    category: 'privacy',
+                    description: 'Sensitive information'
+                }),
+                as(secondAccount, path + '/report', 'POST', { category: 'privacy' })
+            ]);
+            assert.deepEqual(reports.map(response => response.status).sort(), [201, 409]);
+            const { report } = await reports.find(response => response.status === 201).json();
+            const reviewPath = '/api/moderation/reports/' + report.id;
+            assert.equal((await as(secondAccount, reviewPath)).status, 403);
+            await db.query('INSERT INTO moderators (user_id) VALUES ($1)', { bind: [secondAccount.id] });
+            const decision = await as(secondAccount, reviewPath, 'PATCH', { decision: 'restricted' });
+            assert.equal(decision.status, 204);
+            assert.equal((await request(path)).status, 404);
+            assert.equal((await as(ownerAccount, replyPath, 'PATCH', { visibility: 'public' })).status, 409);
+            assert.equal((await as(ownerAccount, replyPath, 'DELETE')).status, 204);
+            assert.equal(
+                (await as(ownerAccount, replyPath, 'POST', { content: 'New', visibility: 'public' })).status,
+                409
+            );
+            assert.equal((await as(ownerAccount, messagePath, 'DELETE')).status, 204);
+            const { report: snapshot } = await (await as(secondAccount, reviewPath)).json();
+            assert.equal(snapshot.target, 'publicReply');
+            assert.equal(snapshot.content, 'Public reported question');
+            assert.equal(snapshot.replySnapshot, 'Public evidence');
+            assert.equal(snapshot.status, 'reviewed');
+            const [[audit]] = await db.query('SELECT decision FROM moderation_events WHERE report_id = $1', {
+                bind: [report.id]
+            });
+            assert.equal(audit.decision, 'restricted');
+        }
+    );
+
+    await t.test(
+        'profile links, Unicode username uniqueness, cooldown and stable link ownership',
+        async () => {
+            const profileResponse = await as(ownerAccount, me, 'PATCH', {
+                displayName: 'اسم العرض 😀',
+                bio: 'سيرة مختصرة',
+                facebookUrl: 'https://m.facebook.com/profile.php?id=42',
+                xUrl: 'https://x.com/roast_test',
+                instagramUrl: 'https://www.instagram.com/roast.test/',
+                snapchatUrl: 'https://www.snapchat.com/add/roasttest',
+                websiteUrl: 'https://example.test/about'
+            });
+            assert.equal(profileResponse.status, 200);
+            const { profile } = await profileResponse.json();
+            for (const body of [
+                { xUrl: 'https://x.com.example.test/roast_test' },
+                { instagramUrl: 'https://www.instagram.com/accounts/login?next=https://example.test' },
+                { facebookUrl: 'https://www.facebook.com/l.php?u=https://example.test' },
+                { websiteUrl: 'javascript:alert(1)' },
+                { websiteUrl: 'https://secret@example.test/path' },
+                { websiteUrl: 'https://@example.test/' },
+                { websiteUrl: 'data:image/png;base64,eA==' },
+                { bio: 'a'.repeat(161) }
+            ])
+                assert.equal((await as(ownerAccount, me, 'PATCH', body)).status, 400);
+            assert.equal((await as(ownerAccount, me, 'PATCH', { xUrl: '' })).status, 200);
+            const { profile: publicProfile } = await (
+                await request('/api/users/' + profile.publicLinkId)
+            ).json();
+            assert.equal(publicProfile.displayName, 'اسم العرض 😀');
+            assert.equal(publicProfile.xUrl, null);
+            assert.ok(
+                !Object.hasOwn(publicProfile, 'email') &&
+                    !Object.hasOwn(publicProfile, 'defaultReplyVisibility')
+            );
+
+            const usernamePath = me + '/username';
+            const availability = async value =>
+                as(ownerAccount, usernamePath + '?username=' + encodeURIComponent(value));
+            assert.equal((await availability(' ＡＤＭＩＮ ')).status, 400);
+            assert.equal(
+                (await as(ownerAccount, usernamePath, 'PATCH', { username: 'Support' })).status,
+                400
+            );
+            assert.equal((await (await availability('second account')).json()).available, false);
+            assert.equal((await (await availability('Straße')).json()).available, true);
+            const changes = await Promise.all([
+                as(ownerAccount, usernamePath, 'PATCH', { username: 'Straße' }),
+                as(secondAccount, usernamePath, 'PATCH', { username: 'STRASSE' })
+            ]);
+            assert.deepEqual(changes.map(response => response.status).sort(), [200, 409]);
+            const winner = changes[0].status === 200 ? ownerAccount : secondAccount;
+            const winnerResponse = changes.find(response => response.status === 200);
+            const { profile: renamed } = await winnerResponse.json();
+            assert.ok(renamed.usernameChangeAvailableAt);
+            const cooldown = await as(winner, usernamePath, 'PATCH', { username: 'Another handle' });
+            assert.equal(cooldown.status, 409);
+            assert.ok((await cooldown.json()).nextEligibleAt);
+            assert.equal(
+                (await (await as(ownerAccount, me)).json()).profile.publicLinkId,
+                profile.publicLinkId
+            );
+            assert.equal((await as(winner, inbox)).status, 200);
+            const reauth = await backend.auth.login({ username: 'strasse', password });
+            assert.equal(reauth.profile.id, winner.id);
+            assert.equal(await backend.auth.login({ username: winner.username, password }), null);
+        }
+    );
+
+    await t.test(
+        'avatar bytes are verified, resized, replaced, removed and guarded by visibility',
+        async () => {
+            const actor = ownerAccount;
+            const upload = (body, contentType, user = actor) =>
+                request(me + '/avatar', { cookies: user?.cookies, method: 'POST', body, contentType });
+            const jpeg = await sharp({
+                create: { width: 40, height: 60, channels: 3, background: '#2563eb' }
+            })
+                .jpeg()
+                .withMetadata({ orientation: 6 })
+                .toBuffer();
+            assert.equal((await upload(jpeg, 'image/jpeg', {})).status, 401);
+            assert.equal((await upload(Buffer.from('<svg/>'), 'image/svg+xml')).status, 415);
+            assert.equal((await upload(Buffer.from('<svg/>'), 'image/png')).status, 400);
+            assert.equal((await upload(Buffer.alloc(5 * 1024 * 1024 + 1), 'image/jpeg')).status, 413);
+            const wide = await sharp({ create: { width: 8193, height: 1, channels: 3, background: 'blue' } })
+                .png()
+                .toBuffer();
+            assert.equal((await upload(wide, 'image/png')).status, 400);
+
+            const first = await upload(jpeg, 'image/jpeg');
+            assert.equal(first.status, 200);
+            const { profile } = await first.json();
+            const privatePath = me + '/avatar/' + profile.avatarKey;
+            const publicPath = '/api/users/' + profile.publicLinkId + '/avatar/' + profile.avatarKey;
+            assert.equal((await request(privatePath)).status, 401);
+            assert.equal((await as(secondAccount, privatePath)).status, 404);
+            const response = await as(actor, privatePath);
+            assert.equal(response.headers.get('content-type'), 'image/webp');
+            const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+            assert.deepEqual([metadata.width, metadata.height], [512, 512]);
+            assert.equal(metadata.exif, undefined);
+            assert.equal((await request(publicPath)).status, 200);
+            assert.equal((await as(actor, me, 'PATCH', { profilePublic: false })).status, 200);
+            assert.equal((await request(publicPath)).status, 404);
+            assert.equal((await as(actor, privatePath)).status, 200);
+            const second = await upload(jpeg, 'image/jpeg');
+            assert.equal(second.status, 200);
+            const { profile: replaced } = await second.json();
+            assert.notEqual(replaced.avatarKey, profile.avatarKey);
+            assert.equal((await as(actor, privatePath)).status, 404);
+            await assert.rejects(
+                fs.access(
+                    path.join(
+                        env.ROASTRUTH_AVATAR_DIRECTORY,
+                        'roastruth-avatar-' + profile.avatarKey + '.webp'
+                    )
+                ),
+                { code: 'ENOENT' }
+            );
+            assert.equal((await as(null, me + '/avatar', 'DELETE')).status, 401);
+            assert.equal((await as(actor, me + '/avatar', 'DELETE')).status, 200);
+            assert.equal((await as(actor, me + '/avatar/' + replaced.avatarKey)).status, 404);
+            await assert.rejects(
+                fs.access(
+                    path.join(
+                        env.ROASTRUTH_AVATAR_DIRECTORY,
+                        'roastruth-avatar-' + replaced.avatarKey + '.webp'
+                    )
+                ),
+                { code: 'ENOENT' }
+            );
+        }
+    );
 });

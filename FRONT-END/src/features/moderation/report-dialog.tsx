@@ -1,29 +1,42 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Confirm } from '@/components/confirm';
 import { Failure } from '@/components/feedback';
-import { httpStatus, reportCategories, reportMessage } from '@/lib/api';
+import {
+    httpStatus,
+    reportCategories,
+    publicReportCategories,
+    reportMessage,
+    reportPublicReply
+} from '@/lib/api';
 
 const schema = z.object({
-    category: z.enum(reportCategories),
+    category: z.enum(publicReportCategories),
     description: z
         .string()
         .trim()
         .refine((value) => Array.from(value).length <= 500 && !/[\u0000\uD800-\uDFFF]/u.test(value))
 });
 
-export function ReportDialog({ messageId, onClose }: { messageId: string; onClose: () => void }) {
+export function ReportDialog(
+    props: ({ messageId: string } | { publicReplyId: string }) & { onClose: () => void }
+) {
+    const { onClose } = props;
+    const isPublic = 'publicReplyId' in props;
+    const locale = useLocale();
     const t = useTranslations('moderation');
     const [category, setCategory] = useState('');
     const [description, setDescription] = useState('');
     const [invalid, setInvalid] = useState(false);
     const report = useMutation({
-        mutationFn: (body: z.output<typeof schema>) => reportMessage(messageId, body),
+        mutationFn: (body: z.output<typeof schema>) =>
+            isPublic ? reportPublicReply(props.publicReplyId, body) : reportMessage(props.messageId, body),
         onSuccess() {
             toast.success(t('sent'));
             onClose();
@@ -31,8 +44,8 @@ export function ReportDialog({ messageId, onClose }: { messageId: string; onClos
     });
     return (
         <Confirm
-            title={t('title')}
-            body={t('body')}
+            title={t(isPublic ? 'reportPublic' : 'title')}
+            body={t(isPublic ? 'bodyPublic' : 'body')}
             action={t('submit')}
             busy={report.isPending}
             canConfirm={Boolean(category)}
@@ -51,6 +64,10 @@ export function ReportDialog({ messageId, onClose }: { messageId: string; onClos
                     <p className="notice error-notice" role="alert">
                         {t('duplicate')}
                     </p>
+                ) : isPublic && httpStatus(report.error) === 401 ? (
+                    <Link className="text-link" href={`/${locale}/login`}>
+                        {t('signinReport')}
+                    </Link>
                 ) : (
                     <Failure error={report.error} />
                 ))
@@ -65,7 +82,7 @@ export function ReportDialog({ messageId, onClose }: { messageId: string; onClos
                         disabled={report.isPending}
                     >
                         <option value="">{t('chooseCategory')}</option>
-                        {reportCategories.map((key) => (
+                        {(isPublic ? publicReportCategories : reportCategories).map((key) => (
                             <option key={key} value={key}>
                                 {t(key)}
                             </option>

@@ -11,7 +11,7 @@ export function PublicHeader() {
     return (
         <header className="public-header">
             <div className="container header-inner">
-                <Brand href={'/' + locale} label={t('logo')} />
+                <Brand href={'/' + locale} label={t('logo')} variant="navbar" />
                 <nav aria-label={t('menu')} className="public-nav">
                     <Appearance />
                     <LanguageLink compact />

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { Metadata, ResolvingMetadata } from 'next';
 import {
     ArrowDown,
     ArrowUpRight,
@@ -11,9 +12,14 @@ import {
 } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { Appearance } from '@/components/preferences';
+import { brandSocialImage } from '@/lib/brand-assets';
 import { isLocale } from '@/i18n/locales';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
+
+export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+    return { openGraph: { ...(await parent).openGraph, images: [brandSocialImage] } };
+}
 
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
     const { locale } = await params;

@@ -95,6 +95,7 @@ export default function ModerationQueue() {
                                 <li className="panel message-card" key={report.id}>
                                     <header>
                                         <div>
+                                            {report.target === 'publicReply' && <>{t('publicTarget')} · </>}
                                             <strong>{t(report.category)}</strong> · {t(report.status)}
                                         </div>
                                         <time dateTime={report.createdAt}>
@@ -126,6 +127,14 @@ export default function ModerationQueue() {
                                                     <p className="message-content" dir="auto">
                                                         {detail.data.content}
                                                     </p>
+                                                    {detail.data.replySnapshot && (
+                                                        <>
+                                                            <h2>{t('reportedReply')}</h2>
+                                                            <p className="message-content" dir="auto">
+                                                                {detail.data.replySnapshot}
+                                                            </p>
+                                                        </>
+                                                    )}
                                                     {detail.data.description && (
                                                         <>
                                                             <h2>{t('descriptionLabel')}</h2>
@@ -157,6 +166,18 @@ export default function ModerationQueue() {
                                                             >
                                                                 {t('dismiss')}
                                                             </button>
+                                                            {detail.data.target === 'publicReply' && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="button danger"
+                                                                    onClick={() => {
+                                                                        decision.reset();
+                                                                        setConfirmation('restricted');
+                                                                    }}
+                                                                >
+                                                                    {t('restrict')}
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     )}
                                                 </>
@@ -184,8 +205,14 @@ export default function ModerationQueue() {
             {selection && confirmation && (
                 <Confirm
                     title={t('confirmDecision')}
-                    body={t('decisionBody')}
-                    action={t(confirmation === 'reviewed' ? 'review' : 'dismiss')}
+                    body={t(confirmation === 'restricted' ? 'restrictBody' : 'decisionBody')}
+                    action={t(
+                        confirmation === 'restricted'
+                            ? 'restrict'
+                            : confirmation === 'reviewed'
+                              ? 'review'
+                              : 'dismiss'
+                    )}
                     busy={decision.isPending}
                     error={decision.isError ? <Failure error={decision.error} /> : undefined}
                     onClose={() => setConfirmation(undefined)}

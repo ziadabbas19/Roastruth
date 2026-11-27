@@ -9,36 +9,61 @@ import {
     ArchiveRestore,
     CheckCheck,
     Flag,
+    Globe,
+    Lock,
+    Reply as ReplyIcon,
+    Pencil,
+    Share2,
     Inbox as InboxIcon,
     Mail,
     MailOpen,
     Trash2
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ReplyComposer } from '@/features/replies/composer';
+import { ShareReply } from '@/features/replies/share-reply';
 import { Confirm } from '@/components/confirm';
 import { ReportDialog } from '@/features/moderation/report-dialog';
 import { Failure, Loading } from '@/components/feedback';
 import {
     getInbox,
+    changeReplyVisibility,
+    deleteReply,
+    avatarPath,
     deleteMessage,
     markAllRead,
     updateMessage,
     type InboxFilters,
-    type InboxMessage
+    type InboxMessage,
+    type Reply
 } from '@/lib/api';
-import { inboxKey, unreadKey, unreadQuery } from '@/lib/queries';
+import { inboxKey, unreadKey, unreadQuery, profileQuery } from '@/lib/queries';
 
 type Command = { id: string; read?: boolean; archived?: boolean } | 'all';
 
 export default function Inbox() {
     const t = useTranslations('inbox');
+    const replyText = useTranslations('reply');
     const common = useTranslations('common');
     const moderation = useTranslations('moderation');
     const locale = useLocale();
     const format = useFormatter();
     const client = useQueryClient();
-    const [filters, setFilters] = useState<InboxFilters>({ folder: 'inbox', status: 'all', sort: 'newest' });
+    const [filters, setFilters] = useState<InboxFilters>({
+        folder: 'inbox',
+        status: 'all',
+        reply: 'all',
+        sort: 'newest'
+    });
     const [selected, setSelected] = useState<InboxMessage>();
     const [reportedMessage, setReportedMessage] = useState<InboxMessage>();
+    const [composing, setComposing] = useState<InboxMessage>();
+    const [sharing, setSharing] = useState<{ question: string; reply: Reply }>();
+    const [replyTarget, setReplyTarget] = useState<{
+        message: InboxMessage;
+        action: 'delete' | 'public' | 'private';
+    }>();
+    const account = useQuery(profileQuery);
     const unread = useQuery(unreadQuery);
     const query = useInfiniteQuery({
         queryKey: [...inboxKey, filters],
@@ -65,6 +90,23 @@ export default function Inbox() {
             await updateCache();
         }
     });
+    const replyAction = useMutation({
+        mutationFn: async ({ message, action }: NonNullable<typeof replyTarget>) => {
+            if (action === 'delete') await deleteReply(message.id);
+            else await changeReplyVisibility(message.id, action);
+        },
+        onSuccess() {
+            setReplyTarget(undefined);
+            toast.success(common('done'));
+            return updateCache();
+        }
+    });
+    const timestamp = (value: string) =>
+        format.dateTime(new Date(value), {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+        });
     const seen = new Map<string, InboxMessage>();
     for (const page of query.data?.pages || [])
         for (const message of page.messages) {
@@ -121,6 +163,21 @@ export default function Inbox() {
                     </select>
                 </label>
                 <label className="field">
+                    {replyText('filter')}
+                    <select
+                        value={filters.reply}
+                        onChange={(e) =>
+                            setFilters({ ...filters, reply: e.target.value as InboxFilters['reply'] })
+                        }
+                    >
+                        <option value="all">{t('allStates')}</option>
+                        <option value="unreplied">{replyText('unreplied')}</option>
+                        <option value="replied">{replyText('replied')}</option>
+                        <option value="published">{replyText('published')}</option>
+                        <option value="private">{replyText('private')}</option>
+                    </select>
+                </label>
+                <label className="field">
                     {t('sort')}
                     <select
                         value={filters.sort}
@@ -173,6 +230,121 @@ export default function Inbox() {
                                 <p className="message-content" dir="auto">
                                     {message.content}
                                 </p>
+                                {message.reply ? (
+                                    <div className="qa-answer">
+                                        <strong className="message-state">
+                                            {message.reply.visibility === 'public' ? (
+                                                <Globe size={16} />
+                                            ) : (
+                                                <Lock size={16} />
+                                            )}
+                                            {replyText(
+                                                message.reply.visibility === 'public'
+                                                    ? 'published'
+                                                    : 'private'
+                                            )}
+                                        </strong>
+                                        {message.reply.visibility === 'public' &&
+                                            !account.data?.profilePublic && (
+                                                <p className="fine-print">{replyText('profileHidden')}</p>
+                                            )}
+                                        <p className="message-content" dir="auto">
+                                            {message.reply.content}
+                                        </p>
+                                        <div className="reply-dates">
+                                            <time dateTime={message.reply.createdAt}>
+                                                {replyText('createdAt', {
+                                                    time: timestamp(message.reply.createdAt)
+                                                })}
+                                            </time>
+                                            {message.reply.updatedAt !== message.reply.createdAt && (
+                                                <time dateTime={message.reply.updatedAt}>
+                                                    {replyText('updatedAt', {
+                                                        time: timestamp(message.reply.updatedAt)
+                                                    })}
+                                                </time>
+                                            )}
+                                            {message.reply.publishedAt && (
+                                                <time dateTime={message.reply.publishedAt}>
+                                                    {replyText('publishedAt', {
+                                                        time: timestamp(message.reply.publishedAt)
+                                                    })}
+                                                </time>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <span className="message-state">{replyText('unreplied')}</span>
+                                )}
+                                {message.publicationRestricted && (
+                                    <p className="fine-print">{replyText('restricted')}</p>
+                                )}
+                                <div className="message-actions">
+                                    <button
+                                        type="button"
+                                        className="quiet-button"
+                                        disabled={!account.data}
+                                        onClick={() => setComposing(message)}
+                                    >
+                                        {message.reply ? <Pencil size={17} /> : <ReplyIcon size={17} />}
+                                        {replyText(message.reply ? 'edit' : 'compose')}
+                                    </button>
+                                    {message.reply && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="quiet-button"
+                                                disabled={!account.data}
+                                                onClick={() =>
+                                                    setSharing({
+                                                        question: message.content,
+                                                        reply: message.reply!
+                                                    })
+                                                }
+                                            >
+                                                <Share2 size={17} />
+                                                {replyText('share')}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="quiet-button"
+                                                disabled={message.publicationRestricted}
+                                                onClick={() => {
+                                                    replyAction.reset();
+                                                    setReplyTarget({
+                                                        message,
+                                                        action:
+                                                            message.reply?.visibility === 'public'
+                                                                ? 'private'
+                                                                : 'public'
+                                                    });
+                                                }}
+                                            >
+                                                {message.reply.visibility === 'public' ? (
+                                                    <Lock size={17} />
+                                                ) : (
+                                                    <Globe size={17} />
+                                                )}
+                                                {replyText(
+                                                    message.reply.visibility === 'public'
+                                                        ? 'unpublish'
+                                                        : 'publish'
+                                                )}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="quiet-button destructive"
+                                                onClick={() => {
+                                                    replyAction.reset();
+                                                    setReplyTarget({ message, action: 'delete' });
+                                                }}
+                                            >
+                                                <Trash2 size={17} />
+                                                {replyText('delete')}
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
                                 <div className="message-actions">
                                     <button
                                         type="button"
@@ -238,6 +410,61 @@ export default function Inbox() {
                 >
                     {query.isFetchingNextPage ? common('loading') : t('more')}
                 </button>
+            )}
+            {composing && account.data && (
+                <ReplyComposer
+                    message={composing}
+                    profile={account.data}
+                    onClose={() => setComposing(undefined)}
+                    onSave={(reply, share) => {
+                        if (share) setSharing({ question: composing.content, reply });
+                        setComposing(undefined);
+                        void updateCache();
+                        toast.success(common('done'));
+                    }}
+                />
+            )}
+            {sharing && account.data && (
+                <ShareReply
+                    question={sharing.question}
+                    answer={sharing.reply.content}
+                    profile={account.data}
+                    avatar={account.data.avatarKey ? avatarPath(account.data.avatarKey) : undefined}
+                    publicId={account.data.profilePublic ? sharing.reply.publicReplyId : null}
+                    onClose={() => setSharing(undefined)}
+                />
+            )}
+            {replyTarget && (
+                <Confirm
+                    title={replyText(
+                        replyTarget.action === 'delete'
+                            ? 'delete'
+                            : replyTarget.action === 'public'
+                              ? 'publish'
+                              : 'unpublish'
+                    )}
+                    body={replyText(
+                        replyTarget.action === 'delete'
+                            ? 'deleteHelp'
+                            : replyTarget.action === 'private'
+                              ? 'unpublishHelp'
+                              : account.data?.profilePublic
+                                ? 'publicHelp'
+                                : 'profileHidden'
+                    )}
+                    action={replyText(
+                        replyTarget.action === 'delete'
+                            ? 'delete'
+                            : replyTarget.action === 'public'
+                              ? 'publish'
+                              : 'unpublish'
+                    )}
+                    danger={replyTarget.action === 'delete'}
+                    busy={replyAction.isPending}
+                    error={replyAction.isError ? <Failure error={replyAction.error} /> : undefined}
+                    onClose={() => setReplyTarget(undefined)}
+                    onConfirm={() => replyAction.mutate(replyTarget)}
+                />
             )}
             {selected && (
                 <Confirm

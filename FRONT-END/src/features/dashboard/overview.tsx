@@ -17,7 +17,8 @@ export default function Overview() {
     const unread = useQuery(unreadQuery);
     const recent = useQuery({
         queryKey: [...inboxKey, 'recent'],
-        queryFn: ({ signal }) => getInbox({ folder: 'inbox', status: 'all', sort: 'newest' }, null, signal)
+        queryFn: ({ signal }) =>
+            getInbox({ folder: 'inbox', status: 'all', reply: 'all', sort: 'newest' }, null, signal)
     });
     if (!account.data) return <Loading block />;
     const name = account.data.displayName || account.data.username;

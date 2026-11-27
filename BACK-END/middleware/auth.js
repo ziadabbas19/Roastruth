@@ -14,7 +14,7 @@ module.exports = function authMiddleware(auth, config) {
 
     return {
         noStore(req, res, next) {
-            res.set('Cache-Control', 'no-store');
+            res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
             next();
         },
         csrf(req, res, next) {
