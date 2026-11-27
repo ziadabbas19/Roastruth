@@ -2,10 +2,10 @@ const fs = require('node:fs/promises');
 const { O_RDONLY, O_NOFOLLOW } = require('node:fs').constants;
 const path = require('node:path');
 
-const filenamePrefix = 'roastruth-avatar-';
 const keyPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
-function localAvatars(directory) {
+function localAvatars(directory, kind = 'avatar') {
+    const filenamePrefix = `roastruth-${kind}-`;
     function filename(key) {
         if (!keyPattern.test(key)) throw new Error('Invalid avatar storage key.');
         return path.join(directory, filenamePrefix + key + '.webp');

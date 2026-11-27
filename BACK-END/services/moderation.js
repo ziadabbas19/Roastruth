@@ -23,6 +23,10 @@ module.exports = function moderationService(sequelize) {
         });
     }
     return {
+        async allowed(actor) {
+            const [role] = await select('SELECT 1 FROM moderators WHERE user_id = $1', [actor]);
+            return Boolean(role);
+        },
         report(owner, messageId, { category, description }) {
             return sequelize.transaction(transactionOptions, async transaction => {
                 const [result] = await select(

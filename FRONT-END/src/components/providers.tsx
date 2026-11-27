@@ -16,7 +16,7 @@ function ThemeDetails() {
         const tag = document.querySelector('meta[name="theme-color"]');
         tag?.setAttribute(
             'content',
-            resolvedTheme === 'black' ? '#000000' : resolvedTheme === 'dark' ? '#111827' : '#F5F7FA'
+            resolvedTheme === 'black' ? '#000000' : resolvedTheme === 'dark' ? '#081220' : '#F5F8FF'
         );
     }, [resolvedTheme]);
     return <Toaster theme={resolvedTheme === 'light' ? 'light' : 'dark'} closeButton />;

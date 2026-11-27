@@ -806,6 +806,15 @@
                             "maxLength": 256,
                             "description": "Continue with the same folder, status, reply filter and sort."
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "search",
+                        "description": "Literal, case-insensitive substring of the message or its reply. Reuse the same search term with the returned cursor.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100
+                        }
                     }
                 ],
                 "security": [
@@ -3210,6 +3219,492 @@
                     }
                 }
             }
+        },
+        "/api/me/profile/cover": {
+            "post": {
+                "summary": "Upload or replace the signed-in account cover",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "description": "Raw JPEG, PNG or WebP bytes, maximum 8 MiB. Valid raster images are decoded, stripped of metadata and re-encoded as 1500×500 WebP.",
+                    "content": {
+                        "image/jpeg": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        },
+                        "image/png": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        },
+                        "image/webp": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["profile"],
+                                    "properties": {
+                                        "profile": {
+                                            "$ref": "#/components/schemas/PrivateProfile"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request exceeds the maximum size",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported media type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Reset the signed-in account cover and remove any uploaded image",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["profile"],
+                                    "properties": {
+                                        "profile": {
+                                            "$ref": "#/components/schemas/PrivateProfile"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed, or moderator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "summary": "Choose a bundled cover preset",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["preset"],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "preset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "mountains",
+                                            "ocean",
+                                            "stars",
+                                            "gradient",
+                                            "geometry",
+                                            "forest",
+                                            "twilight",
+                                            "sunset",
+                                            "clouds",
+                                            "mono",
+                                            "midnight",
+                                            "solid"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["profile"],
+                                    "properties": {
+                                        "profile": {
+                                            "$ref": "#/components/schemas/PrivateProfile"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed or session expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or CSRF check failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Body exceeds 32 KiB",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported request body type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Unexpected error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "description": "Updates only the supplied fields. The reply preference affects new replies only."
+            }
+        },
+        "/api/me/profile/cover/{id}": {
+            "get": {
+                "summary": "Read an uploaded cover belonging to the signed-in account",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Optimized WebP. Cache-Control: no-store.",
+                        "content": {
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/users/{linkId}/cover/{id}": {
+            "get": {
+                "summary": "Read an uploaded cover from a visible public profile",
+                "parameters": [
+                    {
+                        "name": "linkId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^(?:[a-f0-9]{8}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Optimized WebP. Cache-Control: no-store.",
+                        "content": {
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/me/access": {
+            "get": {
+                "summary": "Read moderation access for the signed-in account",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Current access",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["canModerate"],
+                                    "properties": {
+                                        "canModerate": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -3433,7 +3928,9 @@
                     "instagramUrl",
                     "snapchatUrl",
                     "websiteUrl",
-                    "avatarKey"
+                    "avatarKey",
+                    "coverKey",
+                    "coverPreset"
                 ],
                 "properties": {
                     "username": {
@@ -3478,6 +3975,35 @@
                     "avatarKey": {
                         "type": ["string", "null"],
                         "format": "uuid"
+                    },
+                    "coverKey": {
+                        "type": ["string", "null"],
+                        "format": "uuid"
+                    },
+                    "coverPreset": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "mountains",
+                                    "ocean",
+                                    "stars",
+                                    "gradient",
+                                    "geometry",
+                                    "forest",
+                                    "twilight",
+                                    "sunset",
+                                    "clouds",
+                                    "mono",
+                                    "midnight",
+                                    "solid"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "A bundled preset; null uses an uploaded cover or the default preset."
                     }
                 }
             },
@@ -3499,7 +4025,9 @@
                     "defaultReplyVisibility",
                     "emailVerified",
                     "usernameChangeAvailableAt",
-                    "limits"
+                    "limits",
+                    "coverKey",
+                    "coverPreset"
                 ],
                 "properties": {
                     "username": {
@@ -3580,6 +4108,35 @@
                                 "type": "integer"
                             }
                         }
+                    },
+                    "coverKey": {
+                        "type": ["string", "null"],
+                        "format": "uuid"
+                    },
+                    "coverPreset": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "mountains",
+                                    "ocean",
+                                    "stars",
+                                    "gradient",
+                                    "geometry",
+                                    "forest",
+                                    "twilight",
+                                    "sunset",
+                                    "clouds",
+                                    "mono",
+                                    "midnight",
+                                    "solid"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "A bundled preset; null uses an uploaded cover or the default preset."
                     }
                 }
             },

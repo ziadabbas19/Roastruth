@@ -1,5 +1,7 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 
+import type { CoverPreset } from './covers';
+
 export type Visibility = 'public' | 'private';
 export const socialFields = ['facebookUrl', 'xUrl', 'instagramUrl', 'snapchatUrl', 'websiteUrl'] as const;
 export type SocialField = (typeof socialFields)[number];
@@ -10,6 +12,8 @@ export interface PublicProfile extends Record<SocialField, string | null> {
     bio: string | null;
     receiveMessages: boolean;
     avatarKey: string | null;
+    coverKey: string | null;
+    coverPreset: CoverPreset | null;
 }
 export interface Profile extends PublicProfile {
     profilePublic: boolean;
@@ -64,6 +68,7 @@ export interface InboxFilters {
     status: 'all' | 'read' | 'unread';
     reply: 'all' | 'unreplied' | 'replied' | 'published' | 'private';
     sort: 'newest' | 'oldest';
+    search?: string;
 }
 export interface Page {
     messages: InboxMessage[];
@@ -267,6 +272,8 @@ export const submitMessage = (id: string, content: string) =>
     direct.post('/messages/' + linkPath(id), { content });
 export const getPublicProfile = async (id: string, signal?: AbortSignal) =>
     (await direct.get<{ profile: PublicProfile }>('/users/' + linkPath(id), { signal })).data.profile;
+export const getAccess = async (signal?: AbortSignal) =>
+    (await api.get<{ canModerate: boolean }>('/me/access', { signal })).data;
 export const getProfile = async (signal?: AbortSignal) =>
     (await api.get<{ profile: Profile }>('/me/profile', { signal })).data.profile;
 export const updateProfile = async (body: ProfileUpdate) =>
@@ -322,6 +329,19 @@ export const removeAvatar = async () =>
     (await api.delete<{ profile: Profile }>('/me/profile/avatar')).data.profile;
 export const avatarPath = (key: string, linkId?: string) =>
     '/api' + (linkId ? '/users/' + linkPath(linkId) : '/me/profile') + '/avatar/' + linkPath(key);
+
+const coverEndpoint = '/me/profile/cover';
+export const uploadCover = async (image: Blob) =>
+    (
+        await api.post<{ profile: Profile }>(coverEndpoint, image, {
+            headers: { 'Content-Type': image.type }
+        })
+    ).data.profile;
+export const chooseCover = async (preset: CoverPreset) =>
+    (await api.patch<{ profile: Profile }>(coverEndpoint, { preset })).data.profile;
+export const resetCover = async () => (await api.delete<{ profile: Profile }>(coverEndpoint)).data.profile;
+export const coverPath = (key: string, linkId?: string) =>
+    '/api' + (linkId ? '/users/' + linkPath(linkId) : '/me/profile') + '/cover/' + linkPath(key);
 
 export const reportCategories = ['harassment', 'threats', 'hate', 'sexual', 'spam', 'other'] as const;
 export const publicReportCategories = [...reportCategories, 'privacy', 'impersonation'] as const;

@@ -5,18 +5,20 @@ const createLimiter = require('../middleware/rateLimiter');
 const { profileSchema, username } = require('../validations/profile');
 const { linkParams } = require('../validations/messageValidation');
 const { replyId } = require('../validations/replies');
-const { maxBytes, formats } = require('../services/avatars');
+const { maxBytes, coverMaxBytes, formats } = require('../services/avatars');
 
-const avatarParams = Joi.object({ id: replyId }).required();
-const publicAvatarParams = linkParams.keys({ id: replyId });
+const { coverChoice } = require('../validations/cover');
+
+const imageParams = Joi.object({ id: replyId }).required();
+const publicImageParams = linkParams.keys({ id: replyId });
 const actor = (req, res) => res.locals.userId;
 
-function sendAvatar(res, data) {
-    if (!data) return res.status(404).json({ error: 'Avatar not found.' });
+function sendImage(res, data) {
+    if (!data) return res.status(404).json({ error: 'Profile image not found.' });
     return res.type('image/webp').send(data);
 }
 
-function ownerProfile(router, messaging, { limits, usernames, avatars }) {
+function ownerProfile(router, messaging, { limits, usernames, avatars, covers }) {
     router.get('/profile', async (req, res) => {
         res.json({ profile: await messaging.profile(res.locals.userId) });
     });
@@ -46,36 +48,48 @@ function ownerProfile(router, messaging, { limits, usernames, avatars }) {
             return res.status(400).json({ error: 'That username is reserved.' });
         return res.json({ profile: await messaging.profile(res.locals.userId) });
     });
-    router.post(
-        '/profile/avatar',
-        createLimiter(10),
-        createLimiter(6, actor),
-        express.raw({ type: Object.keys(formats), limit: maxBytes, inflate: false }),
-        async (req, res) => {
-            const contentType = req.is(Object.keys(formats));
-            if (!contentType) return res.status(415).json({ error: 'Expected JPEG, PNG, or WebP.' });
-            if (!(await avatars.upload(res.locals.userId, req.body, contentType))) {
-                return res.status(400).json({ error: 'Invalid or unsupported avatar image.' });
+    const save = async (req, res) => res.json({ profile: await messaging.profile(res.locals.userId) });
+
+    function ownerImage(kind, service, bytes) {
+        const path = '/profile/' + kind;
+        router.post(
+            path,
+            createLimiter(10),
+            createLimiter(6, actor),
+            express.raw({ type: Object.keys(formats), limit: bytes, inflate: false }),
+            async (req, res) => {
+                const contentType = req.is(Object.keys(formats));
+                if (!contentType) return res.status(415).json({ error: 'Expected JPEG, PNG, or WebP.' });
+                if (!(await service.upload(res.locals.userId, req.body, contentType))) {
+                    return res.status(400).json({ error: 'Invalid or unsupported profile image.' });
+                }
+                return save(req, res);
             }
-            return res.json({ profile: await messaging.profile(res.locals.userId) });
-        }
-    );
-    router.delete('/profile/avatar', createLimiter(6, actor), async (req, res) => {
-        await avatars.remove(res.locals.userId);
-        res.json({ profile: await messaging.profile(res.locals.userId) });
+        );
+        router.delete(path, createLimiter(6, actor), async (req, res) => {
+            await service.remove(res.locals.userId);
+            return save(req, res);
+        });
+        router.get(path + '/:id', validate(imageParams, 'params'), async (req, res) =>
+            sendImage(res, await service.privateImage(res.locals.userId, req.params.id))
+        );
+    }
+
+    ownerImage('avatar', avatars, maxBytes);
+    ownerImage('cover', covers, coverMaxBytes);
+    router.patch('/profile/cover', createLimiter(15, actor), validate(coverChoice), async (req, res) => {
+        await covers.choose(res.locals.userId, req.body.preset);
+        return save(req, res);
     });
-    router.get('/profile/avatar/:id', validate(avatarParams, 'params'), async (req, res) =>
-        sendAvatar(res, await avatars.privateImage(res.locals.userId, req.params.id))
-    );
 }
 
-function publicAvatar(router, avatars, security) {
+function publicImage(router, service, security, kind) {
     router.get(
-        '/:linkId/avatar/:id',
+        '/:linkId/' + kind + '/:id',
         security.noStore,
-        validate(publicAvatarParams, 'params'),
-        async (req, res) => sendAvatar(res, await avatars.publicImage(req.params.linkId, req.params.id))
+        validate(publicImageParams, 'params'),
+        async (req, res) => sendImage(res, await service.publicImage(req.params.linkId, req.params.id))
     );
 }
 
-module.exports = { ownerProfile, publicAvatar };
+module.exports = { ownerProfile, publicImage };

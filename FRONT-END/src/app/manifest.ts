@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: 'Roastruth',
         start_url: '/',
         display: 'standalone',
-        background_color: '#F5F7FA',
+        background_color: '#F5F8FF',
         theme_color: '#2563EB',
         icons: [
             { src: brandIcons.app, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },

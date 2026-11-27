@@ -40,7 +40,7 @@ export const viewport: Viewport = {
     width: 'device-width',
     initialScale: 1,
     viewportFit: 'cover',
-    themeColor: '#F5F7FA'
+    themeColor: '#F5F8FF'
 };
 
 export default async function LocaleLayout({

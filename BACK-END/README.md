@@ -15,9 +15,15 @@ Use Node.js 22.13 or later in the 22 series and a dedicated UTF-8 PostgreSQL 18.
     ```
 
 - Set `ALLOWED_ORIGINS` to a comma-separated list of exact browser origins, including the app origin for same-origin browser writes. Production origins require HTTPS. Cookie-authenticated browser clients must be same-site with the API. Cross-origin same-site clients must use credentialed fetch and be on the allowlist.
-- `PORT` defaults to 9000 and `DB_POOL_MAX` defaults to five connections per process. Production PostgreSQL connections require TLS with certificate verification.
+- `PORT` defaults to 9000 and `DB_POOL_MAX` defaults to five connections per process.
 
 Run `npm ci`, `npm run db:migrate` once per release from a single migration job, and then `npm start`. Use `npm run db:status` to inspect migration status. Startup checks all required migrations before listening. Environment files are local.
+
+### PostgreSQL TLS on Railway
+
+Production requires TLS and defaults to `sslmode=verify-full`. Certificate and hostname verification also apply to `sslmode=require` by default. If you have the database CA, set `DB_SSL_CA` to the PEM certificate or bundle and use `sslmode=verify-full`. The variable accepts line breaks or literal `\n` sequences.
+
+For a Railway production database whose private endpoint presents a self-signed chain, set `NODE_ENV=production`, set `DB_ALLOW_SELF_SIGNED=true`, and use the private hostname with an explicit `sslmode=require` in `DATABASE_URL`. An example URL is `postgresql://USER:PASSWORD@postgres.railway.internal:5432/DB?sslmode=require`. This encrypts the PostgreSQL connection with certificate verification disabled for that connection. `DB_ALLOW_SELF_SIGNED` defaults to `false`. The app rejects `true` for public hosts, other environments, and other TLS modes. Use the same environment variables for `npm run db:migrate` and the API.
 
 ## API and browser sessions
 
@@ -92,3 +98,11 @@ COMMIT;
 To revoke moderation access, the operator can remove the membership row by account UUID. Past decision events retain the responsible account ID. Access is checked for every queue, detail, and decision request. The queue returns report metadata. The detail route returns the reported snapshots and optional note. Moderators cannot browse recipients' inboxes. A public reply report preserves the question and reply as they appeared when reported. A restriction hides the reported question and its current reply and prevents publishing that question again. Reports and decisions remain in the database after source content is deleted. Set a retention policy and define secure removal before enabling public moderation operations.
 
 Public submissions share a five-per-minute IP budget and a 50-per-minute public-link budget per process. Private message reporting allows ten requests per authenticated account per minute. Public reporting accepts one report per account per reply and allows eight requests per account per minute with an additional IP limit. Moderator queue and detail requests each allow 60 per account per minute, and decisions allow 20. These in-memory limits are local to each process.
+
+### Profile covers
+
+Apply the additive migration `20261127001100-add-profile-covers.js` with `npm run db:migrate` before starting the updated server. Existing profiles use the bundled blue mountains cover until their owners choose a preset or upload an image.
+
+The cover upload accepts JPEG, PNG and WebP up to 8 MiB. The API decodes the image with pixel and dimension limits and writes a 1500 × 500 WebP without EXIF metadata. Uploads use opaque keys and a separate storage directory. The default is `.cache/covers` under the backend. Set `ROASTRUTH_COVER_DIRECTORY` to a persistent private directory for production. Back up that directory alongside the database. File operations remain behind the same storage adapter contract used by avatars, so an object-storage adapter can be added independently.
+
+Custom covers are served through the owner or public-profile routes described in [OpenAPI](openapi.json). Public requests require a visible profile. Presets are frontend assets and require no uploaded file. Replacing or resetting a cover removes the previous file after the new database state commits.

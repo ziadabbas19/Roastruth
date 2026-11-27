@@ -19,6 +19,7 @@ function createApp({
     config,
     replies,
     avatars,
+    covers,
     usernames,
     limits = profileConfig({})
 }) {
@@ -39,10 +40,10 @@ function createApp({
     app.use('/api/auth', authRoutes(auth, security));
     app.use(
         '/api/me',
-        privateRoutes(messaging, moderation, security, { replies, avatars, usernames, limits })
+        privateRoutes(messaging, moderation, security, { replies, avatars, covers, usernames, limits })
     );
     app.use('/api/moderation', moderationRoutes(moderation, security));
-    app.use('/api/users', userRoutes(messaging, avatars, security));
+    app.use('/api/users', userRoutes(messaging, avatars, covers, security));
     app.use('/api/replies', publicReplies(replies, moderation, security));
     app.use(['/api/messaged', '/api/messages'], messageRoutes());
     app.use((req, res) => res.status(404).json({ error: 'Route not found.' }));

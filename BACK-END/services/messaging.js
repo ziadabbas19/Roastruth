@@ -1,4 +1,4 @@
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { QueryTypes } = require('sequelize');
 const { replyView } = require('./replies');
 const { linkFields } = require('../validations/profile');
@@ -7,7 +7,16 @@ const cursorTime = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const messageFields =
     'id, content, created_at AS "createdAt", read_at AS "readAt", archived_at AS "archivedAt"';
-const profileFields = ['username', 'displayName', 'bio', 'receiveMessages', 'avatarKey', ...linkFields];
+const profileFields = [
+    'username',
+    'displayName',
+    'bio',
+    'receiveMessages',
+    'avatarKey',
+    'coverKey',
+    'coverPreset',
+    ...linkFields
+];
 const privateProfileFields = [
     ...profileFields,
     'profilePublic',
@@ -17,15 +26,27 @@ const privateProfileFields = [
     'emailVerifiedAt'
 ];
 
+function searchHash(search) {
+    return search ? createHash('sha256').update(search).digest('base64url') : '';
+}
+
 function cursorFor(row, query) {
     return Buffer.from(
-        JSON.stringify([row.cursorTime, row.id, query.folder, query.status, query.sort, query.reply])
+        JSON.stringify([
+            row.cursorTime,
+            row.id,
+            query.folder,
+            query.status,
+            query.sort,
+            query.reply,
+            searchHash(query.search)
+        ])
     ).toString('base64url');
 }
 
 function readCursor(value, query) {
     try {
-        const [time, id, folder, status, sort, reply = 'all'] = JSON.parse(
+        const [time, id, folder, status, sort, reply = 'all', search = ''] = JSON.parse(
             Buffer.from(value, 'base64url').toString()
         );
         if (
@@ -36,7 +57,8 @@ function readCursor(value, query) {
             folder !== query.folder ||
             status !== query.status ||
             sort !== query.sort ||
-            reply !== query.reply
+            reply !== query.reply ||
+            search !== searchHash(query.search)
         )
             return null;
         const date = new Date(time);
@@ -106,6 +128,12 @@ module.exports = function messagingService(sequelize, { User, Message }, limits)
                 if (!cursor) return null;
                 bind.push(...cursor);
                 conditions.push(`(m.created_at, m.id) ${descending ? '<' : '>'} ($3::timestamptz, $4::uuid)`);
+            }
+            if (query.search) {
+                bind.push(query.search);
+                const term = '$' + bind.length;
+                conditions.push(`(strpos(lower(m.content), lower(${term})) > 0 OR
+                    strpos(lower(COALESCE(r.content, '')), lower(${term})) > 0)`);
             }
             const order = descending ? 'DESC' : 'ASC';
             const rows = await select(

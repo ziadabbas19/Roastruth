@@ -6,6 +6,7 @@ import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { getInbox } from '@/lib/api';
 import { profileQuery, unreadQuery, inboxKey } from '@/lib/queries';
+import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { Failure, Loading } from '@/components/feedback';
 
 export default function Overview() {
@@ -24,7 +25,7 @@ export default function Overview() {
     const name = account.data.displayName || account.data.username;
     return (
         <div className="app-flow">
-            <header className="page-heading">
+            <header className="page-heading overview-welcome">
                 <p className="eyebrow">{t('overview')}</p>
                 <h1>{t.rich('welcome', { name: '\u2068' + name + '\u2069' })}</h1>
                 <p>{t('intro')}</p>
@@ -81,16 +82,19 @@ export default function Overview() {
                     <ul className="recent-list">
                         {recent.data.messages.slice(0, 3).map((message) => (
                             <li key={message.id}>
-                                <p dir="auto" className="message-content">
-                                    {message.content}
-                                </p>
-                                <time dateTime={message.createdAt}>
-                                    {format.dateTime(new Date(message.createdAt), {
-                                        dateStyle: 'medium',
-                                        timeStyle: 'short',
-                                        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-                                    })}
-                                </time>
+                                <AnonymousAvatar />
+                                <div>
+                                    <p dir="auto" className="message-content">
+                                        {message.content}
+                                    </p>
+                                    <time dateTime={message.createdAt}>
+                                        {format.dateTime(new Date(message.createdAt), {
+                                            dateStyle: 'medium',
+                                            timeStyle: 'short',
+                                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+                                        })}
+                                    </time>
+                                </div>
                             </li>
                         ))}
                     </ul>

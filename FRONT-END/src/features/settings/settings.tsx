@@ -5,12 +5,24 @@ import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { LockKeyhole, LogOut, Globe, Lock } from 'lucide-react';
+import {
+    LockKeyhole,
+    LogOut,
+    Globe,
+    Lock,
+    Image,
+    Languages,
+    Palette,
+    Reply,
+    ShieldCheck,
+    UserRound
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Appearance, LanguageLink } from '@/components/preferences';
 import { Confirm } from '@/components/confirm';
 import { Failure, Loading } from '@/components/feedback';
 import { profileKey, profileQuery } from '@/lib/queries';
+import { CoverSettings } from './cover-settings';
 import { EditProfile, useUnsavedChanges } from './edit-profile';
 import { signOut, updateProfile, type Visibility, type Profile } from '@/lib/api';
 
@@ -38,7 +50,7 @@ function PrivacySettings({ profile }: { profile: Profile }) {
     });
     useUnsavedChanges(form.formState.isDirty, edit('unsaved'));
     return (
-        <section className="panel settings-panel">
+        <section className="panel settings-panel" id="privacy">
             <h2>{edit('privacy')}</h2>
             <p>{t('profileHelp')}</p>
             <form
@@ -102,7 +114,7 @@ function ReplyPreferences({ profile }: { profile: Profile }) {
     });
     useUnsavedChanges(form.formState.isDirty, edit('unsaved'));
     return (
-        <section className="panel settings-panel">
+        <section className="panel settings-panel" id="reply-preferences">
             <h2>{t('preferences')}</h2>
             <p>{t('preferencesHelp')}</p>
             <form className="form-stack" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
@@ -142,21 +154,41 @@ function ReplyPreferences({ profile }: { profile: Profile }) {
 export default function Settings() {
     const t = useTranslations('settings');
     const edit = useTranslations('profileEdit');
+    const cover = useTranslations('covers');
+    const reply = useTranslations('reply');
     const dashboard = useTranslations('dashboard');
     const share = useTranslations('share');
     const locale = useLocale();
     const account = useQuery(profileQuery);
     const [confirm, setConfirm] = useState(false);
     const logout = useMutation({ mutationFn: signOut });
+    const sections = [
+        ['personal', UserRound, edit('title')],
+        ['cover', Image, cover('title')],
+        ['privacy', ShieldCheck, edit('privacy')],
+        ['reply-preferences', Reply, reply('preferences')],
+        ['appearance', Palette, t('appearance')],
+        ['language', Languages, t('language')],
+        ['security', LockKeyhole, t('sessions')]
+    ] as const;
     if (account.isError) return <Failure error={account.error} retry={() => void account.refetch()} />;
     if (!account.data) return <Loading block />;
     return (
-        <div className="app-flow narrow-flow">
+        <div className="app-flow narrow-flow settings-flow">
             <header className="page-heading">
                 <h1>{t('title')}</h1>
                 <p>{t('intro')}</p>
             </header>
+            <nav className="settings-sections" aria-label={t('title')}>
+                {sections.map(([id, Icon, label]) => (
+                    <a key={id} href={`#${id}`} className="quiet-button">
+                        <Icon size={16} aria-hidden="true" />
+                        {label}
+                    </a>
+                ))}
+            </nav>
             <EditProfile profile={account.data} />
+            <CoverSettings profile={account.data} />
             <PrivacySettings profile={account.data} />
             <ReplyPreferences profile={account.data} />
             <section className="panel settings-panel">
@@ -166,15 +198,15 @@ export default function Settings() {
                     {share('title')}
                 </Link>
             </section>
-            <section className="panel settings-panel">
+            <section className="panel settings-panel" id="appearance">
                 <h2>{t('appearance')}</h2>
                 <Appearance cards />
             </section>
-            <section className="panel settings-panel">
+            <section className="panel settings-panel" id="language">
                 <h2>{t('language')}</h2>
                 <LanguageLink />
             </section>
-            <section className="panel settings-panel">
+            <section className="panel settings-panel" id="security">
                 <div className="panel-heading">
                     <h2>{t('sessions')}</h2>
                     <LockKeyhole size={21} />

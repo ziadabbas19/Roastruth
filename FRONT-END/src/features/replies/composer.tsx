@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { Globe, Lock, Share2 } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { Modal } from '@/components/modal';
 import { Failure } from '@/components/feedback';
 import { saveReply, type InboxMessage, type Profile, type Reply } from '@/lib/api';
@@ -52,9 +53,17 @@ export function ReplyComposer({
         onSuccess: (reply, { share }) => onSave(reply, share)
     });
     return (
-        <Modal title={t(message.reply ? 'edit' : 'compose')} onClose={onClose} busy={mutation.isPending}>
+        <Modal
+            title={t(message.reply ? 'edit' : 'compose')}
+            onClose={onClose}
+            busy={mutation.isPending}
+            className="reply-composer-dialog"
+        >
             <div className="qa-question">
-                <strong>{t('question')}</strong>
+                <div className="composer-prompt">
+                    <AnonymousAvatar />
+                    <strong>{t('question')}</strong>
+                </div>
                 <p className="message-content" dir="auto">
                     {message.content}
                 </p>
@@ -129,7 +138,9 @@ export function ReplyComposer({
                         {common('cancel')}
                     </button>
                     <button type="submit" className="button primary" disabled={mutation.isPending}>
-                        {mutation.isPending ? common('loading') : t('save')}
+                        {mutation.isPending
+                            ? common('loading')
+                            : t(visibility === 'public' ? 'savePublic' : 'save')}
                     </button>
                     <button
                         type="submit"

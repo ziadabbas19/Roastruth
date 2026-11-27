@@ -35,15 +35,17 @@ npm ci
 
 Set the following variables in the shell or a private `BACK-END/.env` file. Keep credentials and token-signing keys out of Git.
 
-| Variable            | Purpose                                                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`          | Run mode. Use `development` for local use.                                                                    |
-| `DATABASE_URL`      | PostgreSQL connection URL for development or production.                                                      |
-| `TEST_DATABASE_URL` | Separate PostgreSQL URL for test mode. The integration suite creates and supplies its own temporary database. |
-| `JWT_SECRET`        | An unpadded base64url value generated from at least 32 random bytes.                                          |
-| `ALLOWED_ORIGINS`   | Comma-separated list of exact browser origins. Use HTTPS origins in production.                               |
-| `PORT`              | HTTP port, defaulting to 9000.                                                                                |
-| `DB_POOL_MAX`       | Maximum PostgreSQL connections per process, defaulting to five.                                               |
+| Variable               | Purpose                                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`             | Run mode. Use `development` for local use.                                                                                  |
+| `DATABASE_URL`         | PostgreSQL connection URL for development or production.                                                                    |
+| `TEST_DATABASE_URL`    | Separate PostgreSQL URL for test mode. The integration suite creates and supplies its own temporary database.               |
+| `JWT_SECRET`           | An unpadded base64url value generated from at least 32 random bytes.                                                        |
+| `ALLOWED_ORIGINS`      | Comma-separated list of exact browser origins. Use HTTPS origins in production.                                             |
+| `PORT`                 | HTTP port, defaulting to 9000.                                                                                              |
+| `DB_POOL_MAX`          | Maximum PostgreSQL connections per process, defaulting to five.                                                             |
+| `DB_ALLOW_SELF_SIGNED` | Defaults to `false`. `true` is allowed only in production with `sslmode=require` on a private `.railway.internal` hostname. |
+| `DB_SSL_CA`            | Optional PEM certificate or bundle for verified PostgreSQL TLS.                                                             |
 
 Apply migrations to the dedicated database, then start the API.
 
@@ -91,6 +93,8 @@ The browser suite uses ports 4317 and 4318 with a new PostgreSQL cluster under `
 
 Run migrations once before starting the backend. Build the frontend, then serve it with `npm start` in `FRONT-END`. Use one HTTPS origin for the browser and route `/api/*` to Express and other paths to Next.js through a reviewed reverse proxy. A Next.js API rewrite is also available when `BACKEND_API_URL` is set at build time. Both the allowed-origin list and HTTPS must reflect the browser's real origin. Backend production cookies are host-only, Secure, HttpOnly, and SameSite=Strict. Preserve the CSRF request header and avoid caching private routes, API responses, or HTML carrying a CSP nonce. Configure trusted proxy addresses before relying on forwarded client addresses for rate limiting. Back up PostgreSQL and rehearse recovery on an isolated database before upgrades.
 
+The API and migration CLI share PostgreSQL TLS settings. See the [Railway TLS configuration](BACK-END/README.md#postgresql-tls-on-railway) for the private hostname exception and trusted CA setup.
+
 ## Public Q&A and sharing
 
 Open Settings → Reply preferences to choose the initial visibility for new replies. Private is the default. Every reply can override it, and changing the default leaves existing replies alone. Hiding a profile removes its public Q&A, avatars and social links from application endpoints while preserving its stored settings. Archiving a message changes its inbox folder. Deleting the message removes its reply, while deleting the reply keeps the message.
@@ -123,3 +127,9 @@ Rate limits are local to each process and use the direct peer address. Browser r
 Recipients can report a message from their inbox. Signed-in visitors can also report a public Q&A once per reply, with categories for personal information and impersonation. Moderators can review, dismiss, or restrict reported public Q&A. A restricted question remains in its owner’s inbox and cannot be republished. Report snapshots and decision events survive deletion. Define a retention period and deletion procedure before collecting reports from the public.
 
 The moderator queue lives at `/en/app/moderation` and `/ar/app/moderation`. Access requires an authenticated account explicitly provisioned by a database operator. See the [operator procedure](BACK-END/README.md#moderator-provisioning).
+
+### Profile covers and inbox search
+
+Settings includes twelve illustrated cover presets and a 3:1 crop preview for custom uploads. Presets and uploads persist on the account, and owners can reset to the default blue mountains cover. Custom images are available publicly while the profile is visible. See the [backend cover configuration](BACK-END/README.md#profile-covers) for storage and migration details.
+
+Inbox search matches text in received messages and replies. Search applies alongside the active filters, and pagination stays tied to the current search.

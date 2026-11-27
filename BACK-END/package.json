@@ -3,6 +3,9 @@
     "version": "1.0.0",
     "description": "beckend  of roastruth app",
     "main": "app.js",
+    "engines": {
+        "node": ">=22.13.0 <23"
+    },
     "scripts": {
         "start": "node server.js",
         "dev": "nodemon server.js",

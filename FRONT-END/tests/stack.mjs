@@ -96,6 +96,7 @@ try {
         ...env,
         TEST_DATABASE_URL: testUrl,
         ROASTRUTH_AVATAR_DIRECTORY: join(cluster, 'avatars'),
+        ROASTRUTH_COVER_DIRECTORY: join(cluster, 'covers'),
         JWT_SECRET: randomBytes(32).toString('base64url'),
         ALLOWED_ORIGINS: origin,
         PORT: '4318',

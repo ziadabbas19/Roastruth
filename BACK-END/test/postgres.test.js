@@ -4,6 +4,7 @@ const { randomUUID, randomBytes, createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { rootCertificates } = require('node:tls');
 const { promisify } = require('node:util');
 const { Client } = require('pg');
 const { Sequelize } = require('sequelize');
@@ -26,6 +27,114 @@ test('test database selection and production TLS fail closed', () => {
     );
 });
 
+const railwayProduction = {
+    NODE_ENV: 'production',
+    DATABASE_URL: 'postgresql://user@postgres.railway.internal/roastruth?sslmode=require'
+};
+
+test('Railway production requires explicit opt-in for TLS without certificate verification', () => {
+    for (const value of [undefined, 'false', 'TRUE']) {
+        const config = databaseConfig({ ...railwayProduction, DB_ALLOW_SELF_SIGNED: value });
+        assert.deepEqual(config.dialectOptions.ssl, { rejectUnauthorized: true });
+    }
+    const config = databaseConfig({ ...railwayProduction, DB_ALLOW_SELF_SIGNED: 'true' });
+    assert.equal(config.host, 'postgres.railway.internal');
+    assert.deepEqual(config.dialectOptions.ssl, { rejectUnauthorized: false });
+});
+
+test('self-signed exception is rejected outside the Railway private production TLS configuration', () => {
+    for (const hostname of [
+        'database.example.com',
+        'postgres.proxy.rlwy.net',
+        'postgres.railway.internal.example.com',
+        'postgres-railway.internal',
+        'railway.internal',
+        'postgres..railway.internal',
+        '127.0.0.1',
+        '[::1]'
+    ]) {
+        assert.throws(
+            () =>
+                databaseConfig({
+                    ...railwayProduction,
+                    DATABASE_URL: `postgresql://user@${hostname}/roastruth?sslmode=require`,
+                    DB_ALLOW_SELF_SIGNED: 'true'
+                }),
+            /DB_ALLOW_SELF_SIGNED requires production/
+        );
+    }
+
+    const allowSelfSigned = { ...railwayProduction, DB_ALLOW_SELF_SIGNED: 'true' };
+    for (const search of ['', '?sslmode=verify-full', '?sslmode=require&sslmode=verify-full']) {
+        assert.throws(
+            () =>
+                databaseConfig({
+                    ...allowSelfSigned,
+                    DATABASE_URL: railwayProduction.DATABASE_URL.split('?')[0] + search
+                }),
+            /DB_ALLOW_SELF_SIGNED requires production/
+        );
+    }
+    assert.throws(
+        () =>
+            databaseConfig({
+                ...allowSelfSigned,
+                DATABASE_URL: railwayProduction.DATABASE_URL + '&host=/tmp'
+            }),
+        /Unsupported database connection options/
+    );
+    assert.throws(
+        () => databaseConfig({ ...allowSelfSigned, NODE_ENV: 'development' }),
+        /DB_ALLOW_SELF_SIGNED/
+    );
+    assert.throws(
+        () =>
+            databaseConfig({
+                ...allowSelfSigned,
+                NODE_ENV: 'test',
+                TEST_DATABASE_URL: railwayProduction.DATABASE_URL
+            }),
+        /DB_ALLOW_SELF_SIGNED/
+    );
+});
+
+test('verify-full supports a trusted CA and local test sockets keep TLS disabled by default', () => {
+    const ca = rootCertificates[0];
+    for (const configuredCA of [ca, ca.replaceAll('\n', '\\n')]) {
+        const config = databaseConfig({
+            ...railwayProduction,
+            DATABASE_URL: railwayProduction.DATABASE_URL.replace('sslmode=require', 'sslmode=verify-full'),
+            DB_SSL_CA: configuredCA
+        });
+        assert.deepEqual(config.dialectOptions.ssl, { rejectUnauthorized: true, ca });
+    }
+    const local = 'postgresql://user@localhost/roastruth?host=%2Fpostgres-test';
+    const development = databaseConfig({ DATABASE_URL: local });
+    const isolated = databaseConfig({
+        NODE_ENV: 'test',
+        TEST_DATABASE_URL: local,
+        DATABASE_URL: railwayProduction.DATABASE_URL
+    });
+    assert.equal(development.host, '/postgres-test');
+    assert.equal(development.dialectOptions.ssl, false);
+    assert.deepEqual(isolated, development);
+});
+
+test('Sequelize CLI reads the same production TLS settings as the API', async () => {
+    const checkConfig = `
+        const assert = require('node:assert/strict');
+        require('dotenv').config = () => {};
+        const { seederStorage, ...cli } = require('./config/cli');
+        assert.equal(seederStorage, 'sequelize');
+        assert.deepEqual(cli, require('./config/database')(process.env));
+        assert.deepEqual(cli.dialectOptions.ssl, { rejectUnauthorized: false });
+    `;
+    await exec(process.execPath, ['-e', checkConfig], {
+        cwd: root,
+        env: { ...railwayProduction, DB_ALLOW_SELF_SIGNED: 'true' }
+    });
+});
+
 test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, async t => {
     const directory = await fs.mkdtemp(path.join(root, '.postgres-test-'));
     const data = path.join(directory, 'data');
@@ -34,6 +143,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
     const secret = randomBytes(32);
     const env = {
         ROASTRUTH_AVATAR_DIRECTORY: path.join(directory, 'avatars'),
+        ROASTRUTH_COVER_DIRECTORY: path.join(directory, 'covers'),
         PATH: process.env.PATH,
         LC_ALL: 'C',
         NODE_ENV: 'test',
@@ -119,7 +229,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
     await t.test(
         'schema rollback preserves populated tables; unseed and round-trip migration succeed',
         async () => {
-            for (let index = 0; index < 4; index++) await cli('db:migrate:undo');
+            for (let index = 0; index < 5; index++) await cli('db:migrate:undo');
             await assert.rejects(cli('db:migrate:undo'), /Foundation rollback requires empty tables/);
             assert.equal(await Message.count(), 1);
             await cli('db:seed:undo:all');
@@ -479,6 +589,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
             bio: 'Brief profile',
             receiveMessages: false,
             avatarKey: null,
+            coverKey: null,
+            coverPreset: null,
             facebookUrl: null,
             xUrl: null,
             instagramUrl: null,
@@ -929,6 +1041,91 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
                 ),
                 { code: 'ENOENT' }
             );
+        }
+    );
+
+    await t.test('covers persist and enforce ownership, decoding limits and public visibility', async () => {
+        const owner = ownerAccount;
+        const endpoint = me + '/cover';
+        const upload = (body, contentType, user = owner) =>
+            request(endpoint, { cookies: user?.cookies, method: 'POST', body, contentType });
+        const profile = async () => (await (await as(owner, me)).json()).profile;
+        assert.equal((await as(null, endpoint, 'PATCH', { preset: 'ocean' })).status, 401);
+        assert.equal((await as(owner, endpoint, 'PATCH', { preset: 'missing' })).status, 400);
+        assert.equal((await as(owner, endpoint, 'PATCH', { preset: 'forest' })).status, 200);
+        assert.equal((await profile()).coverPreset, 'forest');
+        assert.equal((await profile()).coverKey, null);
+
+        const bytes = await sharp({ create: { width: 201, height: 300, channels: 3, background: '#155eef' } })
+            .jpeg()
+            .withMetadata({ orientation: 6 })
+            .toBuffer();
+        assert.equal((await upload(bytes, 'image/jpeg', {})).status, 401);
+        assert.equal((await upload(Buffer.from('not an image'), 'image/png')).status, 400);
+        assert.equal((await upload(Buffer.alloc(8 * 1024 * 1024 + 1), 'image/webp')).status, 413);
+        assert.equal((await upload(bytes, 'image/jpeg')).status, 200);
+        const first = await profile();
+        assert.ok(first.coverKey);
+        assert.equal(first.coverPreset, null);
+        const privatePath = endpoint + '/' + first.coverKey;
+        const publicPath = '/api/users/' + first.publicLinkId + '/cover/' + first.coverKey;
+        assert.equal((await request(privatePath)).status, 401);
+        assert.equal((await as(secondAccount, privatePath)).status, 404);
+        assert.equal((await request(publicPath)).status, 404);
+        const owned = await as(owner, privatePath);
+        assert.match(owned.headers.get('cache-control'), /no-store/);
+        const meta = await sharp(Buffer.from(await owned.arrayBuffer())).metadata();
+        assert.deepEqual([meta.format, meta.width, meta.height, meta.exif], ['webp', 1500, 500, undefined]);
+
+        await as(owner, me, 'PATCH', { profilePublic: true });
+        assert.equal((await request(publicPath)).status, 200);
+        const inspected = (await (await request('/api/users/' + first.publicLinkId)).json()).profile;
+        assert.equal(inspected.coverKey, first.coverKey);
+        await as(owner, me, 'PATCH', { profilePublic: false });
+        assert.equal((await request(publicPath)).status, 404);
+
+        assert.equal((await upload(bytes, 'image/jpeg')).status, 200);
+        assert.notEqual((await profile()).coverKey, first.coverKey);
+        assert.equal((await as(owner, privatePath)).status, 404);
+        const filePath = key => path.join(env.ROASTRUTH_COVER_DIRECTORY, 'roastruth-cover-' + key + '.webp');
+        await assert.rejects(fs.access(filePath(first.coverKey)), { code: 'ENOENT' });
+        const second = await profile();
+        assert.equal((await as(owner, endpoint, 'PATCH', { preset: 'stars' })).status, 200);
+        assert.equal((await profile()).coverPreset, 'stars');
+        await assert.rejects(fs.access(filePath(second.coverKey)), { code: 'ENOENT' });
+        assert.equal((await as(null, endpoint, 'DELETE')).status, 401);
+        assert.equal((await as(owner, endpoint, 'DELETE')).status, 200);
+        assert.equal((await profile()).coverPreset, null);
+        assert.equal((await profile()).coverKey, null);
+    });
+
+    await t.test(
+        'inbox search matches literal message and reply text and keeps the cursor scoped',
+        async () => {
+            const owner = ownerAccount;
+            const other = secondAccount;
+            const match = await Message.create({ recipientId: owner.id, content: 'A 30% Match' });
+            const withReply = await Message.create({ recipientId: owner.id, content: 'Unrelated question' });
+            await Message.create({ recipientId: other.id, content: 'External 30% Match' });
+            await Reply.create({ ownerId: owner.id, messageId: withReply.id, content: '30% MATCH إجابة' });
+            const result = await as(owner, inbox + '?search=30%25%20match&limit=1');
+            assert.equal(result.status, 200);
+            const first = await result.json();
+            assert.equal(first.messages.length, 1);
+            assert.ok(first.nextCursor);
+            const second = await (
+                await as(owner, inbox + '?search=30%25%20match&limit=1&cursor=' + first.nextCursor)
+            ).json();
+            assert.deepEqual(
+                new Set([first.messages[0].id, second.messages[0].id]),
+                new Set([match.id, withReply.id])
+            );
+            assert.equal(
+                (await as(owner, inbox + '?search=anything&cursor=' + first.nextCursor)).status,
+                400
+            );
+            assert.equal((await as(null, '/api/me/access')).status, 401);
+            assert.deepEqual(await (await as(owner, '/api/me/access')).json(), { canModerate: false });
         }
     );
 });

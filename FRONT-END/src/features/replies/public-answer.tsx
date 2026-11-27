@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { Flag, MessageSquareText, Reply, Share2 } from 'lucide-react';
+import { Flag, Reply, Share2 } from 'lucide-react';
 import { avatarPath, type PublicAnswer, type PublicAuthor } from '@/lib/api';
+import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { ReportDialog } from '@/features/moderation/report-dialog';
 import { ShareReply } from './share-reply';
 
@@ -27,7 +28,7 @@ export function PublicAnswerCard({
         <article className="panel qa-card">
             <div className="qa-question">
                 <h2>
-                    <MessageSquareText size={18} />
+                    <AnonymousAvatar />
                     {t('question')}
                 </h2>
                 <p className="message-content" dir="auto">

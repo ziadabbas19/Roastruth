@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,8 +17,11 @@ import {
     Inbox as InboxIcon,
     Mail,
     MailOpen,
-    Trash2
+    Trash2,
+    Search
 } from 'lucide-react';
+import { AnonymousAvatar } from '@/components/anonymous-avatar';
+import { MessageMenu } from './message-menu';
 import { toast } from 'sonner';
 import { ReplyComposer } from '@/features/replies/composer';
 import { ShareReply } from '@/features/replies/share-reply';
@@ -55,6 +58,14 @@ export default function Inbox() {
         reply: 'all',
         sort: 'newest'
     });
+    const [searchInput, setSearchInput] = useState('');
+    useEffect(() => {
+        const timer = window.setTimeout(
+            () => setFilters((current) => ({ ...current, search: searchInput.trim() || undefined })),
+            240
+        );
+        return () => window.clearTimeout(timer);
+    }, [searchInput]);
     const [selected, setSelected] = useState<InboxMessage>();
     const [reportedMessage, setReportedMessage] = useState<InboxMessage>();
     const [composing, setComposing] = useState<InboxMessage>();
@@ -135,61 +146,74 @@ export default function Inbox() {
                     {t('readAll')}
                 </button>
             </header>
-            <div className="filters">
-                <label className="field">
-                    {t('folder')}
-                    <select
-                        value={filters.folder}
-                        onChange={(e) =>
-                            setFilters({ ...filters, folder: e.target.value as InboxFilters['folder'] })
-                        }
-                    >
-                        <option value="inbox">{t('active')}</option>
-                        <option value="archive">{t('archive')}</option>
-                        <option value="all">{t('all')}</option>
-                    </select>
+            <section className="panel inbox-controls">
+                <label className="field inbox-search">
+                    <span className="sr-only">{t('search')}</span>
+                    <Search size={19} aria-hidden="true" />
+                    <input
+                        type="search"
+                        placeholder={t('search')}
+                        value={searchInput}
+                        maxLength={100}
+                        onChange={(event) => setSearchInput(event.target.value)}
+                    />
                 </label>
-                <label className="field">
-                    {t('state')}
-                    <select
-                        value={filters.status}
-                        onChange={(e) =>
-                            setFilters({ ...filters, status: e.target.value as InboxFilters['status'] })
-                        }
-                    >
-                        <option value="all">{t('allStates')}</option>
-                        <option value="unread">{t('unreadState')}</option>
-                        <option value="read">{t('readState')}</option>
-                    </select>
-                </label>
-                <label className="field">
-                    {replyText('filter')}
-                    <select
-                        value={filters.reply}
-                        onChange={(e) =>
-                            setFilters({ ...filters, reply: e.target.value as InboxFilters['reply'] })
-                        }
-                    >
-                        <option value="all">{t('allStates')}</option>
-                        <option value="unreplied">{replyText('unreplied')}</option>
-                        <option value="replied">{replyText('replied')}</option>
-                        <option value="published">{replyText('published')}</option>
-                        <option value="private">{replyText('private')}</option>
-                    </select>
-                </label>
-                <label className="field">
-                    {t('sort')}
-                    <select
-                        value={filters.sort}
-                        onChange={(e) =>
-                            setFilters({ ...filters, sort: e.target.value as InboxFilters['sort'] })
-                        }
-                    >
-                        <option value="newest">{t('newest')}</option>
-                        <option value="oldest">{t('oldest')}</option>
-                    </select>
-                </label>
-            </div>
+                <div className="filters">
+                    <label className="field">
+                        {t('folder')}
+                        <select
+                            value={filters.folder}
+                            onChange={(e) =>
+                                setFilters({ ...filters, folder: e.target.value as InboxFilters['folder'] })
+                            }
+                        >
+                            <option value="inbox">{t('active')}</option>
+                            <option value="archive">{t('archive')}</option>
+                            <option value="all">{t('all')}</option>
+                        </select>
+                    </label>
+                    <label className="field">
+                        {t('state')}
+                        <select
+                            value={filters.status}
+                            onChange={(e) =>
+                                setFilters({ ...filters, status: e.target.value as InboxFilters['status'] })
+                            }
+                        >
+                            <option value="all">{t('allStates')}</option>
+                            <option value="unread">{t('unreadState')}</option>
+                            <option value="read">{t('readState')}</option>
+                        </select>
+                    </label>
+                    <label className="field">
+                        {replyText('filter')}
+                        <select
+                            value={filters.reply}
+                            onChange={(e) =>
+                                setFilters({ ...filters, reply: e.target.value as InboxFilters['reply'] })
+                            }
+                        >
+                            <option value="all">{t('allStates')}</option>
+                            <option value="unreplied">{replyText('unreplied')}</option>
+                            <option value="replied">{replyText('replied')}</option>
+                            <option value="published">{replyText('published')}</option>
+                            <option value="private">{replyText('private')}</option>
+                        </select>
+                    </label>
+                    <label className="field">
+                        {t('sort')}
+                        <select
+                            value={filters.sort}
+                            onChange={(e) =>
+                                setFilters({ ...filters, sort: e.target.value as InboxFilters['sort'] })
+                            }
+                        >
+                            <option value="newest">{t('newest')}</option>
+                            <option value="oldest">{t('oldest')}</option>
+                        </select>
+                    </label>
+                </div>
+            </section>
             {unread.isError && <Failure error={unread.error} retry={() => void unread.refetch()} />}
             {change.isError && <Failure error={change.error} />}
             {query.isPending ? (
@@ -203,11 +227,13 @@ export default function Inbox() {
             ) : seen.size === 0 ? (
                 <div className="panel empty">
                     <InboxIcon size={28} />
-                    <h2>{t('empty')}</h2>
-                    <p>{t('emptyBody')}</p>
-                    <Link className="text-link" href={`/${locale}/app/share`}>
-                        {t('sharing')}
-                    </Link>
+                    <h2>{t(filters.search ? 'noMatches' : 'empty')}</h2>
+                    <p>{t(filters.search ? 'trySearch' : 'emptyBody')}</p>
+                    {!filters.search && (
+                        <Link className="text-link" href={`/${locale}/app/share`}>
+                            {t('sharing')}
+                        </Link>
+                    )}
                 </div>
             ) : (
                 <ul className="message-list">
@@ -215,10 +241,16 @@ export default function Inbox() {
                         <li key={message.id}>
                             <article className="panel message-card" data-unread={!message.readAt}>
                                 <header>
-                                    <span className="message-state">
-                                        <span className="state-dot" />
-                                        {t(message.readAt ? 'readState' : 'unreadState')}
-                                    </span>
+                                    <div className="message-sender">
+                                        <AnonymousAvatar />
+                                        <div>
+                                            <strong>{t('anonymous')}</strong>
+                                            <span className="message-state">
+                                                <span className="state-dot" />
+                                                {t(message.readAt ? 'readState' : 'unreadState')}
+                                            </span>
+                                        </div>
+                                    </div>
                                     <time dateTime={message.createdAt}>
                                         {format.dateTime(new Date(message.createdAt), {
                                             dateStyle: 'medium',
@@ -226,6 +258,56 @@ export default function Inbox() {
                                             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
                                         })}
                                     </time>
+                                    <MessageMenu>
+                                        <button
+                                            type="button"
+                                            className="quiet-button"
+                                            disabled={change.isPending}
+                                            onClick={() =>
+                                                change.mutate({ id: message.id, read: !message.readAt })
+                                            }
+                                        >
+                                            {message.readAt ? <Mail size={17} /> : <MailOpen size={17} />}
+                                            {t(message.readAt ? 'unreadAction' : 'read')}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="quiet-button"
+                                            disabled={change.isPending}
+                                            onClick={() =>
+                                                change.mutate({
+                                                    id: message.id,
+                                                    archived: !message.archivedAt
+                                                })
+                                            }
+                                        >
+                                            {message.archivedAt ? (
+                                                <ArchiveRestore size={17} />
+                                            ) : (
+                                                <Archive size={17} />
+                                            )}
+                                            {t(message.archivedAt ? 'restore' : 'archiveAction')}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="quiet-button"
+                                            onClick={() => setReportedMessage(message)}
+                                        >
+                                            <Flag size={17} />
+                                            {moderation('report')}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="quiet-button destructive"
+                                            onClick={() => {
+                                                remove.reset();
+                                                setSelected(message);
+                                            }}
+                                        >
+                                            <Trash2 size={17} />
+                                            {t('delete')}
+                                        </button>
+                                    </MessageMenu>
                                 </header>
                                 <p className="message-content" dir="auto">
                                     {message.content}
@@ -274,7 +356,9 @@ export default function Inbox() {
                                         </div>
                                     </div>
                                 ) : (
-                                    <span className="message-state">{replyText('unreplied')}</span>
+                                    <span className="message-state reply-status">
+                                        {replyText('unreplied')}
+                                    </span>
                                 )}
                                 {message.publicationRestricted && (
                                     <p className="fine-print">{replyText('restricted')}</p>
@@ -344,53 +428,6 @@ export default function Inbox() {
                                             </button>
                                         </>
                                     )}
-                                </div>
-                                <div className="message-actions">
-                                    <button
-                                        type="button"
-                                        className="quiet-button"
-                                        disabled={change.isPending}
-                                        onClick={() =>
-                                            change.mutate({ id: message.id, read: !message.readAt })
-                                        }
-                                    >
-                                        {message.readAt ? <Mail size={17} /> : <MailOpen size={17} />}
-                                        {t(message.readAt ? 'unreadAction' : 'read')}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="quiet-button"
-                                        disabled={change.isPending}
-                                        onClick={() =>
-                                            change.mutate({ id: message.id, archived: !message.archivedAt })
-                                        }
-                                    >
-                                        {message.archivedAt ? (
-                                            <ArchiveRestore size={17} />
-                                        ) : (
-                                            <Archive size={17} />
-                                        )}
-                                        {t(message.archivedAt ? 'restore' : 'archiveAction')}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="quiet-button"
-                                        onClick={() => setReportedMessage(message)}
-                                    >
-                                        <Flag size={17} />
-                                        {moderation('report')}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="quiet-button destructive"
-                                        onClick={() => {
-                                            remove.reset();
-                                            setSelected(message);
-                                        }}
-                                    >
-                                        <Trash2 size={17} />
-                                        {t('delete')}
-                                    </button>
                                 </div>
                             </article>
                         </li>

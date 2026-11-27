@@ -6,8 +6,26 @@ const formats = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp'
 const maxBytes = 5 * 1024 * 1024;
 const txOptions = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 
-async function optimize(input, contentType) {
-    if (!Buffer.isBuffer(input) || input.length > maxBytes || !Object.hasOwn(formats, contentType))
+const coverMaxBytes = 8 * 1024 * 1024;
+const avatar = {
+    field: 'avatarKey',
+    width: 512,
+    height: 512,
+    bytes: maxBytes,
+    pixels: 25_000_000,
+    kind: 'avatar'
+};
+const cover = {
+    field: 'coverKey',
+    width: 1500,
+    height: 500,
+    bytes: coverMaxBytes,
+    pixels: 32_000_000,
+    kind: 'cover'
+};
+
+async function optimize(input, contentType, policy = avatar) {
+    if (!Buffer.isBuffer(input) || input.length > policy.bytes || !Object.hasOwn(formats, contentType))
         return null;
     // Reject non-raster input before letting libvips choose a decoder.
     const header = input.subarray(0, 12);
@@ -20,7 +38,7 @@ async function optimize(input, contentType) {
             : null;
     if (format !== formats[contentType]) return null;
     try {
-        const image = sharp(input, { limitInputPixels: 25_000_000, failOn: 'warning', pages: 1 });
+        const image = sharp(input, { limitInputPixels: policy.pixels, failOn: 'warning', pages: 1 });
         const metadata = await image.metadata();
         if (
             metadata.format !== format ||
@@ -30,67 +48,79 @@ async function optimize(input, contentType) {
             Math.max(metadata.width, metadata.height) > 8192
         )
             return null;
-        return await image.autoOrient().resize(512, 512, { fit: 'cover' }).webp({ quality: 85 }).toBuffer();
+        return await image
+            .autoOrient()
+            .resize(policy.width, policy.height, { fit: 'cover' })
+            .webp({ quality: 85 })
+            .toBuffer();
     } catch {
         return null;
     }
 }
 
-function avatarService(sequelize, { User }, storage) {
+function imageService(sequelize, { User }, storage, policy) {
+    const { field, kind } = policy;
     const lockKey = (key, transaction) =>
         sequelize.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 731))', {
             bind: [key],
             transaction
         });
     const cleanupFailure = () =>
-        console.warn(JSON.stringify({ level: 'warn', event: 'avatar_cleanup_failed' }));
+        console.warn(JSON.stringify({ level: 'warn', event: kind + '_cleanup_failed' }));
 
-    async function replace(id, image) {
+    async function replace(id, image, values = {}) {
         const key = image ? randomUUID() : null;
         const previous = await sequelize.transaction(txOptions, async transaction => {
             const user = await User.findByPk(id, {
-                attributes: ['id', 'avatarKey'],
+                attributes: ['id', field],
                 transaction,
                 lock: true
             });
-            const oldKey = user.avatarKey;
+            const oldKey = user[field];
             if (key) {
                 await lockKey(key, transaction);
                 await storage.put(key, image);
             }
-            await user.update({ avatarKey: key }, { transaction });
+            await user.update({ ...values, [field]: key }, { transaction });
             return oldKey;
         });
         if (previous) await storage.remove(previous).catch(cleanupFailure);
     }
 
     async function get(where) {
-        const user = await User.findOne({ attributes: ['avatarKey'], where });
-        return user ? storage.get(user.avatarKey) : null;
+        const user = await User.findOne({ attributes: [field], where });
+        return user ? storage.get(user[field]) : null;
     }
 
     async function sweep() {
         for (const key of await storage.candidates(Date.now() - 86400000)) {
             await sequelize.transaction(txOptions, async transaction => {
                 await lockKey(key, transaction);
-                if (!(await User.count({ where: { avatarKey: key }, transaction })))
-                    await storage.remove(key);
+                if (!(await User.count({ where: { [field]: key }, transaction }))) await storage.remove(key);
             });
         }
     }
 
     return {
         async upload(id, body, contentType) {
-            const image = await optimize(body, contentType);
+            const image = await optimize(body, contentType, policy);
             if (!image) return false;
-            await replace(id, image);
+            await replace(id, image, kind === 'cover' ? { coverPreset: null } : {});
             return true;
         },
-        remove: id => replace(id, null),
-        privateImage: (id, avatarKey) => get({ id, avatarKey }),
-        publicImage: (publicLinkId, avatarKey) => get({ publicLinkId, avatarKey, profilePublic: true }),
+        remove: id => replace(id, null, kind === 'cover' ? { coverPreset: null } : {}),
+        choose: (id, coverPreset) => replace(id, null, { coverPreset }),
+        privateImage: (id, key) => get({ id, [field]: key }),
+        publicImage: (publicLinkId, key) => get({ publicLinkId, [field]: key, profilePublic: true }),
         sweep: () => sweep().catch(cleanupFailure)
     };
 }
 
-module.exports = { avatarService, maxBytes, formats, optimize };
+module.exports = {
+    avatarService: (sequelize, models, storage) => imageService(sequelize, models, storage, avatar),
+    coverService: (sequelize, models, storage) => imageService(sequelize, models, storage, cover),
+    maxBytes,
+    coverMaxBytes,
+    formats,
+    optimize
+};

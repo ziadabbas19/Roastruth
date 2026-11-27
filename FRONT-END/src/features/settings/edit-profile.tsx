@@ -273,7 +273,7 @@ export function EditProfile({ profile }: { profile: Profile }) {
     });
     useUnsavedChanges(form.formState.isDirty, t('unsaved'));
     return (
-        <section className="panel settings-panel">
+        <section className="panel settings-panel" id="personal">
             <h2>{t('title')}</h2>
             <AvatarSettings profile={profile} />
             <UsernameSettings profile={profile} />

@@ -1,17 +1,24 @@
 import Link from 'next/link';
 import type { Metadata, ResolvingMetadata } from 'next';
 import {
-    ArrowDown,
+    ArrowRight,
     ArrowUpRight,
+    HeartHandshake,
     Inbox,
     Link2,
     LockKeyhole,
     MessageSquare,
+    Play,
+    Reply,
+    Send,
     ShieldCheck,
-    SlidersHorizontal
+    UserRound
 } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { Appearance } from '@/components/preferences';
+import { AnonymousAvatar } from '@/components/anonymous-avatar';
+import { ProfileCover } from '@/components/profile-cover';
+import { ConversationArt } from '@/features/landing/conversation-art';
 import { brandSocialImage } from '@/lib/brand-assets';
 import { isLocale } from '@/i18n/locales';
 import en from '@/i18n/en.json';
@@ -31,57 +38,55 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         [MessageSquare, t.step2, t.step2Body],
         [Inbox, t.step3, t.step3Body]
     ] as const;
+    const features = [
+        [Send, t.messagesTitle, t.messagesBody],
+        [Reply, t.answersTitle, t.answersBody],
+        [UserRound, t.profileTitle, t.profileBody],
+        [ShieldCheck, t.careTitle, t.careBody]
+    ] as const;
     return (
-        <>
-            <section className="hero container">
-                <div className="hero-copy">
-                    <p className="eyebrow">
-                        <span className="signal-dot" />
-                        {t.kicker}
-                    </p>
-                    <h1>
-                        {t.line1}
-                        <br />
-                        <em>{t.line2}</em>
-                    </h1>
-                    <p className="hero-description">{t.intro}</p>
-                    <div className="button-row">
-                        <Link className="button primary" href={`/${locale}/register`}>
-                            {t.cta}
-                            <ArrowUpRight className="directional" size={19} />
-                        </Link>
-                        <a className="button secondary" href="#workflow">
-                            {t.how}
-                            <ArrowDown size={17} />
-                        </a>
-                    </div>
-                </div>
-                <div className="hero-visual">
-                    <div className="inbox-preview">
-                        <div className="preview-header">
-                            <span className="preview-icon">
-                                <Inbox size={21} />
-                            </span>
-                            <div>
-                                <span className="eyebrow">{t.sample}</span>
-                                <strong>{messages.nav.inbox}</strong>
-                            </div>
-                            <LockKeyhole className="preview-lock" size={19} />
+        <div className="landing">
+            <section className="landing-intro container" id="home">
+                <div className="hero">
+                    <div className="hero-copy">
+                        <p className="hero-topic">
+                            <ShieldCheck size={17} />
+                            {t.kicker}
+                        </p>
+                        <h1>
+                            {t.headStart}
+                            <em>{t.headAccent}</em>
+                            {t.headEnd}
+                            <br />
+                            {t.line2}
+                        </h1>
+                        <p className="hero-description">{t.intro}</p>
+                        <div className="button-row">
+                            <Link className="button primary" href={`/${locale}/register`}>
+                                {t.cta}
+                                <ArrowRight className="directional" size={18} />
+                            </Link>
+                            <a className="button secondary" href="#workflow">
+                                <Play size={16} />
+                                {t.how}
+                            </a>
                         </div>
-                        <figure className="preview-message">
-                            <MessageSquare className="preview-chat" size={17} />
-                            <blockquote dir="auto">{t.sampleText}</blockquote>
-                            <figcaption>{t.sampleTime}</figcaption>
-                        </figure>
-                        <figure className="preview-message second">
-                            <MessageSquare className="preview-chat" size={17} />
-                            <blockquote dir="auto">{t.sampleTwo}</blockquote>
-                        </figure>
-                        <p className="preview-caption">{t.sampleCaption}</p>
                     </div>
+                    <ConversationArt />
+                </div>
+                <div className="landing-features" id="features">
+                    {features.map(([Icon, title, copy]) => (
+                        <article key={title}>
+                            <span className="line-icon">
+                                <Icon size={23} />
+                            </span>
+                            <h2>{title}</h2>
+                            <p>{copy}</p>
+                        </article>
+                    ))}
                 </div>
             </section>
-            <section className="container section" id="workflow">
+            <section className="container section landing-workflow" id="workflow">
                 <div className="section-heading">
                     <h2>{t.workflow}</h2>
                     <p>{t.workflowIntro}</p>
@@ -90,7 +95,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                     {steps.map(([Icon, title, copy]) => (
                         <article key={title}>
                             <span className="line-icon">
-                                <Icon size={24} />
+                                <Icon size={23} />
                             </span>
                             <h3>{title}</h3>
                             <p>{copy}</p>
@@ -98,12 +103,39 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                     ))}
                 </div>
             </section>
+            <section className="container section landing-showcase">
+                <div className="section-heading">
+                    <h2>{t.feature}</h2>
+                    <p>{t.featureBody}</p>
+                    <p>{t.profileExampleBody}</p>
+                    <Link className="text-link" href={`/${locale}/register`}>
+                        {t.cta}
+                        <ArrowUpRight className="directional" size={16} />
+                    </Link>
+                </div>
+                <div className="panel sample-profile">
+                    <ProfileCover coverPreset="mountains" />
+                    <div className="sample-profile-body">
+                        <span className="profile-avatar">
+                            <HeartHandshake size={26} />
+                        </span>
+                        <div>
+                            <h3>{t.sampleProfileName}</h3>
+                            <bdi>@roaststudio</bdi>
+                        </div>
+                        <div className="sample-qa">
+                            <AnonymousAvatar />
+                            <p>{t.sampleTwo}</p>
+                        </div>
+                        <p className="sample-answer">{t.sampleAnswer}</p>
+                    </div>
+                </div>
+            </section>
             <section className="feature-band">
                 <div className="container feature-inner">
                     <div className="section-heading">
-                        <SlidersHorizontal size={27} />
-                        <h2>{t.feature}</h2>
-                        <p>{t.featureBody}</p>
+                        <h2>{t.careTitle}</h2>
+                        <p>{t.careBody}</p>
                     </div>
                     <div className="feature-list">
                         <article>
@@ -138,7 +170,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                 </div>
                 <Appearance cards />
             </section>
-            <section className="container section faq">
+            <section className="container section faq" id="faq">
                 <h2>{t.faq}</h2>
                 {[
                     [t.q1, t.a1],
@@ -151,6 +183,6 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                     </details>
                 ))}
             </section>
-        </>
+        </div>
     );
 }

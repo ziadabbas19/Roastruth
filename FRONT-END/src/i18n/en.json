@@ -1,5 +1,6 @@
 {
     "nav": {
+        "install": "Install Roastruth",
         "home": "Home",
         "inbox": "Inbox",
         "settings": "Settings",
@@ -10,7 +11,15 @@
         "skip": "Skip to main content",
         "language": "العربية",
         "logo": "Roastruth home",
-        "account": "Account"
+        "account": "Account",
+        "sections": "Page sections",
+        "features": "Features",
+        "workflow": "How it works",
+        "faq": "FAQ",
+        "profile": "Public profile",
+        "moderation": "Moderation",
+        "collapseSidebar": "Collapse sidebar",
+        "expandSidebar": "Expand sidebar"
     },
     "theme": {
         "label": "Appearance",
@@ -45,11 +54,11 @@
         "retryAction": "Your session was restored. Try the action again."
     },
     "home": {
-        "kicker": "ANONYMOUS MESSAGING",
+        "kicker": "Anonymous messaging & Q&A",
         "line1": "No names.",
-        "line2": "Just the truth.",
-        "intro": "Give people a direct line to say what’s on their mind. Share one link and keep the replies in your own private inbox.",
-        "cta": "Get your link",
+        "line2": "Answer them your way.",
+        "intro": "Receive honest, anonymous messages, share your answers publicly, and let your friends know the real you.",
+        "cta": "Get started — it’s free",
         "how": "See how it works",
         "sample": "EXAMPLE INBOX",
         "sampleTime": "Just now",
@@ -64,8 +73,8 @@
         "step2Body": "Send it to a friend or add it to a profile. Anyone with the link can write to you.",
         "step3": "Read on your terms",
         "step3Body": "Sort, archive, or delete replies from your private inbox.",
-        "feature": "You set the terms.",
-        "featureBody": "Pause incoming messages, control what your public profile shows, or replace a link you no longer want to share.",
+        "feature": "A profile that feels like you.",
+        "featureBody": "Pick a cover, add a bio, and choose which conversations appear on your profile.",
         "privacy": "What anonymous means",
         "privacyBody": "Recipients see the message content without a sender name. Your message can still identify you if you include personal details.",
         "safety": "If a message crosses a line",
@@ -78,7 +87,22 @@
         "q3": "Can I turn off incoming messages?",
         "a3": "Yes. Turn off reception in Settings and turn it back on whenever you’re ready.",
         "themes": "Make it yours.",
-        "themesBody": "Choose how Roastruth looks on this device."
+        "themesBody": "Choose how Roastruth looks on this device.",
+        "headStart": "Get ",
+        "headAccent": "real",
+        "headEnd": " messages.",
+        "start": "Get started",
+        "messagesTitle": "Anonymous messages",
+        "messagesBody": "Give people a comfortable way to speak honestly.",
+        "answersTitle": "Public answers",
+        "answersBody": "Choose which replies you share with everyone.",
+        "profileTitle": "Your own space",
+        "profileBody": "Make your profile feel like you.",
+        "careTitle": "Built with care",
+        "careBody": "You’re in control of who sees your replies.",
+        "profileExampleBody": "Here’s an example of what a public question and answer can look like.",
+        "sampleProfileName": "Roast Studio",
+        "sampleAnswer": "I start with something familiar, then see where it takes me."
     },
     "auth": {
         "loginTitle": "Welcome back.",
@@ -169,7 +193,12 @@
         "empty": "Nothing here yet",
         "emptyBody": "Messages that match these filters will appear here.",
         "more": "Load more",
-        "sharing": "Share your link"
+        "sharing": "Share your link",
+        "anonymous": "Anonymous sender",
+        "actions": "Message actions",
+        "search": "Search messages and replies",
+        "noMatches": "No matching conversations",
+        "trySearch": "Try another search or adjust your filters."
     },
     "share": {
         "title": "Share your link",
@@ -303,7 +332,8 @@
         "unavailable": "This public content is unavailable.",
         "emptyFeed": "No published replies yet.",
         "more": "Load more replies",
-        "open": "Open reply"
+        "open": "Open reply",
+        "savePublic": "Publish reply"
     },
     "replySharing": {
         "title": "Share a reply",
@@ -407,5 +437,31 @@
         "saveAvatar": "Save picture",
         "removeAvatar": "Remove picture",
         "removeAvatarHelp": "Your profile will use your initials."
+    },
+    "covers": {
+        "title": "Profile cover",
+        "help": "Choose an illustration or upload an image. Adjust the crop to keep the part you want to show.",
+        "choose": "Choose a cover preset",
+        "upload": "Upload cover",
+        "replace": "Replace cover",
+        "reset": "Reset cover",
+        "crop": "Crop profile cover",
+        "preview": "Preview of cropped profile cover",
+        "save": "Save cover",
+        "invalid": "Choose a valid JPEG, PNG or WebP up to 8 MiB.",
+        "share": "Share profile",
+        "edit": "Edit profile",
+        "mountains": "Blue mountains",
+        "ocean": "Ocean waves",
+        "stars": "Night sky",
+        "gradient": "Blue gradient",
+        "geometry": "Geometry",
+        "forest": "Forest",
+        "twilight": "Purple twilight",
+        "sunset": "Sunset",
+        "clouds": "Soft clouds",
+        "mono": "Monochrome",
+        "midnight": "Midnight blue",
+        "solid": "Solid blue"
     }
 }

@@ -9,23 +9,28 @@ import { Avatar } from '@/components/avatar';
 import { Confirm } from '@/components/confirm';
 import { Failure, Loading } from '@/components/feedback';
 import { Modal } from '@/components/modal';
-import { removeAvatar, uploadAvatar, type Profile } from '@/lib/api';
+import { removeAvatar, uploadAvatar, uploadCover, type Profile } from '@/lib/api';
 import { profileKey } from '@/lib/queries';
 
 const supported = ['image/jpeg', 'image/png', 'image/webp'];
-const dimension = 512;
 
-function AvatarCrop({
+export function ProfileImageCrop({
     file,
     onClose,
-    onSave
+    onSave,
+    kind = 'avatar'
 }: {
     file: File;
     onClose: () => void;
     onSave: (data: Profile) => void;
+    kind?: 'avatar' | 'cover';
 }) {
     const t = useTranslations('profileEdit');
     const common = useTranslations('common');
+    const covers = useTranslations('covers');
+    const isCover = kind === 'cover';
+    const [targetWidth, targetHeight] = isCover ? [1500, 500] : [512, 512];
+    const pixelLimit = isCover ? 32_000_000 : 25_000_000;
     const canvas = useRef<HTMLCanvasElement>(null);
     const [image, setImage] = useState<ImageBitmap | null>();
     const [zoom, setZoom] = useState(1);
@@ -42,7 +47,7 @@ function AvatarCrop({
                 }
                 if (
                     Math.max(bitmap.width, bitmap.height) > 8192 ||
-                    bitmap.width * bitmap.height > 25_000_000
+                    bitmap.width * bitmap.height > pixelLimit
                 ) {
                     bitmap.close();
                     setImage(null);
@@ -58,22 +63,22 @@ function AvatarCrop({
             active = false;
             decoded?.close();
         };
-    }, [file]);
+    }, [file, pixelLimit]);
     useEffect(() => {
         const ctx = canvas.current?.getContext('2d');
         if (!ctx || !image) return;
-        const scale = Math.max(dimension / image.width, dimension / image.height) * zoom;
+        const scale = Math.max(targetWidth / image.width, targetHeight / image.height) * zoom;
         const width = image.width * scale;
         const height = image.height * scale;
-        ctx.clearRect(0, 0, dimension, dimension);
+        ctx.clearRect(0, 0, targetWidth, targetHeight);
         ctx.drawImage(
             image,
-            ((dimension - width) * (horizontal + 100)) / 200,
-            ((dimension - height) * (vertical + 100)) / 200,
+            ((targetWidth - width) * (horizontal + 100)) / 200,
+            ((targetHeight - height) * (vertical + 100)) / 200,
             width,
             height
         );
-    }, [image, zoom, horizontal, vertical]);
+    }, [image, zoom, horizontal, vertical, targetWidth, targetHeight]);
     const save = useMutation({
         mutationFn: async () => {
             const crop = await new Promise<Blob | null>((resolve) => {
@@ -81,12 +86,12 @@ function AvatarCrop({
                 else resolve(null);
             });
             if (!crop) throw new Error('Could not crop avatar.');
-            return uploadAvatar(crop);
+            return isCover ? uploadCover(crop) : uploadAvatar(crop);
         },
         onSuccess: onSave
     });
     return (
-        <Modal title={t('crop')} busy={save.isPending} onClose={onClose}>
+        <Modal title={isCover ? covers('crop') : t('crop')} busy={save.isPending} onClose={onClose}>
             {!image &&
                 (image === null ? (
                     <p className="notice error-notice" role="alert">
@@ -99,10 +104,10 @@ function AvatarCrop({
                 <>
                     <canvas
                         ref={canvas}
-                        width={dimension}
-                        height={dimension}
-                        className="avatar-crop-preview"
-                        aria-label={t('avatarPreview')}
+                        width={targetWidth}
+                        height={targetHeight}
+                        className={isCover ? 'cover-crop-preview' : 'avatar-crop-preview'}
+                        aria-label={isCover ? covers('preview') : t('avatarPreview')}
                     />
                     <label className="field">
                         {t('zoom')}
@@ -155,7 +160,7 @@ function AvatarCrop({
                     disabled={!image || save.isPending}
                     onClick={() => save.mutate()}
                 >
-                    {save.isPending ? common('loading') : t('saveAvatar')}
+                    {save.isPending ? common('loading') : isCover ? covers('save') : t('saveAvatar')}
                 </button>
             </div>
         </Modal>
@@ -223,7 +228,7 @@ export function AvatarSettings({ profile }: { profile: Profile }) {
                     </p>
                 )}
             </div>
-            {file && <AvatarCrop file={file} onClose={() => setFile(undefined)} onSave={update} />}
+            {file && <ProfileImageCrop file={file} onClose={() => setFile(undefined)} onSave={update} />}
             {confirm && (
                 <Confirm
                     title={t('removeAvatar')}

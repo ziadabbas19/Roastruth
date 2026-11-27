@@ -29,10 +29,11 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
     const response = await page.goto('/en');
     expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(response?.headers()['content-security-policy']).not.toContain("'unsafe-inline'");
-    await expect(page.getByRole('heading', { name: /No names/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Get real messages/ })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('landing-desktop.png'), fullPage: true });
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+    await page.locator('.hero-topic').click();
     const themes = page.getByRole('combobox', { name: 'Appearance' });
     const header = page.locator('.public-header');
     const lightLogo = header.locator('.brand-logo-light');
@@ -45,10 +46,17 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
         await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
         await expect(mode === 'light' ? lightLogo : darkLogo).toBeVisible();
         await expect(mode === 'light' ? darkLogo : lightLogo).toBeHidden();
+        if (mode !== 'light') {
+            await page.screenshot({
+                path: test.info().outputPath(`landing-${mode}.png`),
+                animations: 'disabled'
+            });
+        }
     }
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'black');
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await expect(page.locator('.art-bubble-primary')).toHaveCSS('animation-name', 'none');
     await themes.selectOption('system');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(darkLogo).toBeVisible();
@@ -59,6 +67,14 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
     const tabletLogo = await lightLogo.boundingBox();
     expect(tabletLogo!.width).toBeGreaterThan(tabletLogo!.height * 4);
     expect(await header.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(768);
+    await page.screenshot({ path: test.info().outputPath('landing-tablet.png') });
+    const menu = header.getByRole('button', { name: 'Open navigation' });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await expect(header.getByRole('link', { name: 'FAQ' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
     await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
         'href',
@@ -82,12 +98,25 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
         expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size]);
     }
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('link', { name: 'العربية' }).click();
+    await menu.click();
+    await header.getByRole('link', { name: 'العربية' }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.getByRole('heading', { name: /بلا أسماء/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /استقبل رسائل حقيقية/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: test.info().outputPath('landing-mobile-ar.png'), fullPage: true });
+    const mobileMenu = header.locator('.public-menu-toggle');
+    const mobileTheme = header.getByRole('combobox');
+    for (const mode of ['dark', 'black', 'system']) {
+        await mobileMenu.click();
+        await mobileTheme.selectOption(mode);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', mode === 'system' ? 'light' : mode);
+        await mobileMenu.click();
+        if (mode !== 'system') {
+            await expect(darkLogo).toBeVisible();
+            await page.screenshot({ path: test.info().outputPath(`landing-mobile-ar-${mode}.png`) });
+        }
+    }
     await page.setViewportSize({ width: 320, height: 740 });
     await expect(lightLogo).toHaveAttribute('src', '/logo-navbar-light.svg');
     expect(await header.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(320);
@@ -128,6 +157,18 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await page.getByRole('link', { name: 'Inbox', exact: true }).click();
         await expect(page.getByText('<b>Plain text</b>', { exact: false })).toBeVisible();
         await expect(page.getByText('1 unread message')).toBeVisible();
+        await page.screenshot({ path: test.info().outputPath('inbox-desktop.png') });
+        await expect(page.locator('.app-sidebar').getByRole('link', { name: 'Moderation' })).toHaveCount(0);
+        await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+        await expect(page.locator('.workspace')).toHaveAttribute('data-sidebar', 'collapsed');
+        await page.getByRole('button', { name: 'Expand sidebar' }).click();
+        const search = page.getByRole('searchbox', { name: 'Search messages and replies' });
+        await search.fill('not present');
+        await expect(page.getByRole('heading', { name: 'No matching conversations' })).toBeVisible();
+        await search.fill('Plain text');
+        await expect(page.getByText('<b>Plain text</b>', { exact: false })).toBeVisible();
+        await search.fill('');
+        await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Report', exact: true }).click();
         await page.getByRole('dialog').getByLabel('Reason').selectOption('spam');
         await page
@@ -138,11 +179,14 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await expect(page.getByText('Report submitted.', { exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'Mark all as read' }).click();
         await expect(page.getByText('No unread messages')).toBeVisible();
+        await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Archive', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Nothing here yet' })).toBeVisible();
         await page.getByLabel('Folder').selectOption('archive');
+        await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Restore' }).click();
         await page.getByLabel('Folder').selectOption('inbox');
+        await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
@@ -190,6 +234,7 @@ async function reviewReport(browser: Browser) {
         await expect(page.getByRole('heading', { name: /ModeratorFixture/ })).toBeVisible();
         await page.goto('/en/app/moderation');
         await expect(page.locator('.app-sidebar .brand-logo-light')).toBeVisible();
+        await expect(page.locator('.app-sidebar').getByRole('link', { name: 'Moderation' })).toBeVisible();
         await page.getByRole('button', { name: 'View report' }).click();
         const report = page.locator('.message-card').filter({ hasText: 'Browser report note' });
         await expect(report.getByText('<b>Plain text</b>', { exact: false })).toBeVisible();
@@ -351,7 +396,7 @@ test('private and published replies, sharing, avatar and profile customization w
             return canvas.toDataURL().split(',')[1];
         });
         await page
-            .locator('input[type=file]')
+            .locator('.profile-avatar-settings input[type=file]')
             .setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
         const crop = page.getByRole('dialog', { name: 'Crop profile picture' });
         await expect(crop.getByLabel('Preview of cropped profile picture')).toBeVisible();
@@ -359,7 +404,41 @@ test('private and published replies, sharing, avatar and profile customization w
         await crop.getByRole('slider', { name: 'Horizontal position' }).press('ArrowRight');
         await crop.getByRole('button', { name: 'Save picture' }).click();
         await expect(page.getByRole('button', { name: 'Replace picture' })).toBeVisible();
-        const avatar = await page.locator('.profile-avatar img').getAttribute('src');
+        const cover = page.locator('#cover');
+        await cover.getByRole('button', { name: 'Choose a cover preset' }).click();
+        const presets = page.getByRole('dialog', { name: 'Choose a cover preset' });
+        await expect(presets.getByRole('radio')).toHaveCount(12);
+        await presets.getByText('Ocean waves', { exact: true }).click();
+        await expect(presets.locator('.profile-cover img').first()).toHaveAttribute(
+            'src',
+            '/covers/ocean.svg'
+        );
+        await presets.getByRole('button', { name: 'Save cover' }).click();
+        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+            'src',
+            '/covers/ocean.svg'
+        );
+        await page.reload();
+        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+            'src',
+            '/covers/ocean.svg'
+        );
+        await cover.locator('input[type=file]').setInputFiles({
+            name: 'cover.png',
+            mimeType: 'image/png',
+            buffer: Buffer.from(png, 'base64')
+        });
+        const coverCrop = page.getByRole('dialog', { name: 'Crop profile cover' });
+        await expect(coverCrop.getByLabel('Preview of cropped profile cover')).toBeVisible();
+        await coverCrop.getByRole('slider', { name: 'Horizontal position' }).press('ArrowRight');
+        await coverCrop.getByRole('button', { name: 'Save cover' }).click();
+        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+            'src',
+            /\/api\/me\/profile\/cover\//
+        );
+        const coverSource = await cover.locator(':scope > .profile-cover img').getAttribute('src');
+        expect((await visitor.request.get(coverSource!)).status()).toBe(401);
+        const avatar = await page.locator('.profile-avatar-settings .profile-avatar img').getAttribute('src');
         expect((await visitor.request.get(avatar!)).status()).toBe(401);
         await page.getByLabel('Show public profile').check();
         await page.getByRole('button', { name: 'Save changes' }).click();
@@ -382,6 +461,17 @@ test('private and published replies, sharing, avatar and profile customization w
         await visitor.goto(feedPath);
         await expect(visitor.locator('.public-header .brand-logo-light')).toBeVisible();
         await expect(visitor.getByRole('heading', { name: 'Q&A Profile' })).toBeVisible();
+        await expect(visitor.locator('.profile-cover img')).toHaveAttribute(
+            'src',
+            /\/api\/users\/[^/]+\/cover\//
+        );
+        const publicCover = await visitor.locator('.profile-cover img').getAttribute('src');
+        expect((await visitor.request.get(publicCover!)).status()).toBe(200);
+        await expect(visitor.getByRole('link', { name: 'Edit profile', exact: true })).toHaveCount(0);
+        const ownerProfile = await page.context().newPage();
+        await ownerProfile.goto(feedPath);
+        await expect(ownerProfile.getByRole('link', { name: 'Edit profile', exact: true })).toBeVisible();
+        await ownerProfile.close();
         await expect(visitor.getByText('@UpdatedQA').first()).toBeVisible();
         await expect(visitor.getByRole('link', { name: 'X', exact: true }).locator('img')).toHaveAttribute(
             'src',
@@ -390,6 +480,11 @@ test('private and published replies, sharing, avatar and profile customization w
         await expect(visitor.locator('.profile-avatar img')).toHaveJSProperty('complete', true);
         await expect(visitor.getByText('Private answer', { exact: true })).toBeVisible();
         await expect(visitor.getByText('Explicitly private', { exact: true })).toHaveCount(0);
+        await visitor.screenshot({ path: test.info().outputPath('public-profile-desktop.png') });
+        await visitor.setViewportSize({ width: 390, height: 844 });
+        expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        await visitor.screenshot({ path: test.info().outputPath('public-profile-mobile.png') });
+        await visitor.setViewportSize({ width: 1280, height: 720 });
         const replyUrl = await visitor.getByRole('link', { name: 'Open reply' }).getAttribute('href');
         const publicPage = await visitor.goto(replyUrl!);
         await expect(visitor.locator('.public-header .brand-logo-light')).toBeVisible();
@@ -416,7 +511,7 @@ test('private and published replies, sharing, avatar and profile customization w
 
         await firstCard.getByRole('button', { name: 'Edit reply' }).click();
         await dialog.getByRole('textbox', { name: 'Reply', exact: true }).fill('Updated public answer');
-        await dialog.getByRole('button', { name: 'Save reply', exact: true }).click();
+        await dialog.getByRole('button', { name: 'Publish reply', exact: true }).click();
         await expect(firstCard.getByText('Updated public answer')).toBeVisible();
         await visitor.reload();
         await expect(visitor.getByText('Updated public answer', { exact: true })).toBeVisible();
@@ -441,6 +536,7 @@ test('private and published replies, sharing, avatar and profile customization w
             'src',
             '/logo-navbar-light.svg'
         );
+        await page.screenshot({ path: test.info().outputPath('inbox-mobile-ar.png') });
         const arabicCard = page.getByRole('article').filter({ hasText: second });
         await arabicCard.getByRole('button', { name: 'تعديل الرد' }).click();
         const multiline = Array.from(
@@ -490,6 +586,13 @@ test('private and published replies, sharing, avatar and profile customization w
         await page.keyboard.press('Escape');
         await expect(full).toHaveCount(0);
         await expect(arabicShare.getByRole('button', { name: 'معاينة بملء الشاشة' })).toBeFocused();
+        await page.goto('/en/app/settings');
+        await cover.getByRole('button', { name: 'Reset cover' }).click();
+        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+            'src',
+            '/covers/mountains.svg'
+        );
+        expect((await visitor.request.get(publicCover!)).status()).toBe(404);
     } finally {
         await guest.close();
     }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { PublicIdentity } from '@/features/replies/public-identity';
 import { PublicProfileFeed } from '@/features/replies/public-feed';
@@ -26,11 +27,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProfilePage({ params }: Props) {
     const { linkId, locale } = await params;
     if (!isLocale(locale)) notFound();
-    const [data, feed] = await Promise.all([publicProfile(linkId), publicFeed(linkId)]);
+    const [data, feed, jar] = await Promise.all([publicProfile(linkId), publicFeed(linkId), cookies()]);
+    const mayOwn = jar.has('rt_refresh') || jar.has('__Host-rt_refresh');
     if (!data || !feed) notFound();
     return (
         <div className="container social-flow">
-            <PublicIdentity locale={locale} profile={data.profile} linkId={linkId} />
+            <PublicIdentity locale={locale} profile={data.profile} linkId={linkId} mayOwn={mayOwn} />
             <PublicProfileFeed initial={feed} profile={{ ...data.profile, publicLinkId: linkId }} />
         </div>
     );

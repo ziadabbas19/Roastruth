@@ -23,6 +23,8 @@ module.exports = sequelize =>
             defaultReplyVisibility: { type: DataTypes.TEXT, allowNull: false, defaultValue: 'private' },
             usernameChangedAt: { type: DataTypes.DATE },
             avatarKey: { type: DataTypes.UUID },
+            coverKey: { type: DataTypes.UUID },
+            coverPreset: { type: DataTypes.TEXT },
             facebookUrl: { type: DataTypes.TEXT },
             xUrl: { type: DataTypes.TEXT },
             instagramUrl: { type: DataTypes.TEXT },

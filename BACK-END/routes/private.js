@@ -11,6 +11,9 @@ const { replySchemas } = require('../validations/replies');
 module.exports = function privateRoutes(messaging, moderation, security, features) {
     const router = express.Router();
     router.use(security.noStore, security.csrf, security.required);
+    router.get('/access', async (req, res) => {
+        res.json({ canModerate: await moderation.allowed(res.locals.userId) });
+    });
     const missing = res => res.status(404).json({ error: 'Message not found.' });
 
     router.get('/messages', validate(inbox, 'query'), async (req, res) => {

@@ -2,12 +2,13 @@ const express = require('express');
 const { linkParams } = require('../validations/messageValidation');
 const validate = require('../middleware/validator');
 
-const { publicAvatar } = require('./profile');
+const { publicImage } = require('./profile');
 
-module.exports = function userRoutes(messaging, avatars, security) {
+module.exports = function userRoutes(messaging, avatars, covers, security) {
     const router = express.Router();
     router.post('/', (req, res) => res.status(410).json({ error: 'Use /api/auth/register.' }));
-    publicAvatar(router, avatars, security);
+    publicImage(router, avatars, security, 'avatar');
+    publicImage(router, covers, security, 'cover');
     router.get('/:linkId', security.noStore, validate(linkParams, 'params'), async (req, res) => {
         const profile = await messaging.publicProfile(req.params.linkId);
         if (!profile) return res.status(404).json({ error: 'Profile not found.' });
