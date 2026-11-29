@@ -81,9 +81,9 @@ export async function qaImageSvg(reply: PublicReply, locale: string, format: QaF
         size: number,
         fill: string,
         weight: number,
+        direction: Direction = align,
         side = 'start'
     ) => {
-        const direction = cardDirection(value, align);
         const anchor = (side === 'start') === (direction === align) ? 'start' : 'end';
         return `<text x="${x}" y="${y.toFixed(1)}" font-size="${size}" font-weight="${weight}" fill="${fill}" direction="${direction}" text-anchor="${anchor}">${escapeXml(value)}</text>`;
     };
@@ -93,20 +93,26 @@ export async function qaImageSvg(reply: PublicReply, locale: string, format: QaF
     const answerLabel = t.reply.answeredBy.replace('{name}', authorName(reply.profile));
     const label = layout.small;
     const gap = label * 0.7;
-    const q = fit(question, usable, layout.question);
+    const panel = layout.small * 1.2;
+    // Keep room for at least two answer lines before sizing the question.
+    const answerMinimum = panel * 3 + label + gap + 2 * layout.answer.min * layout.answer.leading;
+    const questionRoom = layout.bottom - layout.top - label - gap - answerMinimum;
+    const q = fit(question, usable, layout.question, Math.min(layout.question.height, questionRoom));
     const questionHeight = label + gap + q.lines.length * q.size * layout.question.leading;
-    const panel = layout.small * 1.4;
     const answerRoom = layout.bottom - layout.top - questionHeight - panel * 3 - label - gap;
     const a = fit(reply.answer, usable - panel * 2, layout.answer, answerRoom);
     const answerHeight = panel * 2 + label + gap + a.lines.length * a.size * layout.answer.leading;
     let y = layout.top + (layout.bottom - layout.top - questionHeight - panel - answerHeight) / 2;
 
+    // Lines share their paragraph's direction, as the page does with dir="auto".
+    const questionDirection = cardDirection(question, align);
+    const answerDirection = cardDirection(reply.answer, align);
     const parts: string[] = [];
     parts.push(line(questionLabel, start, y + label, label, accent, 650));
     y += label + gap;
     for (const text of q.lines) {
         y += q.size * layout.question.leading;
-        parts.push(line(text, start, y - q.size * 0.22, q.size, ink, 700));
+        parts.push(line(text, start, y - q.size * 0.22, q.size, ink, 700, questionDirection));
     }
     y += panel;
     const panelTop = y;
@@ -116,7 +122,7 @@ export async function qaImageSvg(reply: PublicReply, locale: string, format: QaF
     y += label + gap;
     for (const text of a.lines) {
         y += a.size * layout.answer.leading;
-        parts.push(line(text, inner, y - a.size * 0.26, a.size, ink, 500));
+        parts.push(line(text, inner, y - a.size * 0.26, a.size, ink, 500, answerDirection));
     }
     const logoHeight = (layout.logo * 40) / 181;
     const logoX = align === 'rtl' ? width - margin - layout.logo : margin;
@@ -126,7 +132,7 @@ export async function qaImageSvg(reply: PublicReply, locale: string, format: QaF
         <image x="${logoX}" y="${layout.header - logoHeight / 2}" width="${layout.logo}" height="${logoHeight}" xlink:href="${await socialLogo(background)}"/>
         <rect x="${margin}" y="${panelTop.toFixed(1)}" width="${usable}" height="${(y + panel - panelTop).toFixed(1)}" rx="${panel}" fill="${mix(background, accent, 0.16)}"/>
         <g font-family="Geist, Noto Sans Arabic, Noto Emoji">
-            ${line(domain, end, layout.header + layout.small * 0.35, layout.small, muted, 500, 'end')}
+            ${line(domain, end, layout.header + layout.small * 0.35, layout.small, muted, 500, 'ltr', 'end')}
             ${parts.join('')}
         </g>
     </svg>`;
