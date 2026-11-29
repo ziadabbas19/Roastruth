@@ -129,6 +129,26 @@ function profileSchema(limits) {
         receiveMessages: Joi.boolean(),
         profilePublic: Joi.boolean(),
         defaultReplyVisibility: visibility,
+        shareDesign: Joi.object({
+            layout: Joi.string()
+                .valid(
+                    'signature',
+                    'editorial',
+                    'cinematic',
+                    'clean',
+                    'midnight',
+                    'vintage',
+                    'abstract',
+                    'glass',
+                    'bold',
+                    'mono',
+                    'photo',
+                    'duo'
+                )
+                .required(),
+            avatar: Joi.boolean().required(),
+            username: Joi.boolean().required()
+        }),
         displayName: textBetween(1, limits.displayName).optional().allow(null, ''),
         bio: textBetween(1, limits.bio).optional().allow(null, ''),
         ...Object.fromEntries(linkFields.map(field => [field, externalLink(field)]))

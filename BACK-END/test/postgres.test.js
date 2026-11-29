@@ -221,6 +221,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
         );
         assert.equal(collisionRows.count, 2);
         await db.query("DELETE FROM users WHERE lower(username) = 'collision a'");
+        await cli('db:migrate', '--to', '20261128000400-duo.js');
+        await assert.rejects(connectToDB(env), /Required migrations are pending/);
         await cli('db:migrate');
         backend = await connectToDB(env);
         await cli('db:seed:all');
@@ -235,8 +237,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
     await t.test(
         'schema rollback preserves populated tables; unseed and round-trip migration succeed',
         async () => {
-            for (let index = 0; index < 9; index++) await cli('db:migrate:undo');
-            await assert.rejects(cli('db:migrate:undo'), /Foundation rollback requires empty tables/);
+            await assert.rejects(cli('db:migrate:undo:all'), /Foundation rollback requires empty tables/);
             assert.equal(await Message.count(), 1);
             await cli('db:seed:undo:all');
             assert.equal(await User.count(), 0);

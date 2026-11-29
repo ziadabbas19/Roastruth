@@ -161,7 +161,7 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await expect(sender.locator('.public-header .brand-logo-light')).toBeVisible();
         await expect(sender.locator('meta[property="og:image"]')).toHaveAttribute(
             'content',
-            /\/icon-512\.png$/
+            baseURL + '/en/card/InboxMember'
         );
         const content = '<b>Plain text</b>\n' + 'رسالة' + ' ' + String.fromCodePoint(0x1f642);
         await sender.getByLabel('Your message').fill(content);
@@ -325,14 +325,15 @@ test('private and published replies, sharing, avatar and profile customization w
         await expect(share.getByRole('img', { name: 'Question and reply image preview' })).toBeVisible();
         await expect(share.getByRole('button', { name: 'Copy public reply link' })).toHaveCount(0);
         await share.screenshot({ path: test.info().outputPath('sharing-studio-desktop.png') });
-        for (const platform of ['Facebook', 'X', 'Instagram', 'Snapchat']) {
-            await expect(share.getByRole('button', { name: platform, exact: true })).toBeVisible();
-        }
-        const privateX = share.getByRole('button', { name: 'X', exact: true });
+        await expect(share.getByRole('button', { name: 'Instagram Story' }).locator('img')).toHaveAttribute(
+            'src',
+            '/brands/instagram.svg'
+        );
+        const privateX = share.getByRole('button', { name: 'Post on X' });
         await expect(privateX.locator('img')).toHaveAttribute('src', '/brands/x-twitter.svg');
         await privateX.click();
-        await expect(share.getByText(/For X, share the PNG/)).toBeVisible();
         await expect(share.getByText(/needs a published reply on a visible profile/)).toBeVisible();
+        await share.getByText('More sharing options', { exact: true }).click();
         await share.getByRole('button', { name: 'Share image with device' }).click();
         await expect(share.getByText(/File sharing is unavailable/)).toBeVisible();
         const square = await expectPng(page, share.getByRole('link', { name: 'Download PNG' }), 1080, 1080);
@@ -358,7 +359,7 @@ test('private and published replies, sharing, avatar and profile customization w
             );
             await firstCard.getByRole('button', { name: 'Share reply' }).click();
             await expect(share.getByRole('img', { name: 'Question and reply image preview' })).toBeVisible();
-            await expect(share.getByRole('button', { name: 'Facebook', exact: true })).toBeVisible();
+            await expect(share.getByRole('button', { name: 'Post on X', exact: true })).toBeVisible();
             await share.getByRole('button', { name: 'Close', exact: true }).click();
         }
         await page.evaluate(() => {
@@ -509,16 +510,22 @@ test('private and published replies, sharing, avatar and profile customization w
         expect(preview.status()).toBe(200);
         const previewBytes = await preview.body();
         expect([previewBytes.readUInt32BE(16), previewBytes.readUInt32BE(20)]).toEqual([1200, 630]);
-        await expectBrandPixels(visitor, previewBytes, { x: 295, y: 151, width: 610, height: 329 });
+        await expectBrandPixels(visitor, previewBytes, { x: 76, y: 42, width: 250, height: 55 });
         await visitor.getByRole('button', { name: 'Share reply' }).click();
+        await visitor.getByText('More sharing options', { exact: true }).click();
         await expect(visitor.getByRole('link', { name: 'Facebook' })).toHaveAttribute(
             'href',
             /facebook\.com\/sharer\//
         );
-        await expect(visitor.getByRole('link', { name: 'X', exact: true }).locator('img')).toHaveAttribute(
-            'src',
-            '/brands/x-twitter.svg'
+        await expect(
+            visitor.getByRole('button', { name: 'Post on X', exact: true }).locator('img')
+        ).toHaveAttribute('src', '/brands/x-twitter.svg');
+        await visitor.getByRole('button', { name: 'Post on X', exact: true }).click();
+        const xPost = new URL(
+            (await visitor.getByRole('link', { name: 'Open X composer' }).getAttribute('href'))!
         );
+        expect(xPost.searchParams.get('text')).toBe('Private answer');
+        expect(xPost.searchParams.get('url')).toBe(visitor.url());
         await visitor.getByRole('button', { name: 'Close', exact: true }).click();
 
         await firstCard.getByRole('button', { name: 'Edit reply' }).click();
@@ -620,7 +627,7 @@ declare global {
 async function verifyStudioTemplates(studio: ReturnType<Page['getByRole']>) {
     const designs = studio.getByRole('group', { name: 'Template' });
     const formats = studio.getByRole('group', { name: 'Image format' });
-    await expect(designs.locator('img')).toHaveCount(12);
+    await expect(designs.locator('img')).toHaveCount(15);
     await studio.locator('summary').filter({ hasText: 'Color palettes' }).click();
     const palette = studio.getByRole('group', { name: 'Color palettes' });
     await palette.getByText('Paper', { exact: true }).click();

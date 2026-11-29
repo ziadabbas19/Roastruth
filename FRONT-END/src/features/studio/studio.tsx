@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -13,24 +13,17 @@ import { profileQuery } from '@/lib/queries';
 import { usePublicOrigin } from '@/components/providers';
 import { Loading, Failure } from '@/components/feedback';
 import { label, type Question, type Localized } from '@/features/library/types';
-import { luminance } from '@/features/replies/card-templates';
-import { cardSvg, colors, initialDesign, type Design, type Prompt, type Format } from './card';
+import { cardSvg, logoFile, colors, initialDesign, type Design, type Prompt, type Format } from './card';
 import { cardStyles, type CardStyle } from './styles';
 import { Modal } from '@/components/modal';
+import { CardShareDialog } from '@/features/share/card-share-dialog';
+import { ShareDestinations, type ShareMode } from '@/features/share/share-actions';
+import { imageDataUrl } from '@/features/share/card-file';
 type Kind = 'preset' | 'custom' | 'library';
-const toData = async (url: string) => {
-    const r = await fetch(url, { cache: 'no-store' });
-    if (!r.ok) throw new Error('Image unavailable');
-    const blob = await r.blob();
-    return new Promise<string>((ok, fail) => {
-        const f = new FileReader();
-        f.onload = () => ok(String(f.result));
-        f.onerror = fail;
-        f.readAsDataURL(blob);
-    });
-};
 export default function Studio() {
     const [mobileTemplates, setMobileTemplates] = useState(false);
+    const [shareMode, setShareMode] = useState<ShareMode>();
+    const social = useTranslations('socialSharing');
     const locale = useLocale(),
         ar = locale === 'ar',
         other = ar ? 'en' : 'ar',
@@ -110,36 +103,36 @@ export default function Studio() {
     const bg = useQuery({
         queryKey: ['private', 'studio-image', asset],
         enabled: !!asset,
-        queryFn: () => toData('/api/studio/backgrounds/' + asset)
+        queryFn: () => imageDataUrl('/api/studio/backgrounds/' + asset)
     });
-    const logoSrc = luminance(style.color) > 0.24 ? '/logo-navbar-light.svg' : '/logo-navbar-dark.svg';
+    const logoSrc = '/' + logoFile(style.color);
     const logo = useQuery({
         queryKey: ['card-logo', logoSrc],
-        queryFn: () => toData(logoSrc),
+        queryFn: () => imageDataUrl(logoSrc),
         staleTime: Infinity
     });
     const avatar = useQuery({
         queryKey: ['private', 'card-avatar', account.data?.avatarKey],
         enabled: !!account.data?.profilePublic && !!account.data?.avatarKey && style.avatar,
-        queryFn: () => toData(avatarPath(account.data!.avatarKey!))
+        queryFn: () => imageDataUrl(avatarPath(account.data!.avatarKey!))
     });
-    const preview =
+    const card =
         shown && logo.data
-            ? cardSvg({
+            ? {
                   question: shown,
                   design: style,
-                  format,
-                  locale,
                   url,
                   handle,
                   logo: logo.data,
                   background: asset ? bg.data : undefined,
                   avatar: avatar.data
-              })
-            : '';
-    const image = selected
-        ? '/' + locale + '/card/' + encodeURIComponent(handle) + '/' + selected.path + '?format=' + format
-        : '';
+              }
+            : undefined;
+    const preview = card ? cardSvg({ ...card, format, locale }) : '';
+    const imageRoute = selected
+        ? '/' + locale + '/card/' + encodeURIComponent(handle) + '/' + selected.path
+        : undefined;
+    const image = imageRoute ? imageRoute + '?format=' + format : '';
     const qr = useQuery({
         queryKey: ['private', 'prompt-qr', url],
         enabled: !!url && qrOpen,
@@ -199,8 +192,9 @@ export default function Studio() {
     const caption = shown ? label(shown.question, locale) + '\n' + url : '';
     async function share(native: boolean) {
         try {
-            if (native && navigator.share)
-                await navigator.share({ text: label(shown!.question, locale), url });
+            const data = { text: label(shown!.question, locale), url };
+            if (native && navigator.share && (!navigator.canShare || navigator.canShare(data)))
+                await navigator.share(data);
             else {
                 await navigator.clipboard.writeText(caption);
                 toast.success(ar ? 'اتنسخ' : 'Copied');
@@ -331,6 +325,7 @@ export default function Studio() {
                             <Loading />
                         )}
                     </div>
+                    {shown && <ShareDestinations onMode={setShareMode} />}
                     {selected && (
                         <div className="share-tools">
                             <a className="text-link" href={url} dir="ltr">
@@ -613,6 +608,23 @@ export default function Studio() {
                     )}
                 </section>
             </div>
+            {shareMode && shown && (
+                <CardShareDialog
+                    title={social(selected ? 'questionTitle' : 'templateTitle')}
+                    initialFormat={format}
+                    initialMode={shareMode}
+                    source={imageRoute}
+                    url={url || undefined}
+                    caption={label(shown.question, locale)}
+                    draft={
+                        !selected && (!asset || !bg.isPending) && (!style.avatar || !avatar.isFetching)
+                            ? card
+                            : undefined
+                    }
+                    draftFailed={logo.isError}
+                    onClose={() => setShareMode(undefined)}
+                />
+            )}
             <section className="active-links">
                 <h2>{ar ? 'لينكاتك' : 'Your links'}</h2>
                 {!links.data?.length && (

@@ -27,6 +27,9 @@ export const templates = {
     clean: { palette: 'paper', line: 1.46, questionWeight: 460, answerWeight: 630 },
     vintage: { palette: 'peach', line: 1.47, questionWeight: 450, answerWeight: 690 },
     glass: { palette: 'graphite', line: 1.43, questionWeight: 500, answerWeight: 680 },
+    abstract: { palette: 'lilac', line: 1.43, questionWeight: 500, answerWeight: 680 },
+    mono: { palette: 'noir', line: 1.42, questionWeight: 500, answerWeight: 700 },
+    photo: { palette: 'burgundy', line: 1.44, questionWeight: 500, answerWeight: 690 },
     bold: { palette: 'burgundy', line: 1.26, questionWeight: 720, answerWeight: 850 },
     duo: { palette: 'noir', line: 1.42, questionWeight: 530, answerWeight: 710 }
 } as const;

@@ -13,6 +13,8 @@ import { usePublicOrigin } from '@/components/providers';
 import { brandColor } from '@/lib/brand-assets';
 import { regenerateLink } from '@/lib/api';
 import { profileKey, profileQuery } from '@/lib/queries';
+import { ShareDestinations, type ShareMode } from './share-actions';
+import { PersonalShareDialog } from './personal-share-dialog';
 
 export default function SharePage() {
     const t = useTranslations('share');
@@ -22,6 +24,7 @@ export default function SharePage() {
     const account = useQuery(profileQuery);
     const [confirm, setConfirm] = useState(false);
     const [qrOpen, setQrOpen] = useState(false);
+    const [destination, setDestination] = useState<ShareMode>();
     const id = account.data?.publicLinkId;
     const url = id ? new URL('/' + encodeURIComponent(account.data!.publicHandle), origin).href : '';
     const regenerate = useMutation({
@@ -54,9 +57,10 @@ export default function SharePage() {
         }
     }
     async function nativeShare() {
-        if (!navigator.share) return copy();
+        const data = { title: 'Roastruth', url };
         try {
-            await navigator.share({ title: 'Roastruth', url });
+            if (!navigator.share || (navigator.canShare && !navigator.canShare(data))) return copy();
+            await navigator.share(data);
         } catch (error) {
             if (!(error instanceof DOMException && error.name === 'AbortError'))
                 toast.error(common('unexpected'));
@@ -95,6 +99,7 @@ export default function SharePage() {
                         {t('qr')}
                     </button>
                 </div>
+                {account.data.receiveMessages && <ShareDestinations onMode={setDestination} />}
                 {qrOpen && (
                     <div className="qr-panel">
                         {qr.isPending ? (
@@ -125,6 +130,14 @@ export default function SharePage() {
                     </div>
                 )}
             </section>
+            {destination && account.data.receiveMessages && (
+                <PersonalShareDialog
+                    profile={account.data}
+                    url={url}
+                    mode={destination}
+                    onClose={() => setDestination(undefined)}
+                />
+            )}
             <div className="button-row">
                 {account.data.profilePublic && (
                     <Link className="button secondary" href={url}>

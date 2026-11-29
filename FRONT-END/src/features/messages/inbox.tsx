@@ -72,10 +72,11 @@ export default function Inbox() {
     const [selected, setSelected] = useState<InboxMessage>();
     const [reportedMessage, setReportedMessage] = useState<InboxMessage>();
     const [composing, setComposing] = useState<InboxMessage>();
-    const [sharing, setSharing] = useState<{ question: string; reply: Reply }>();
+    const [sharing, setSharing] = useState<{ message: InboxMessage; reply: Reply }>();
     const [replyTarget, setReplyTarget] = useState<{
         message: InboxMessage;
         action: 'delete' | 'public' | 'private';
+        fromShare?: boolean;
     }>();
     const account = useQuery(profileQuery);
     const prompts = useQuery({
@@ -111,9 +112,14 @@ export default function Inbox() {
     const replyAction = useMutation({
         mutationFn: async ({ message, action }: NonNullable<typeof replyTarget>) => {
             if (action === 'delete') await deleteReply(message.id);
-            else await changeReplyVisibility(message.id, action);
+            else return changeReplyVisibility(message.id, action);
         },
-        onSuccess() {
+        onSuccess(updated, { message, fromShare }) {
+            if (fromShare && updated) {
+                setSharing((current) =>
+                    current?.message.id === message.id ? { message, reply: updated } : current
+                );
+            }
             setReplyTarget(undefined);
             toast.success(common('done'));
             return updateCache();
@@ -455,7 +461,7 @@ export default function Inbox() {
                                                 disabled={!account.data}
                                                 onClick={() =>
                                                     setSharing({
-                                                        question: message.content,
+                                                        message,
                                                         reply: message.reply!
                                                     })
                                                 }
@@ -528,7 +534,7 @@ export default function Inbox() {
                     profile={account.data}
                     onClose={() => setComposing(undefined)}
                     onSave={(reply, share) => {
-                        if (share) setSharing({ question: composing.content, reply });
+                        if (share) setSharing({ message: composing, reply });
                         setComposing(undefined);
                         void updateCache();
                         toast.success(common('done'));
@@ -537,11 +543,30 @@ export default function Inbox() {
             )}
             {sharing && account.data && (
                 <ShareReply
-                    question={sharing.question}
+                    question={
+                        sharing.message.response
+                            ? label(sharing.message.response.question, locale)
+                            : sharing.message.content
+                    }
+                    structured={Boolean(sharing.message.response)}
                     answer={sharing.reply.content}
                     profile={account.data}
                     avatar={account.data.avatarKey ? avatarPath(account.data.avatarKey) : undefined}
                     publicId={account.data.profilePublic ? sharing.reply.publicReplyId : null}
+                    onPublish={
+                        account.data.profilePublic &&
+                        sharing.reply.visibility === 'private' &&
+                        !sharing.message.publicationRestricted
+                            ? () => {
+                                  replyAction.reset();
+                                  setReplyTarget({
+                                      message: sharing.message,
+                                      action: 'public',
+                                      fromShare: true
+                                  });
+                              }
+                            : undefined
+                    }
                     onClose={() => setSharing(undefined)}
                 />
             )}

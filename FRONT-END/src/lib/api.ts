@@ -1,6 +1,8 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 
 import type { CoverPreset } from './covers';
+import type { PersonalDesign } from '@/features/share/personal-card';
+import type { Localized } from '@/features/library/types';
 
 export type Visibility = 'public' | 'private';
 export const socialFields = ['facebookUrl', 'xUrl', 'instagramUrl', 'snapchatUrl', 'websiteUrl'] as const;
@@ -20,6 +22,7 @@ export interface Profile extends PublicProfile {
     profilePublic: boolean;
     publicLinkId: string;
     defaultReplyVisibility: Visibility;
+    shareDesign: PersonalDesign;
     emailVerified: boolean;
     usernameChangeAvailableAt: string | null;
     limits: { reply: number; displayName: number; bio: number; usernameCooldownDays: number };
@@ -27,7 +30,13 @@ export interface Profile extends PublicProfile {
 export type ProfileUpdate = Partial<
     Pick<
         Profile,
-        'displayName' | 'bio' | 'profilePublic' | 'receiveMessages' | 'defaultReplyVisibility' | SocialField
+        | 'displayName'
+        | 'bio'
+        | 'profilePublic'
+        | 'receiveMessages'
+        | 'defaultReplyVisibility'
+        | 'shareDesign'
+        | SocialField
     >
 >;
 export interface Reply {
@@ -41,6 +50,7 @@ export interface Reply {
 export interface PublicAnswer {
     publicReplyId: string;
     question: string;
+    promptQuestion?: Localized | null;
     answer: string;
     publishedAt: string;
 }

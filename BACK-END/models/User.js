@@ -22,6 +22,7 @@ module.exports = sequelize =>
             displayName: { type: DataTypes.STRING(80) },
             bio: { type: DataTypes.STRING(500) },
             defaultReplyVisibility: { type: DataTypes.TEXT, allowNull: false, defaultValue: 'private' },
+            shareDesign: { type: DataTypes.JSONB },
             usernameChangedAt: { type: DataTypes.DATE },
             avatarKey: { type: DataTypes.UUID },
             coverKey: { type: DataTypes.UUID },

@@ -2,13 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { ChevronDown, Copy, Download, Maximize2, Share2, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { ChevronDown, Maximize2, X } from 'lucide-react';
 import { Modal } from '@/components/modal';
-import { Confirm } from '@/components/confirm';
-import { platforms, SocialIcon } from '@/components/social-icon';
 import { Loading } from '@/components/feedback';
 import { usePublicOrigin } from '@/components/providers';
+import { ShareActions, type ShareMode } from '@/features/share/share-actions';
 import { renderCard, type ImageOptions } from './card-image';
 import {
     contrastingInk,
@@ -23,15 +21,14 @@ import {
 } from './card-templates';
 import { FormatPicker, PaletteControls, StudioSwitch, TemplatePicker } from './studio-controls';
 
-const platformFields = ['facebookUrl', 'xUrl', 'instagramUrl', 'snapchatUrl'] as const;
-type Platform = (typeof platformFields)[number];
-
 export function ShareReply({
     question,
     answer,
     profile,
     avatar,
     publicId,
+    structured,
+    onPublish,
     onClose
 }: {
     question: string;
@@ -39,6 +36,8 @@ export function ShareReply({
     profile: { username: string; displayName: string | null; publicLinkId: string; publicHandle: string };
     avatar?: string;
     publicId: string | null;
+    structured?: boolean;
+    onPublish?: () => void;
     onClose: () => void;
 }) {
     const t = useTranslations('replySharing');
@@ -53,14 +52,13 @@ export function ShareReply({
     const [showAvatar, setShowAvatar] = useState(Boolean(avatar));
     const [showName, setShowName] = useState(true);
     const [showUsername, setShowUsername] = useState(true);
-    const [showUrl, setShowUrl] = useState(false);
+    const [showUrl, setShowUrl] = useState(true);
+    const [showMessageUrl, setShowMessageUrl] = useState(false);
+    const [showBrand, setShowBrand] = useState(true);
     const [showQr, setShowQr] = useState(false);
-    const [shareText, setShareText] = useState(t('defaultText'));
-    const [confirm, setConfirm] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
     const fullscreenButton = useRef<HTMLButtonElement>(null);
-    const [target, setTarget] = useState<Platform>();
-    const [deviceUnavailable, setDeviceUnavailable] = useState(false);
+    const [mode, setMode] = useState<ShareMode>();
     const [page, setPage] = useState(0);
     const [rendered, setRendered] = useState<{
         options: ImageOptions;
@@ -74,7 +72,7 @@ export function ShareReply({
     const publicUrl = publicId ? `${origin}/${locale}/reply/${publicId}` : null;
     const activePalette = palette ?? templates[template].palette;
     const { background, accent, ink } = { ...palettes[activePalette], ...custom };
-    const questionLabel = reply('question');
+    const questionLabel = structured ? t('structuredQuestion') : reply('question');
     const answerLabel = reply('answer');
     const continuedLabel = t('continued');
 
@@ -94,7 +92,9 @@ export function ShareReply({
             avatar: showAvatar ? avatar : undefined,
             displayName: showName ? (profile.displayName ?? undefined) : undefined,
             username: showUsername ? profile.username : undefined,
-            messagingUrl: showUrl ? messagingUrl : undefined,
+            hideBrand: !showBrand,
+            publicUrl: showUrl ? (publicUrl ?? undefined) : undefined,
+            messagingUrl: showMessageUrl ? messagingUrl : undefined,
             qrUrl: showQr ? messagingUrl : undefined
         }),
         [
@@ -116,6 +116,9 @@ export function ShareReply({
             showUsername,
             profile.username,
             showUrl,
+            showMessageUrl,
+            showBrand,
+            publicUrl,
             showQr,
             messagingUrl
         ]
@@ -143,39 +146,9 @@ export function ShareReply({
     const ready = current?.page === page ? current : undefined;
     const pageIndex = ready?.index ?? page;
     const file = ready?.file;
-    const data = file ? { files: [file], title: 'Roastruth' } : null;
     const [width, height] = imageSizes[size];
     const colors = surfaces(template, options);
     const adjusted = Object.values(colors).some((surface) => contrastingInk(surface, ink) !== ink);
-
-    async function copy(value: string) {
-        try {
-            await navigator.clipboard.writeText(value);
-            toast.success(common('copied'));
-        } catch {
-            toast.error(common('offlineAction'));
-        }
-    }
-
-    function invokeShare() {
-        if (!data) return;
-        setConfirm(false);
-        void navigator.share(data).catch((error: unknown) => {
-            if (!(error instanceof DOMException && error.name === 'AbortError'))
-                toast.error(t('shareFailed'));
-        });
-    }
-
-    function shareImage() {
-        if (!data) return;
-        if (typeof navigator.share !== 'function' || !navigator.canShare?.(data)) {
-            setDeviceUnavailable(true);
-            return;
-        }
-        setDeviceUnavailable(false);
-        if (!publicUrl) setConfirm(true);
-        else invokeShare();
-    }
 
     function closeFullscreen() {
         setFullscreen(false);
@@ -185,28 +158,13 @@ export function ShareReply({
     function chooseSize(format: ImageSize) {
         setSize(format);
         setPage(0);
+        if (format !== 'story' && mode === 'instagram') setMode(undefined);
     }
 
-    function choosePlatform(platform: Platform) {
-        setTarget(platform);
-        setDeviceUnavailable(false);
-        if (platform === 'instagramUrl' || platform === 'snapchatUrl') chooseSize('story');
+    function chooseMode(target: ShareMode) {
+        setMode(target);
+        if (target === 'instagram' || target === 'snapchat') chooseSize('story');
     }
-
-    const links = publicUrl
-        ? {
-              facebookUrl: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(publicUrl)}`,
-              xUrl: `https://x.com/intent/tweet?${new URLSearchParams({ url: publicUrl, text: shareText })}`
-          }
-        : undefined;
-    const platformHelp =
-        target === 'instagramUrl'
-            ? t('instagramHelp')
-            : target === 'snapchatUrl'
-              ? t('snapchatHelp')
-              : target
-                ? t('platformImageHelp', { platform: platforms[target].title })
-                : null;
 
     const preview = file ? (
         // The preview and download both reference the same local, full-resolution PNG.
@@ -283,112 +241,21 @@ export function ShareReply({
                             {preview}
                         </div>
                         {pagination}
-                        <div className="studio-preview-actions">
-                            {file && (
-                                <a className="button primary" href={ready.url} download={file.name}>
-                                    <Download size={17} aria-hidden="true" />
-                                    {t('download')}
-                                </a>
-                            )}
-                            <button
-                                className="button secondary"
-                                type="button"
-                                disabled={!file}
-                                onClick={shareImage}
-                            >
-                                <Share2 size={17} aria-hidden="true" />
-                                {t('native')}
-                            </button>
-                        </div>
-                        {deviceUnavailable && (
-                            <p className="fine-print" role="status">
-                                {t('nativeHelp')}
-                            </p>
-                        )}
-                        <section className="studio-sharing">
-                            <h3>{t('platforms')}</h3>
-                            <div className="studio-platforms">
-                                {platformFields.map((field) => {
-                                    const content = (
-                                        <>
-                                            <SocialIcon field={field} />
-                                            <span>{platforms[field].title}</span>
-                                        </>
-                                    );
-                                    if (links && (field === 'facebookUrl' || field === 'xUrl')) {
-                                        return (
-                                            <a
-                                                className="studio-platform"
-                                                key={field}
-                                                href={links[field]}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                            >
-                                                {content}
-                                            </a>
-                                        );
-                                    }
-                                    return (
-                                        <button
-                                            className="studio-platform"
-                                            key={field}
-                                            type="button"
-                                            aria-pressed={target === field}
-                                            onClick={() => choosePlatform(field)}
-                                        >
-                                            {content}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                            {!publicUrl && <p className="fine-print">{t('noPublicLink')}</p>}
-                            {platformHelp && (
-                                <p className="studio-help" role="status">
-                                    {platformHelp}
-                                </p>
-                            )}
-                            {publicUrl && (
-                                <details className="studio-custom">
-                                    <summary>
-                                        {t('xText')}
-                                        <ChevronDown size={16} aria-hidden="true" />
-                                    </summary>
-                                    <label className="field">
-                                        <span className="sr-only">{t('xText')}</span>
-                                        <input
-                                            dir="auto"
-                                            value={shareText}
-                                            maxLength={256}
-                                            onChange={(event) => setShareText(event.target.value)}
-                                        />
-                                    </label>
-                                </details>
-                            )}
-                            <div className="button-row studio-links">
-                                {publicUrl && (
-                                    <button
-                                        type="button"
-                                        className="quiet-button"
-                                        onClick={() => void copy(publicUrl)}
-                                    >
-                                        <Copy size={16} aria-hidden="true" />
-                                        {t('copyReply')}
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    className="quiet-button"
-                                    onClick={() => void copy(messagingUrl)}
-                                >
-                                    <Copy size={16} aria-hidden="true" />
-                                    {t('copyMessage')}
-                                </button>
-                            </div>
-                            <p className="fine-print">{t('externalCopies')}</p>
-                        </section>
                     </section>
 
                     <div className="studio-controls">
+                        <ShareActions
+                            mode={mode}
+                            onMode={chooseMode}
+                            image={file && ready.url ? { file, url: ready.url } : undefined}
+                            url={publicUrl ?? undefined}
+                            caption={answer}
+                            question={question}
+                            messagingUrl={messagingUrl}
+                            onPublish={onPublish}
+                            reply
+                            instagramReady={size === 'story'}
+                        />
                         <section className="studio-design">
                             <TemplatePicker
                                 value={template}
@@ -442,9 +309,21 @@ export function ShareReply({
                                     onChange={setShowUsername}
                                 />
                                 <StudioSwitch
+                                    label={t('branding')}
+                                    checked={showBrand}
+                                    onChange={setShowBrand}
+                                />
+                                {publicUrl && (
+                                    <StudioSwitch
+                                        label={t('replyLink')}
+                                        checked={showUrl}
+                                        onChange={setShowUrl}
+                                    />
+                                )}
+                                <StudioSwitch
                                     label={t('messagingLink')}
-                                    checked={showUrl}
-                                    onChange={setShowUrl}
+                                    checked={showMessageUrl}
+                                    onChange={setShowMessageUrl}
                                 />
                                 <StudioSwitch label={t('qr')} checked={showQr} onChange={setShowQr} />
                             </div>
@@ -473,15 +352,6 @@ export function ShareReply({
                     </div>
                     {pagination}
                 </Modal>
-            )}
-            {confirm && (
-                <Confirm
-                    title={t('privateTitle')}
-                    body={t('privateHelp')}
-                    action={t('native')}
-                    onClose={() => setConfirm(false)}
-                    onConfirm={invokeShare}
-                />
             )}
         </>
     );

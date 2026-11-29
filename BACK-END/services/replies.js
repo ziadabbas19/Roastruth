@@ -10,8 +10,13 @@ const accessible = "u.profile_public AND r.visibility = 'public' AND m.public_re
 const fromPublic = `
     FROM replies r JOIN messages m ON m.id = r.message_id JOIN users u ON u.id = r.owner_id
 `;
+const promptJoins = `
+    LEFT JOIN question_responses qr ON qr.message_id = m.id
+    LEFT JOIN prompt_links p ON p.id = qr.prompt_id
+`;
 const publicFields = `
     r.public_reply_id AS "publicReplyId", m.content AS question, r.content AS answer,
+    p.snapshot->'question' AS "promptQuestion",
     r.published_at AS "publishedAt"
 `;
 const timeFormat = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
@@ -117,7 +122,7 @@ function replyService(sequelize) {
                     FROM (
                         SELECT ${publicFields},
                             to_char(r.published_at AT TIME ZONE 'UTC', '${timeFormat}') AS "cursorTime"
-                        FROM replies r JOIN messages m ON m.id = r.message_id
+                        FROM replies r JOIN messages m ON m.id = r.message_id ${promptJoins}
                         WHERE r.owner_id = u.id AND r.visibility = 'public' AND m.public_restricted_at IS NULL
                             AND ($3::timestamptz IS NULL OR (r.published_at, r.public_reply_id) < ($3, $4::uuid))
                         ORDER BY r.published_at DESC, r.public_reply_id DESC LIMIT $2
@@ -130,10 +135,11 @@ function replyService(sequelize) {
             const page = profile.replies.slice(0, limit);
             const last = page.at(-1);
             return {
-                replies: page.map(({ publicReplyId, question, answer, publishedAt }) => ({
+                replies: page.map(({ publicReplyId, question, answer, publishedAt, promptQuestion }) => ({
                     publicReplyId,
                     question,
                     answer,
+                    ...(promptQuestion ? { promptQuestion } : {}),
                     publishedAt
                 })),
                 nextCursor:
@@ -150,7 +156,7 @@ function replyService(sequelize) {
                     'username', u.username, 'publicHandle',u.public_handle, 'displayName', u.display_name,
                     'publicLinkId', u.public_link_id, 'avatarKey', u.avatar_key, 'receiveMessages', u.receive_messages
                  ) AS profile
-                 ${fromPublic} WHERE r.public_reply_id = $1 AND ${accessible}`,
+                 ${fromPublic} ${promptJoins} WHERE r.public_reply_id = $1 AND ${accessible}`,
                 [id]
             );
             return row;

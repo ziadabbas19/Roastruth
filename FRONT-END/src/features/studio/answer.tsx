@@ -1,6 +1,6 @@
 'use client';
 import { useState, useSyncExternalStore } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useMutation } from '@tanstack/react-query';
 import { publicApi } from '@/lib/api';
 import Link from 'next/link';
@@ -8,6 +8,9 @@ import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { PackIcon } from '@/features/library/pack-art';
 import { Failure } from '@/components/feedback';
 import { label, type Question } from '@/features/library/types';
+import { CardShareDialog } from '@/features/share/card-share-dialog';
+import { ShareDestinations, type ShareMode } from '@/features/share/share-actions';
+import { usePublicOrigin } from '@/components/providers';
 export type Answer = { optionId?: string; text?: string; locale: string };
 const subscribeDraft = (notify: () => void) => {
     window.addEventListener('storage', notify);
@@ -132,13 +135,18 @@ export function AnswerForm({
 export default function PublicQuestion({
     q,
     endpoint,
-    author
+    author,
+    canonicalPath
 }: {
     q: Question;
     endpoint: string;
     author?: string;
+    canonicalPath: string;
 }) {
     const locale = useLocale();
+    const t = useTranslations('socialSharing');
+    const origin = usePublicOrigin();
+    const [mode, setMode] = useState<ShareMode>();
     return (
         <article className="question-reader public-question-reader">
             <div className={'public-question-art pack-' + (q.categoryId || 'communication')}>
@@ -157,6 +165,18 @@ export default function PublicQuestion({
                 draftKey={'roastruth-question:' + endpoint}
                 submit={(a) => publicApi.post(endpoint, a)}
             />
+            <ShareDestinations onMode={setMode} />
+            {mode && (
+                <CardShareDialog
+                    title={t('questionTitle')}
+                    initialMode={mode}
+                    initialFormat="story"
+                    source={'/' + locale + '/card' + canonicalPath}
+                    url={origin + canonicalPath}
+                    caption={label(q.question, locale)}
+                    onClose={() => setMode(undefined)}
+                />
+            )}
         </article>
     );
 }

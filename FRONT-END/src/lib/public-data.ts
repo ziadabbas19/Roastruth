@@ -32,9 +32,15 @@ export const publicCategories = cache(() =>
 );
 
 export const publicAddress = cache((handle: string) =>
-    publicGet<{ publicHandle: string; publicLinkId: string; profilePublic: boolean }>(
-        'addresses/' + encodeURIComponent(handle)
-    )
+    handle.length <= 128
+        ? publicGet<{
+              publicHandle: string;
+              publicLinkId: string;
+              profilePublic: boolean;
+              receiveMessages: boolean;
+              shareDesign: import('@/features/share/personal-card').PersonalDesign;
+          }>('addresses/' + encodeURIComponent(handle))
+        : null
 );
 export const publicPrompt = cache((handle: string, path: string) =>
     /^(?:[a-z0-9-]{1,32}|q\/[a-f0-9]{12})$/.test(path)

@@ -2,18 +2,22 @@ import { notFound, redirect } from 'next/navigation';
 import PublicQuestion from '@/features/studio/answer';
 import { publicAddress, publicPrompt } from '@/lib/public-data';
 import { label } from '@/features/library/types';
+import { socialMetadata } from '@/features/share/social-metadata';
 type Props = { params: Promise<{ locale: string; handle: string; prompt: string[] }> };
 export async function generateMetadata({ params }: Props) {
     const { locale, handle, prompt } = await params;
     const p = await publicPrompt(handle, prompt.join('/'));
-    if (!p) return { robots: { index: false }, openGraph: null };
+    if (!p) return { robots: { index: false }, openGraph: null, twitter: null };
     const url = '/' + encodeURIComponent(p.handle) + '/' + p.path;
     const title = label(p.snapshot.question, locale);
     return {
-        title,
-        description: label(p.snapshot.category, locale),
-        alternates: { canonical: url },
-        openGraph: { title, url, images: [{ url: '/' + locale + '/card' + url, width: 1200, height: 675 }] }
+        ...socialMetadata({
+            title,
+            description: label(p.snapshot.category, locale),
+            url,
+            image: { url: '/' + locale + '/card' + url, width: 1200, height: 675, alt: title }
+        }),
+        alternates: { canonical: url }
     };
 }
 export default async function Page({ params }: Props) {
@@ -28,6 +32,7 @@ export default async function Page({ params }: Props) {
                 q={p.snapshot}
                 author={profile?.profilePublic ? p.handle : undefined}
                 endpoint={'/studio/p/' + encodeURIComponent(p.handle) + '/' + p.path}
+                canonicalPath={'/' + encodeURIComponent(p.handle) + '/' + p.path}
             />
         </div>
     );

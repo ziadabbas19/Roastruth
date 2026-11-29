@@ -23,6 +23,7 @@ const privateProfileFields = [
     'profilePublic',
     'publicLinkId',
     'defaultReplyVisibility',
+    'shareDesign',
     'usernameChangedAt',
     'emailVerifiedAt'
 ];
@@ -237,7 +238,8 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
         resolveAddress(handle) {
             return select(
                 `SELECT u.public_handle AS "publicHandle",u.public_link_id AS "publicLinkId",
-                u.profile_public AS "profilePublic" FROM public_addresses a JOIN users u
+                u.profile_public AS "profilePublic", u.receive_messages AS "receiveMessages",
+                u.share_design AS "shareDesign" FROM public_addresses a JOIN users u
                 ON u.id=a.owner_id AND u.public_link_id=a.generation WHERE a.key=address_key($1)
                 AND (u.profile_public OR u.receive_messages)`,
                 [handle],

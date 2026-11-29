@@ -100,13 +100,21 @@ export function TemplatePicker({
     );
 }
 
-export function FormatPicker({ value, onChange }: { value: ImageSize; onChange: (size: ImageSize) => void }) {
+export function FormatPicker({
+    value,
+    onChange,
+    formats = formatNames
+}: {
+    value: ImageSize;
+    onChange: (size: ImageSize) => void;
+    formats?: readonly ImageSize[];
+}) {
     const t = useTranslations('replySharing');
     return (
         <fieldset className="studio-picker">
             <legend>{t('size')}</legend>
             <div className="studio-format-grid">
-                {formatNames.map((name) => (
+                {formats.map((name) => (
                     <label className="studio-format-choice" key={name}>
                         <input
                             aria-label={t(name)}

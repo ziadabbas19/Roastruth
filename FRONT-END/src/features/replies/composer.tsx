@@ -149,7 +149,7 @@ export function ReplyComposer({
                         disabled={mutation.isPending}
                     >
                         <Share2 size={17} />
-                        {t('saveShare')}
+                        {t(visibility === 'public' ? 'publishShare' : 'saveShare')}
                     </button>
                 </div>
             </form>

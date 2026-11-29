@@ -8,6 +8,7 @@ import { avatarPath, type PublicAnswer, type PublicAuthor } from '@/lib/api';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { ReportDialog } from '@/features/moderation/report-dialog';
 import { ShareReply } from './share-reply';
+import { label } from '@/features/library/types';
 
 export function PublicAnswerCard({
     answer,
@@ -73,7 +74,8 @@ export function PublicAnswerCard({
             </footer>
             {share && (
                 <ShareReply
-                    question={answer.question}
+                    question={answer.promptQuestion ? label(answer.promptQuestion, locale) : answer.question}
+                    structured={Boolean(answer.promptQuestion)}
                     answer={answer.answer}
                     profile={profile}
                     avatar={

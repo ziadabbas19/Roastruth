@@ -44,10 +44,14 @@ export interface Prompt {
     disabled?: boolean;
 }
 export const escapeXml = (s: string) =>
-    s.replace(
-        /[<>&"']/g,
-        (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!
-    );
+    s
+        .replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '')
+        .replace(
+            /[<>&"']/g,
+            (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!
+        );
+export const logoFile = (color: string) =>
+    luminance(color) > 0.24 ? 'logo-navbar-light.svg' : 'logo-navbar-dark.svg';
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 function glyphWidth(glyph: string) {
@@ -61,7 +65,7 @@ function glyphWidth(glyph: string) {
     return 1.18;
 }
 
-function wrap(value: string, width: number) {
+export function wrapCardText(value: string, width: number) {
     const lines: string[] = [];
     let line = '';
     let used = 0;
@@ -129,8 +133,9 @@ export function cardSvg({
     const columns = twoColumns ? 2 : 1;
     const gap = w * 0.022;
     const cell = (usable - gap * (columns - 1)) / columns;
+    const story = format === 'story';
     const upper = h * (design.layout === 'photo' ? 0.3 : 0.231);
-    const lower = h * 0.84;
+    const lower = h * (story ? 0.77 : 0.84);
     const fontScale = design.font === 'mono' ? 1.09 : 1;
     const prompt = label(question.question, locale);
     let size =
@@ -140,8 +145,8 @@ export function cardSvg({
     function measure(point: number) {
         const qSize = point;
         const aSize = Math.max(14, Math.min(format === 'story' ? 49 : 38, point * 0.59));
-        const body = wrap(prompt, usable / (qSize * fontScale));
-        const choices = choiceValues.map((value) => wrap(value, (cell - 52) / (aSize * fontScale)));
+        const body = wrapCardText(prompt, usable / (qSize * fontScale));
+        const choices = choiceValues.map((value) => wrapCardText(value, (cell - 52) / (aSize * fontScale)));
         const rowHeights: number[] = [];
         for (let i = 0; i < choices.length; i += columns) {
             rowHeights.push(
@@ -205,6 +210,7 @@ export function cardSvg({
     const logoW = Math.round(w * 0.29);
     const gradient = mix(design.color, luminance(design.color) > 0.24 ? '#ede0ce' : '#1d1416', 0.62);
     const category = label(question.category, locale);
+    const categoryY = h * (format === 'square' ? 0.183 : 0.208);
     const displayUrl = url.replace(/^https?:\/\//, '');
     const urlFont = Math.min(
         27,
@@ -220,9 +226,9 @@ export function cardSvg({
  <rect width="${w}" height="${h}" fill="url(#g)"/>
  ${background ? `<image xlink:href="${background}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" opacity="${photoOpacity}"/>` : ''}
  ${cardDecoration(design.layout, w, h, ink)}
- <image x="${margin}" y="${h * 0.045}" width="${logoW}" height="${(logoW * 40) / 181}" xlink:href="${logo}"/>
- ${design.avatar && avatar ? `<image x="${w - margin - 62}" y="${h * 0.05}" width="62" height="62" xlink:href="${avatar}"/>` : ''}
- <g fill="${ink}" font-family="${font}">${text(category, rtl ? w - margin : margin, h * 0.183, Math.min(30, w * 0.027), 'start', dir, 600)}
+ <image x="${rtl ? w - margin - logoW : margin}" y="${h * (story ? 0.14 : 0.045)}" width="${logoW}" height="${(logoW * 40) / 181}" xlink:href="${logo}"/>
+ ${design.avatar && avatar ? `<image x="${rtl ? margin : w - margin - 62}" y="${h * (story ? 0.14 : 0.05)}" width="62" height="62" xlink:href="${avatar}"/>` : ''}
+ <g fill="${ink}" font-family="${font}">${text(category, rtl ? w - margin : margin, categoryY, Math.min(30, w * 0.027), 'start', dir, 600)}
  ${body}${choices}
- ${design.username ? text(handle, margin, h * 0.889, 25) : ''}${text(displayUrl, margin, h * 0.942, urlFont)}</g></svg>`;
+ ${design.username ? text(handle, rtl ? w - margin : margin, h * (story ? 0.799 : 0.889), 25, rtl ? 'end' : 'start') : ''}${text(displayUrl, rtl ? w - margin : margin, h * (story ? 0.827 : 0.942), urlFont, rtl ? 'end' : 'start')}</g></svg>`;
 }
