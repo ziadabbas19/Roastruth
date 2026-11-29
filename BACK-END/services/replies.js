@@ -21,7 +21,8 @@ const promptJoins = `
 `;
 const publicFields = `
     r.public_reply_id AS "publicReplyId", r.slug, m.content AS question, r.content AS answer,
-    p.snapshot->'question' AS "promptQuestion",
+    -- A prompt is the question only when the sender picked one of its choices; written messages are the question.
+    CASE WHEN qr.option_id IS NOT NULL THEN p.snapshot->'question' END AS "promptQuestion",
     r.published_at AS "publishedAt"
 `;
 const timeFormat = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
@@ -31,7 +32,8 @@ const publicKey = key => (uuid.test(key) ? 'r.public_reply_id = $1::uuid' : 'r.s
 const threadFields = `
     m.original_asker AND m.thread_id IS NOT NULL AS "originalAsker",
     CASE WHEN m.thread_id IS NOT NULL THEN (
-        SELECT jsonb_build_object('slug', tr.slug, 'question', tm.content, 'promptQuestion', tp.snapshot->'question')
+        SELECT jsonb_build_object('slug', tr.slug, 'question', tm.content, 'promptQuestion',
+            CASE WHEN tq.option_id IS NOT NULL THEN tp.snapshot->'question' END)
         FROM messages tm JOIN replies tr ON tr.message_id = tm.id
         LEFT JOIN question_responses tq ON tq.message_id = tm.id LEFT JOIN prompt_links tp ON tp.id = tq.prompt_id
         WHERE tm.id = m.thread_id

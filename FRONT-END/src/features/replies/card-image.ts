@@ -1,11 +1,11 @@
 import QRCode from 'qrcode';
-import { brandColor, brandLogo } from '@/lib/brand-assets';
+import { brandColor, navbarBrandLogo } from '@/lib/brand-assets';
 import { cardDecoration } from '@/features/studio/styles';
 import { cardCanvasFamily, loadCardFonts } from '@/features/share/card-fonts';
+import { logoHeight, qaBlocks, qaFrames, qaSpacing } from '@/features/share/qa-layout';
 import {
     contrast,
     contrastingInk,
-    imageSizes,
     luminance,
     mix,
     surfaces,
@@ -19,8 +19,7 @@ type Direction = 'rtl' | 'ltr';
 type Line = { value: string; direction: Direction };
 type Kind = 'question' | 'answer';
 type Rect = { x: number; y: number; width: number; height: number };
-type Block = { kind: Kind; lines: Line[]; size: number; step: number; continued?: boolean };
-type Slot = Block & { area: Rect };
+type Slot = { kind: Kind; area: Rect };
 
 export type ImageOptions = CardColors & {
     size: ImageSize;
@@ -29,25 +28,18 @@ export type ImageOptions = CardColors & {
     answer: string;
     questionLabel: string;
     answerLabel: string;
-    continuedLabel: string;
     avatar?: string;
     displayName?: string;
     hideBrand?: boolean;
     username?: string;
-    messagingUrl?: string;
-    publicUrl?: string;
+    /** Printed as the site domain only; full links and IDs stay off the image. */
+    domain?: string;
     qrUrl?: string;
     direction: Direction;
 };
 
 const words = new Intl.Segmenter(undefined, { granularity: 'word' });
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-const limits = {
-    story: { question: 83, answer: 117, floor: 39, margin: 80, top: 260 },
-    portrait: { question: 71, answer: 91, floor: 36, margin: 62, top: 67 },
-    square: { question: 64, answer: 81, floor: 34, margin: 56, top: 50 },
-    landscape: { question: 57, answer: 67, floor: 36, margin: 48, top: 40 }
-};
 
 function lineTokens(paragraph: string) {
     const tokens: string[] = [];
@@ -285,21 +277,15 @@ function paintSection(ctx: CanvasRenderingContext2D, slot: Slot, options: ImageO
     }
 }
 
-export async function renderCard(options: ImageOptions, requestedPage: number, scale = 1) {
-    const [width, height] = imageSizes[options.size];
-    const style = templates[options.template];
-    const settings = limits[options.size];
-    const { margin, top } = settings;
+export async function renderCard(options: ImageOptions, scale = 1) {
+    const frame = qaFrames[options.size];
+    const { width, height, margin, top, label } = frame;
+    const { pad, labelGap, gap } = qaSpacing(frame);
     const inner = width - margin * 2;
     const rtl = options.direction === 'rtl';
+    const style = templates[options.template];
     const colors = surfaces(options.template, options);
     const centered = ['midnight', 'duo', 'cinematic'].includes(options.template);
-    const pad = options.template === 'editorial' ? 28 : 43;
-    const headerLabel = 31;
-    const labelGap = 19;
-    const verticalPad = options.size === 'landscape' ? 21 : 30;
-    const decorationHeight = 2 * verticalPad + headerLabel + labelGap;
-
     const family =
         options.template === 'mono'
             ? 'mono'
@@ -315,7 +301,7 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
         ? cardDecoration(options.template, width, height, contrastingInk(options.background, options.ink))
         : '';
     const [logo, avatar, decoration] = await Promise.all([
-        options.hideBrand ? null : loadImage(dark ? brandLogo.dark : brandLogo.light),
+        options.hideBrand ? null : loadImage(dark ? navbarBrandLogo.dark : navbarBrandLogo.light),
         options.avatar ? loadImage(options.avatar).catch(() => null) : null,
         decorationSvg
             ? loadImage(
@@ -326,9 +312,12 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
               )
             : null,
         qr && options.qrUrl
-            ? QRCode.toCanvas(qr, options.qrUrl, { width: 92, margin: 3, color: { dark: brandColor } })
+            ? QRCode.toCanvas(qr, options.qrUrl, { width: 184, margin: 3, color: { dark: brandColor } })
             : null,
-        Promise.all([loadCardFonts('sans', options.question + options.answer), loadCardFonts(family)])
+        Promise.all([
+            loadCardFonts('sans', options.question + options.answer + (options.displayName ?? '')),
+            loadCardFonts(family)
+        ])
     ]);
 
     const canvas = document.createElement('canvas');
@@ -347,185 +336,34 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
     }
 
     async function draw() {
-        const logoWidth = !logo ? 0 : options.size === 'landscape' ? 135 : 166;
-        const logoHeight = (logoWidth * brandLogo.height) / brandLogo.width;
-        const avatarSize = 62;
-        const identityWidth = inner - logoWidth - 72 - (avatar ? avatarSize + 14 : 0);
-        ctx.font = font(610, 26);
+        const logoWidth = logo ? frame.logo : 0;
+        const logoTall = logoHeight(logoWidth);
+        const avatarSize = Math.round(label * 2.4);
+        const identityStep = Math.round(label * 1.3);
+        const identityWidth = inner - logoWidth - label * 2 - (avatar ? avatarSize + 14 : 0);
+        ctx.font = font(610, label);
         const identity = [options.displayName, options.username ? '@' + options.username : '']
             .filter((text): text is string => Boolean(text))
             .flatMap((text) => wrap(ctx, probe, text, identityWidth, options.direction));
-        const headerHeight = Math.max(logoHeight, identity.length * 34, avatar ? avatarSize : 0);
-        ctx.font = font(500, 21);
-        const footerWidth = inner - (qr ? 116 : 0);
-        const links = [options.publicUrl, options.messagingUrl].flatMap((url) =>
-            url ? wrap(ctx, probe, url, footerWidth, 'ltr') : []
-        );
-        const footerHeight = Math.max(qr ? 92 : 0, links.length * 27) + (qr || links.length ? 26 : 0);
-        const bottom = options.size === 'story' ? 350 : margin;
-        const content = {
-            x: margin,
-            y: top + headerHeight + (options.size === 'landscape' ? 24 : 34),
-            width: inner,
-            height: 0
-        };
-        content.height = height - bottom - footerHeight - content.y;
-        const gap = options.template === 'split' ? 9 : options.size === 'landscape' ? 16 : 24;
-
-        const measured = (kind: Kind, available: number, factor: number): Block => {
-            const min = kind === 'question' ? settings.floor - 3 : settings.floor;
-            const size = Math.max(min, Math.round(settings[kind] * factor));
-            ctx.font = font(kind === 'question' ? style.questionWeight : style.answerWeight, size, display);
-            return {
-                kind,
-                size,
-                step: Math.ceil(size * style.line),
-                lines: wrap(ctx, probe, options[kind], available - pad * 2, options.direction)
-            };
-        };
-        const minimum = (block: Block) => decorationHeight + block.lines.length * block.step;
-        const factors = [1, 0.9, 0.81, 0.72, 0.64, 0.56, 0.48, 0.4];
-        const pages: Slot[][] = [];
-        const columnLayout = options.template === 'split' && options.size === 'landscape';
-        if (columnLayout) {
-            const ratio = Math.sqrt((options.question.length + 30) / (options.answer.length + 30));
-            const share = Math.min(0.59, Math.max(0.35, ratio / (ratio + 1)));
-            const qWidth = Math.round((inner - gap) * share);
-            const aWidth = inner - gap - qWidth;
-            for (const factor of factors) {
-                const question = measured('question', qWidth, factor);
-                const answer = measured('answer', aWidth, factor);
-                if (Math.max(minimum(question), minimum(answer)) > content.height) continue;
-                pages.push([
-                    {
-                        ...question,
-                        area: { ...content, x: rtl ? margin + aWidth + gap : margin, width: qWidth }
-                    },
-                    {
-                        ...answer,
-                        area: { ...content, x: rtl ? margin : margin + qWidth + gap, width: aWidth }
-                    }
-                ]);
-                break;
+        const headerHeight = Math.max(logoTall, identity.length * identityStep, avatar ? avatarSize : 0);
+        const qrSize = qr ? Math.round(label * 3.6) : 0;
+        const footerHeight = Math.max(qrSize, options.domain ? label : 0);
+        const footerTop = frame.bottom - footerHeight;
+        const weights = { question: style.questionWeight, answer: style.answerWeight };
+        const blocks = qaBlocks({
+            frame,
+            question: options.question,
+            answer: options.answer,
+            top: top + headerHeight + pad,
+            bottom: footerHeight ? footerTop - gap : frame.bottom,
+            width: { question: inner - pad * 2, answer: inner - pad * 2 },
+            chrome: pad * 2 + label + labelGap,
+            wrap: (kind, text, size, room) => {
+                ctx.font = font(weights[kind], size, display);
+                return wrap(ctx, probe, text, room, options.direction);
             }
-        }
+        });
 
-        if (!pages.length) {
-            for (const factor of factors) {
-                const question = measured('question', inner, factor);
-                const answer = measured('answer', inner, factor);
-                const slack = content.height - minimum(question) - minimum(answer) - gap;
-                if (slack < 0) continue;
-                const weight = Math.min(
-                    0.49,
-                    Math.max(0.32, minimum(question) / (minimum(question) + minimum(answer)))
-                );
-                const qHeight = minimum(question) + Math.round(slack * weight);
-                pages.push([
-                    { ...question, area: { ...content, height: qHeight } },
-                    {
-                        ...answer,
-                        area: {
-                            ...content,
-                            y: content.y + qHeight + gap,
-                            height: content.height - qHeight - gap
-                        }
-                    }
-                ]);
-                break;
-            }
-        }
-
-        if (!pages.length && options.size === 'story') {
-            // Give each slide both sections. Repeat a short excerpt if only one section continues.
-            const question = measured('question', inner, 0.4);
-            const answer = measured('answer', inner, 0.4);
-            let qOffset = 0;
-            let aOffset = 0;
-            while (qOffset < question.lines.length || aOffset < answer.lines.length) {
-                const room = content.height - gap - decorationHeight * 2;
-                const qRemaining = question.lines.length - qOffset;
-                const aRemaining = answer.lines.length - aOffset;
-                const qBudget = Math.max(
-                    question.step,
-                    Math.min(
-                        room - answer.step,
-                        (qRemaining || 1) * question.step,
-                        aRemaining ? room * 0.46 : room - answer.step
-                    )
-                );
-                const qCount = Math.floor(qBudget / question.step);
-                const aCount = Math.floor((room - qCount * question.step) / answer.step);
-                const excerpt = (block: Block, offset: number, count: number): Block => ({
-                    ...block,
-                    lines:
-                        offset < block.lines.length
-                            ? block.lines.slice(offset, offset + count)
-                            : block.lines.slice(0, 1),
-                    continued: offset > 0 && offset < block.lines.length
-                });
-                const q = excerpt(question, qOffset, qCount);
-                const a = excerpt(answer, aOffset, aCount);
-                const qHeight = minimum(q) + (content.height - gap - minimum(q) - minimum(a)) * 0.45;
-                pages.push([
-                    { ...q, area: { ...content, height: qHeight } },
-                    {
-                        ...a,
-                        area: {
-                            ...content,
-                            y: content.y + qHeight + gap,
-                            height: content.height - gap - qHeight
-                        }
-                    }
-                ]);
-                qOffset += qCount;
-                aOffset += aCount;
-            }
-        }
-
-        if (!pages.length) {
-            const splitPages: Block[][] = [[]];
-            let remaining = content.height;
-            for (const block of [measured('question', inner, 0.45), measured('answer', inner, 0.45)]) {
-                let offset = 0;
-                while (offset < block.lines.length) {
-                    const capacity = Math.floor((remaining - decorationHeight) / block.step);
-                    if (
-                        capacity < 1 ||
-                        (capacity === 1 && block.lines.length - offset > 1 && splitPages.at(-1)!.length)
-                    ) {
-                        if (!splitPages.at(-1)!.length)
-                            throw new Error('The content area cannot hold a line.');
-                        splitPages.push([]);
-                        remaining = content.height;
-                        continue;
-                    }
-                    const lines = block.lines.slice(offset, offset + capacity);
-                    const section = { ...block, lines, continued: offset > 0 };
-                    splitPages.at(-1)!.push(section);
-                    remaining -= minimum(section) + gap;
-                    offset += lines.length;
-                }
-            }
-            for (const page of splitPages) {
-                const free =
-                    content.height -
-                    page.reduce((sum, block) => sum + minimum(block), 0) -
-                    gap * (page.length - 1);
-                let y = content.y;
-                pages.push(
-                    page.map((block) => {
-                        const height = minimum(block) + free / page.length;
-                        const slot = { ...block, area: { ...content, y, height } };
-                        y += height + gap;
-                        return slot;
-                    })
-                );
-            }
-        }
-
-        const index = Math.min(requestedPage, pages.length - 1);
-        const page = pages[index];
         const initialInk = contrastingInk(options.background, options.ink);
         const write = (
             line: Line,
@@ -549,15 +387,16 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
         paintBackground(ctx, options, width, height);
         if (decoration) ctx.drawImage(decoration, 0, 0, width, height);
         const logoX = rtl ? width - margin - logoWidth : margin;
+        const logoY = top + (headerHeight - logoTall) / 2;
         if (logo && contrast(options.background, dark ? '#f0a4a4' : brandColor) < 2.8) {
             rectangle(
                 ctx,
-                { x: logoX - 8, y: top - 6, width: logoWidth + 16, height: logoHeight + 12 },
+                { x: logoX - 8, y: logoY - 6, width: logoWidth + 16, height: logoTall + 12 },
                 dark ? '#0a1122' : '#f7f8fc',
                 6
             );
         }
-        if (logo) ctx.drawImage(logo, logoX, top, logoWidth, logoHeight);
+        if (logo) ctx.drawImage(logo, logoX, logoY, logoWidth, logoTall);
         const avatarX = rtl ? margin : width - margin - avatarSize;
         if (avatar) {
             const y = top + (headerHeight - avatarSize) / 2;
@@ -569,103 +408,62 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
             ctx.restore();
         }
         const identityEdge = (avatar ? avatarSize + 14 : 0) + margin;
-        const brandEdge = margin + logoWidth + 40;
-        ctx.font = font(610, 26);
+        const brandEdge = margin + logoWidth + label * 1.5;
+        ctx.font = font(610, label);
         identity.forEach((line, i) =>
             write(
                 line,
                 rtl ? identityEdge : brandEdge,
                 rtl ? width - brandEdge : width - identityEdge,
-                top + (headerHeight - identity.length * 34) / 2 + 17 + i * 34,
+                top + (headerHeight - identity.length * identityStep) / 2 + identityStep * (i + 0.5),
                 initialInk,
                 rtl ? 'left' : 'right'
             )
         );
 
-        for (const slot of page) {
-            const surface = colors[slot.kind];
-            paintSection(ctx, slot, options, surface);
+        for (const kind of ['question', 'answer'] as const) {
+            const block = blocks[kind];
+            const area = { x: margin, y: block.y, width: inner, height: block.height };
+            const surface = colors[kind];
+            paintSection(ctx, { kind, area }, options, surface);
             const ink = contrastingInk(surface, options.ink);
-            const { area, kind } = slot;
-            const label =
-                options[kind === 'question' ? 'questionLabel' : 'answerLabel'] +
-                (slot.continued ? ' · ' + options.continuedLabel : '');
-            const y = area.y + (area.height - minimum(slot)) / 2 + verticalPad;
             const left = area.x + pad;
             const right = area.x + area.width - pad;
-            ctx.font = font(710, headerLabel - 4);
-            const labelInk = contrast(surface, options.accent) >= 4.5 ? options.accent : ink;
+            const align = centered ? 'center' : undefined;
+            const y = area.y + pad;
+            ctx.font = font(710, label);
             write(
-                { value: label, direction: options.direction },
+                {
+                    value: options[kind === 'question' ? 'questionLabel' : 'answerLabel'],
+                    direction: options.direction
+                },
                 left,
                 right,
-                y + headerLabel / 2,
-                labelInk,
-                centered ? 'center' : undefined
+                y + label / 2,
+                contrast(surface, options.accent) >= 4.5 ? options.accent : ink,
+                align
             );
-            ctx.font = font(
-                kind === 'question' ? style.questionWeight : style.answerWeight,
-                slot.size,
-                display
-            );
-            slot.lines.forEach((line, i) =>
-                write(
-                    line,
-                    left,
-                    right,
-                    y + headerLabel + labelGap + slot.step * (i + 0.5),
-                    ink,
-                    centered ? 'center' : undefined
-                )
+            ctx.font = font(weights[kind], block.size, display);
+            block.lines.forEach((line, i) =>
+                write(line, left, right, y + label + labelGap + block.step * (i + 0.5), ink, align)
             );
         }
 
-        if (footerHeight) {
-            const y = height - bottom - footerHeight + 16;
-            const start = rtl && qr ? margin + 116 : margin;
-            ctx.font = font(500, 21);
-            const footerInk = contrastingInk(colors.answer, options.ink);
-            if (options.template === 'horizon') {
-                rectangle(
-                    ctx,
-                    { x: margin, y: y - 4, width: inner, height: footerHeight - 12 },
-                    colors.answer,
-                    9
-                );
-            }
-            if (qr) ctx.drawImage(qr, rtl ? margin : width - margin - 92, y);
-            links.forEach((line, i) =>
-                write(
-                    line,
-                    start,
-                    start + footerWidth,
-                    y + 13 + i * 27,
-                    options.template === 'horizon' ? footerInk : initialInk
-                )
-            );
-        }
-        if (pages.length > 1) {
-            ctx.font = font(620, 22);
+        if (qr) ctx.drawImage(qr, rtl ? margin : width - margin - qrSize, footerTop, qrSize, qrSize);
+        if (options.domain) {
+            ctx.font = font(560, label);
             write(
-                { value: `${index + 1} / ${pages.length}`, direction: 'ltr' },
+                { value: options.domain, direction: 'ltr' },
                 margin,
                 width - margin,
-                height - bottom + (options.size === 'story' ? 19 : bottom * 0.57),
+                frame.bottom - label / 2,
                 initialInk,
-                rtl ? 'left' : 'right'
+                rtl ? 'right' : 'left'
             );
         }
 
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error('Canvas export failed.');
-        return {
-            file: new File(
-                [blob],
-                `roastruth-${options.size}${pages.length > 1 ? '-' + (index + 1) : ''}.png`,
-                { type: 'image/png' }
-            ),
-            index,
-            total: pages.length
-        };
+        return new File([blob], `roastruth-${options.size}.png`, { type: 'image/png' });
     }
 }

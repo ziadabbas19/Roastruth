@@ -1733,11 +1733,6 @@ select option {
 .studio-links .quiet-button {
     font-size: 0.83rem;
 }
-.studio-pagination {
-    justify-content: center;
-    gap: 7px;
-    font-size: 0.78rem;
-}
 .studio-fullscreen {
     width: min(100%, 1180px);
     max-width: none;
@@ -1756,9 +1751,6 @@ select option {
 .studio-fullscreen .studio-stage {
     height: auto;
     border-radius: 0;
-}
-.studio-fullscreen .studio-pagination {
-    padding: 7px;
 }
 
 @media (min-width: 731px) and (min-height: 800px) {

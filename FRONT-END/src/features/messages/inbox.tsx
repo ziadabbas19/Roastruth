@@ -45,7 +45,7 @@ import {
     type Reply
 } from '@/lib/api';
 import { label } from '@/features/library/types';
-import { clip, qaPath } from '@/features/share/qa-share';
+import { clip, inboxPrompt, qaPath, qaQuestion } from '@/features/share/qa-share';
 import { productApi } from '@/lib/api';
 import type { Prompt } from '@/features/studio/card';
 import { inboxKey, unreadKey, unreadQuery, profileQuery } from '@/lib/queries';
@@ -600,12 +600,11 @@ export default function Inbox() {
             )}
             {sharing && account.data && (
                 <ShareReply
-                    question={
-                        sharing.message.response
-                            ? label(sharing.message.response.question, locale)
-                            : sharing.message.content
-                    }
-                    structured={Boolean(sharing.message.response)}
+                    question={qaQuestion(
+                        { question: sharing.message.content, promptQuestion: inboxPrompt(sharing.message) },
+                        locale
+                    )}
+                    structured={Boolean(inboxPrompt(sharing.message))}
                     answer={sharing.reply.content}
                     profile={account.data}
                     avatar={account.data.avatarKey ? avatarPath(account.data.avatarKey) : undefined}

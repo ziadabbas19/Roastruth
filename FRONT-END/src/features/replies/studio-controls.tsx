@@ -33,13 +33,12 @@ export function TemplatePicker({
     const answer = t('sampleAnswer');
     const questionLabel = reply('question');
     const answerLabel = reply('answer');
-    const continuedLabel = t('continued');
     useEffect(() => {
         let active = true;
         const urls: Partial<Record<CardTemplate, string>> = {};
         void Promise.allSettled(
             templateNames.map(async (template) => {
-                const { file } = await renderCard(
+                const file = await renderCard(
                     {
                         ...palettes[templates[template].palette],
                         template,
@@ -48,10 +47,8 @@ export function TemplatePicker({
                         question,
                         answer,
                         questionLabel,
-                        answerLabel,
-                        continuedLabel
+                        answerLabel
                     },
-                    0,
                     0.24
                 );
                 if (active) urls[template] = URL.createObjectURL(file);
@@ -63,7 +60,7 @@ export function TemplatePicker({
             active = false;
             Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
         };
-    }, [locale, question, answer, questionLabel, answerLabel, continuedLabel]);
+    }, [locale, question, answer, questionLabel, answerLabel]);
 
     return (
         <fieldset className="studio-picker">

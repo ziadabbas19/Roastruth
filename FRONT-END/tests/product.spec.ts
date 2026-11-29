@@ -571,10 +571,9 @@ test('private and published replies, sharing, avatar and profile customization w
         await arabicShare.getByText('منشور أفقي', { exact: true }).click();
         await expect(arabicShare.getByRole('radio', { name: 'منشور أفقي' })).toBeChecked();
         const arabicDownload = arabicShare.getByRole('link', { name: 'تنزيل PNG' });
-        const firstPng = await expectPng(page, arabicDownload, 1200, 675);
-        await arabicShare.getByRole('button', { name: 'التالي' }).click();
-        const nextPng = await expectPng(page, arabicDownload, 1200, 675);
-        expect(firstPng.equals(nextPng)).toBe(false);
+        // Long replies auto-fit one image, like the server preview, instead of paging.
+        await expectPng(page, arabicDownload, 1200, 675);
+        await expect(arabicShare.getByRole('button', { name: 'التالي' })).toHaveCount(0);
         const inkCount = await arabicShare
             .getByRole('img', { name: 'معاينة صورة السؤال والرد' })
             .evaluate(async (element) => {

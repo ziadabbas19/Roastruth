@@ -6,7 +6,7 @@ import { ChevronDown, Copy, Download, Link2, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Confirm } from '@/components/confirm';
 import { SocialIcon } from '@/components/social-icon';
-import { canShareImage, shareImageFile, sharePublicLink, xCaption, xIntent } from './share-data';
+import { canShareImage, shareImageFile, sharePublicLink, withLink, xCaption, xIntent } from './share-data';
 
 const destinations = [
     { mode: 'instagram', icon: 'instagramUrl', label: 'instagram' },
@@ -68,19 +68,18 @@ export function ShareActions({
     const sharing = useRef(false);
     const text = caption.trim();
     const post = xCaption(text);
-    const withUrl = (value: string) => (url ? value + '\n' + url : value);
     const privateReply = reply && !url;
     const fileReady = Boolean(image) && (mode !== 'instagram' || instagramReady);
     const shareCaption =
         mode === 'x' && url && !xPending
-            ? withUrl(post)
+            ? withLink(post, url)
             : (mode === 'whatsapp' || mode === 'system') && url
-              ? withUrl(text)
+              ? withLink(text, url)
               : undefined;
     const shareLabel = shareCaption ? t('shareXImage') : legacy('native');
     const xAvailable = mode !== 'x' || Boolean(url && !xPending);
     const whatsappUrl =
-        url && 'https://web.whatsapp.com/send?' + new URLSearchParams({ text: withUrl(text) });
+        url && 'https://web.whatsapp.com/send?' + new URLSearchParams({ text: withLink(text, url) });
 
     async function copy(value: string) {
         try {
@@ -222,7 +221,7 @@ export function ShareActions({
                 <button
                     className="quiet-button"
                     type="button"
-                    onClick={() => void copy(withUrl(mode === 'x' ? post : text))}
+                    onClick={() => void copy(withLink(mode === 'x' ? post : text, url))}
                 >
                     <Copy size={17} aria-hidden="true" />
                     {t('copyCaption')}
