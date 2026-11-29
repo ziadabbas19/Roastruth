@@ -10,7 +10,8 @@ module.exports = sequelize =>
             tokenHash: { type: DataTypes.BLOB, allowNull: false, unique: true },
             createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
             expiresAt: { type: DataTypes.DATE, allowNull: false },
-            revokedAt: { type: DataTypes.DATE }
+            revokedAt: { type: DataTypes.DATE },
+            authenticatedAt: { type: DataTypes.DATE }
         },
         {
             tableName: 'refresh_sessions',

@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { brandColor, brandLogo } from '@/lib/brand-assets';
 import { cardDecoration } from '@/features/studio/styles';
+import { cardCanvasFamily, loadCardFonts } from '@/features/share/card-fonts';
 import {
     contrast,
     contrastingInk,
@@ -299,30 +300,16 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
     const verticalPad = options.size === 'landscape' ? 21 : 30;
     const decorationHeight = 2 * verticalPad + headerLabel + labelGap;
 
-    const geist = getComputedStyle(document.documentElement)
-        .getPropertyValue('--font-geist-sans')
-        .split(',')[0]
-        .trim();
-    const alexandria = '"Alexandria Variable"';
-    const faces = (rtl ? [alexandria, geist] : [geist, alexandria]).filter(Boolean);
-    const sans = [...faces, 'system-ui', 'sans-serif'].join(', ');
-    const display = rtl
-        ? sans
-        : options.template === 'mono'
-          ? `monospace, ${sans}`
-          : ['editorial', 'vintage'].includes(options.template)
-            ? `Georgia, ${sans}`
-            : sans;
-    const font = (weight: number, size: number, family = sans) => `${weight} ${size}px ${family}`;
+    const family =
+        options.template === 'mono'
+            ? 'mono'
+            : ['editorial', 'vintage'].includes(options.template)
+              ? 'serif'
+              : 'sans';
+    const sans = cardCanvasFamily('sans');
+    const display = cardCanvasFamily(family);
+    const font = (weight: number, size: number, cssFamily = sans) => `${weight} ${size}px ${cssFamily}`;
     const dark = luminance(options.background) <= 0.179;
-    const sample =
-        options.question +
-        options.answer +
-        options.questionLabel +
-        options.answerLabel +
-        options.continuedLabel +
-        (options.displayName ?? '') +
-        (options.username ?? '');
     const qr = options.qrUrl ? document.createElement('canvas') : null;
     const decorationSvg = ['abstract', 'mono', 'photo'].includes(options.template)
         ? cardDecoration(options.template, width, height, contrastingInk(options.background, options.ink))
@@ -341,8 +328,7 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
         qr && options.qrUrl
             ? QRCode.toCanvas(qr, options.qrUrl, { width: 92, margin: 3, color: { dark: brandColor } })
             : null,
-        // One missing font face should not prevent exporting a card.
-        Promise.allSettled(faces.map((face) => document.fonts.load(`650 48px ${face}`, sample)))
+        Promise.all([loadCardFonts('sans', options.question + options.answer), loadCardFonts(family)])
     ]);
 
     const canvas = document.createElement('canvas');

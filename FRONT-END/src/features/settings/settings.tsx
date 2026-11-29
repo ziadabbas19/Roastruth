@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { ConnectedAccounts } from './connected-accounts';
+import { NotificationPreferences } from '@/features/notifications/preferences';
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -243,6 +245,8 @@ export default function Settings() {
                 </div>
                 {!confirm && logout.isError && <Failure error={logout.error} />}
             </section>
+            <ConnectedAccounts />
+            <NotificationPreferences />
             {confirm && (
                 <Confirm
                     title={dashboard('signOutAllTitle')}

@@ -8,6 +8,8 @@ const config: NextConfig = {
     poweredByHeader: false,
     devIndicators: false,
     typedRoutes: false,
+    // Render social tags in the initial HTML for capable browsers and limited crawlers alike.
+    htmlLimitedBots: /.*/,
     async rewrites() {
         return api ? [{ source: '/api/:path*', destination: api + '/api/:path*' }] : [];
     },
@@ -22,6 +24,7 @@ const config: NextConfig = {
                 headers: [
                     { key: 'X-Frame-Options', value: 'DENY' },
                     { key: 'X-Content-Type-Options', value: 'nosniff' },
+                    { key: 'Permissions-Policy', value: 'web-share=(self)' },
                     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }
                 ]
             },

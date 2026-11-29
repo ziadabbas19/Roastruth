@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { getProfile, httpStatus } from './api';
-import { inboxKey, unreadKey } from './queries';
+import { inboxKey, unreadKey, notificationKey } from './queries';
 import type { Socket } from 'socket.io-client';
 export function useLive({
     session,
@@ -31,6 +31,7 @@ export function useLive({
             if (inbox) {
                 void client.invalidateQueries({ queryKey: inboxKey });
                 void client.invalidateQueries({ queryKey: unreadKey });
+                void client.invalidateQueries({ queryKey: notificationKey });
             }
             if (session) void client.invalidateQueries({ queryKey: ['private', 'duo', session] });
         }
@@ -95,6 +96,9 @@ export function useLive({
                                   : 'New anonymous message'
                         );
                 }
+            });
+            socket.on('notifications.changed', () => {
+                if (inbox) void client.invalidateQueries({ queryKey: notificationKey });
             });
             socket.on('duo.changed', ({ id }) => {
                 if (id === session) sync();

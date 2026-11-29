@@ -158,7 +158,7 @@ export function ShareReply({
     function chooseSize(format: ImageSize) {
         setSize(format);
         setPage(0);
-        if (format !== 'story' && mode === 'instagram') setMode(undefined);
+        if (format !== 'story' && (mode === 'instagram' || mode === 'snapchat')) setMode(undefined);
     }
 
     function chooseMode(target: ShareMode) {

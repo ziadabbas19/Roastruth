@@ -2,6 +2,9 @@ import { imageSizes, contrastingInk, luminance, mix } from '@/features/replies/c
 import { cardDecoration } from './styles';
 import { label, type Question } from '@/features/library/types';
 export type Format = 'story' | 'square' | 'landscape';
+export type CardFormat = Format | 'social';
+export const cardDimensions = (format: CardFormat) =>
+    format === 'social' ? ([1200, 630] as const) : imageSizes[format];
 export type Design = {
     palette: string;
     color: string;
@@ -96,7 +99,26 @@ export function wrapCardText(value: string, width: number) {
     return lines;
 }
 
-export function cardSvg({
+export const cardFamilies = { sans: 'Geist', serif: 'Liberation Serif', mono: 'Geist Mono' } as const;
+export type CardFont = keyof typeof cardFamilies;
+type Direction = 'ltr' | 'rtl';
+type Anchor = 'start' | 'middle' | 'end';
+export type CardText = {
+    value: string;
+    x: number;
+    y: number;
+    size: number;
+    anchor: Anchor;
+    direction: Direction;
+    weight: number;
+};
+export function cardDirection(value: string, fallback: Direction): Direction {
+    const first = value.match(/\p{Letter}/u)?.[0];
+    return first ? (/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(first) ? 'rtl' : 'ltr') : fallback;
+}
+export const cardFont = (font: string): CardFont => (font === 'serif' || font === 'mono' ? font : 'sans');
+
+export function cardArtwork({
     question,
     design,
     format,
@@ -109,7 +131,7 @@ export function cardSvg({
 }: {
     question: Question;
     design: Design;
-    format: Format;
+    format: CardFormat;
     locale: string;
     url: string;
     handle: string;
@@ -117,17 +139,17 @@ export function cardSvg({
     background?: string;
     avatar?: string;
 }) {
-    const [w, h] = imageSizes[format];
+    const [w, h] = cardDimensions(format);
     const rtl = locale === 'ar';
     const margin = Math.round(w * 0.075);
     const usable = w - margin * 2;
     const ink = contrastingInk(design.color, luminance(design.color) > 0.24 ? '#21191a' : '#f5ede3');
-    const font = { sans: 'sans-serif', serif: 'serif', mono: 'monospace' }[design.font] || 'sans-serif';
+    const font = cardFont(design.font);
     const center = design.align === 'center';
     const right = !center && (rtl ? design.align !== 'end' : design.align === 'end');
     const x = center ? w / 2 : right ? w - margin : margin;
     const dir = rtl ? 'rtl' : 'ltr';
-    const anchor = center ? 'middle' : right !== rtl ? 'end' : 'start';
+    const lines: CardText[] = [];
     const choiceValues = design.choices ? question.options.map((o) => label(o.label, locale)) : [];
     const twoColumns = choiceValues.length > 3 && format !== 'story';
     const columns = twoColumns ? 2 : 1;
@@ -139,7 +161,7 @@ export function cardSvg({
     const fontScale = design.font === 'mono' ? 1.09 : 1;
     const prompt = label(question.question, locale);
     let size =
-        (format === 'landscape' ? 55 : format === 'story' ? 86 : 74) *
+        (format === 'landscape' || format === 'social' ? 55 : format === 'story' ? 86 : 74) *
         (design.size === 'large' ? 1.16 : design.size === 'small' ? 0.86 : 1) *
         (design.layout === 'bold' ? 1.11 : 1);
     function measure(point: number) {
@@ -175,14 +197,26 @@ export function cardSvg({
         px: number,
         py: number,
         pt: number,
-        align = 'start',
-        direction = 'ltr',
+        side: 'left' | 'right' | 'center',
+        direction: Direction,
         weight = 500
-    ) =>
-        `<text x="${px}" y="${py}" font-size="${pt}" font-weight="${weight}" text-anchor="${align}" direction="${direction}" unicode-bidi="plaintext">${escapeXml(value)}</text>`;
-    const body = layout.body
-        .map((line, i) => text(line, x, top + layout.qSize * (1 + i * 1.21), layout.qSize, anchor, dir, 650))
-        .join('');
+    ) => {
+        if (!value) return;
+        const anchor =
+            side === 'center' ? 'middle' : (side === 'right') === (direction === 'rtl') ? 'start' : 'end';
+        lines.push({ value, x: px, y: py, size: pt, anchor, direction, weight });
+    };
+    layout.body.forEach((line, i) =>
+        text(
+            line,
+            x,
+            top + layout.qSize * (1 + i * 1.21),
+            layout.qSize,
+            center ? 'center' : right ? 'right' : 'left',
+            cardDirection(prompt, dir),
+            650
+        )
+    );
     top += layout.body.length * layout.qSize * 1.21 + Math.max(18, layout.qSize * 0.38);
     const choices = layout.choices
         .map((lines, i) => {
@@ -190,21 +224,17 @@ export function cardSvg({
             const col = rtl ? columns - 1 - (i % columns) : i % columns;
             const left = margin + col * (cell + gap);
             const y = top + layout.rowHeights.slice(0, row).reduce((sum, n) => sum + n + 7, 0);
-            return (
-                `<rect x="${left}" y="${y}" width="${cell}" height="${layout.rowHeights[row]}" rx="12" fill="${ink}" opacity=".075"/><circle cx="${rtl ? left + cell - 20 : left + 20}" cy="${y + 10 + layout.aSize * 0.57}" r="3.4" fill="${ink}" opacity=".65"/>` +
-                lines
-                    .map((line, j) =>
-                        text(
-                            line,
-                            rtl ? left + cell - 35 : left + 35,
-                            y + 9 + layout.aSize * (1 + j * 1.32),
-                            layout.aSize,
-                            'start',
-                            dir
-                        )
-                    )
-                    .join('')
+            lines.forEach((line, j) =>
+                text(
+                    line,
+                    rtl ? left + cell - 35 : left + 35,
+                    y + 9 + layout.aSize * (1 + j * 1.32),
+                    layout.aSize,
+                    rtl ? 'right' : 'left',
+                    cardDirection(choiceValues[i], dir)
+                )
             );
+            return `<rect x="${left}" y="${y}" width="${cell}" height="${layout.rowHeights[row]}" rx="12" fill="${ink}" opacity=".075"/><circle cx="${rtl ? left + cell - 20 : left + 20}" cy="${y + 10 + layout.aSize * 0.57}" r="3.4" fill="${ink}" opacity=".65"/>`;
         })
         .join('');
     const logoW = Math.round(w * 0.29);
@@ -221,14 +251,35 @@ export function cardSvg({
             )
     );
     const photoOpacity = design.layout === 'photo' ? 0.35 : 0.13;
-    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    const edge = rtl ? w - margin : margin;
+    const side = rtl ? 'right' : 'left';
+    text(category, edge, categoryY, Math.min(30, w * 0.027), side, cardDirection(category, dir), 600);
+    if (design.username)
+        text(handle, edge, h * (story ? 0.799 : 0.889), 25, side, cardDirection(handle, dir));
+    text(displayUrl, edge, h * (story ? 0.827 : 0.942), urlFont, side, 'ltr');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
  <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${design.color}"/><stop offset="1" stop-color="${design.gradient ? gradient : design.color}"/></linearGradient><radialGradient id="halo" cx=".85" cy=".28"><stop stop-color="${ink}" stop-opacity=".15"/><stop offset="1" stop-color="${ink}" stop-opacity="0"/></radialGradient></defs>
  <rect width="${w}" height="${h}" fill="url(#g)"/>
  ${background ? `<image xlink:href="${background}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" opacity="${photoOpacity}"/>` : ''}
  ${cardDecoration(design.layout, w, h, ink)}
  <image x="${rtl ? w - margin - logoW : margin}" y="${h * (story ? 0.14 : 0.045)}" width="${logoW}" height="${(logoW * 40) / 181}" xlink:href="${logo}"/>
  ${design.avatar && avatar ? `<image x="${rtl ? margin : w - margin - 62}" y="${h * (story ? 0.14 : 0.05)}" width="62" height="62" xlink:href="${avatar}"/>` : ''}
- <g fill="${ink}" font-family="${font}">${text(category, rtl ? w - margin : margin, categoryY, Math.min(30, w * 0.027), 'start', dir, 600)}
- ${body}${choices}
- ${design.username ? text(handle, rtl ? w - margin : margin, h * (story ? 0.799 : 0.889), 25, rtl ? 'end' : 'start') : ''}${text(displayUrl, rtl ? w - margin : margin, h * (story ? 0.827 : 0.942), urlFont, rtl ? 'end' : 'start')}</g></svg>`;
+ ${choices}</svg>`;
+    return { svg, lines, ink, font };
+}
+
+export type CardArtwork = ReturnType<typeof cardArtwork>;
+
+export function cardSvg(input: Parameters<typeof cardArtwork>[0]) {
+    const { svg, lines, ink, font } = cardArtwork(input);
+    const text = lines
+        .map(
+            (line) =>
+                `<text x="${line.x}" y="${line.y}" font-size="${line.size}" font-weight="${line.weight}" text-anchor="${line.anchor}" direction="${line.direction}" unicode-bidi="embed">${escapeXml(line.value)}</text>`
+        )
+        .join('');
+    return svg.replace(
+        '</svg>',
+        `<g fill="${ink}" font-family="${cardFamilies[font]}, Noto Sans Arabic, Geist, Noto Emoji">${text}</g></svg>`
+    );
 }

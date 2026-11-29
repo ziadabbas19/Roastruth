@@ -54,3 +54,18 @@ export async function shareImageFile(file: File, caption?: string) {
         return error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed';
     }
 }
+
+export async function sharePublicLink(
+    data: { url: string; text: string },
+    fallback: () => void | Promise<void>
+) {
+    try {
+        if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+            await navigator.share(data);
+            return;
+        }
+    } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return;
+    }
+    await fallback();
+}

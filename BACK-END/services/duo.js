@@ -1,16 +1,29 @@
-const { randomBytes, createHash } = require('node:crypto');
+const { randomBytes, createHash, randomUUID } = require('node:crypto');
 const { queries, requireValue } = require('./product-db');
 const { validateAnswer } = require('./studio');
 const token = () => randomBytes(32).toString('base64url');
 const digest = s => createHash('sha256').update(s).digest();
 const tokenOK = s => typeof s === 'string' && /^[\w-]{43}$/.test(s);
-module.exports = function duoService(db, events) {
+module.exports = function duoService(db, events, notifications) {
     const { rows, one } = queries(db);
     const membership = (q, id, actor) =>
         q.one(
             `SELECT id,seat FROM duo_players WHERE session_id=$1 AND (user_id=$2 OR id=$3 AND guest_hash IS NOT NULL)`,
             [id, actor.user || null, actor.guest || null]
         );
+    async function notice(query, transaction, id, seat, change) {
+        if (!notifications) return;
+        const other = await query.one(
+            'SELECT user_id FROM duo_players WHERE session_id=$1 AND seat<>$2 AND user_id IS NOT NULL',
+            [id, seat]
+        );
+        if (other)
+            await notifications.recordSafely(other.user_id, 'duo', {
+                transaction,
+                target: id,
+                dedupe: 'duo:' + id + ':' + change
+            });
+    }
     async function create(user, input) {
         const invite = token();
         const id = await db.transaction(async t => {
@@ -75,6 +88,7 @@ module.exports = function duoService(db, events) {
             await q.one("UPDATE duo_sessions SET status='active',invite_hash=NULL WHERE id=$1 RETURNING id", [
                 s.id
             ]);
+            await notice(q, t, s.id, 2, 'joined');
             return s.id;
         });
         events.emit('duo', id);
@@ -132,6 +146,7 @@ module.exports = function duoService(db, events) {
                     "UPDATE duo_sessions SET status='ended',invite_hash=NULL WHERE id=$1 RETURNING id",
                     [id]
                 );
+                await notice(q, t, id, me.seat, 'ended');
                 return;
             }
             requireValue(s.status === 'active' && s.current_round === round, 409, 'Round changed.');
@@ -147,6 +162,11 @@ module.exports = function duoService(db, events) {
                     [...binds, me.id, JSON.stringify(answer)]
                 );
                 requireValue(inserted, 409, 'Already answered.');
+                const reveal = await q.one(
+                    'SELECT count(*)::int AS n FROM duo_answers WHERE session_id=$1 AND number=$2',
+                    binds
+                );
+                if (reveal.n === 2) await notice(q, t, id, me.seat, 'revealed:' + round);
                 return;
             }
             if (action === 'skip') {
@@ -167,6 +187,7 @@ module.exports = function duoService(db, events) {
                         [...binds, JSON.stringify({ seat: me.seat, text: comment })]
                     );
                     requireValue(entry, 409, 'Round discussion is full.');
+                    await notice(q, t, id, me.seat, 'comment:' + randomUUID());
                     return;
                 }
             }
@@ -174,6 +195,7 @@ module.exports = function duoService(db, events) {
                 "UPDATE duo_sessions SET status=CASE WHEN current_round=rounds THEN 'complete' ELSE status END,current_round=least(rounds,current_round+1) WHERE id=$1 RETURNING id",
                 [id]
             );
+            await notice(q, t, id, me.seat, 'round:' + round);
         });
         events.emit('duo', id);
         return invite ? { invite } : { ok: true };

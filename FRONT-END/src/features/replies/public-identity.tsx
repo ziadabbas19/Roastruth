@@ -96,7 +96,12 @@ export function PublicIdentity({
                             <span className="fine-print">{send.paused}</span>
                         )}
                         {full && (
-                            <ProfileActions handle={profile.publicHandle} linkId={linkId} mayOwn={mayOwn} />
+                            <ProfileActions
+                                handle={profile.publicHandle}
+                                linkId={linkId}
+                                mayOwn={mayOwn}
+                                receiveMessages={profile.receiveMessages}
+                            />
                         )}
                         {showProfileLink && (
                             <Link

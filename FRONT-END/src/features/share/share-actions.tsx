@@ -6,33 +6,32 @@ import { ChevronDown, Copy, Download, Link2, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Confirm } from '@/components/confirm';
 import { SocialIcon } from '@/components/social-icon';
-import { canShareImage, shareImageFile, xCaption, xIntent } from './share-data';
+import { canShareImage, shareImageFile, sharePublicLink, xCaption, xIntent } from './share-data';
 
-export type ShareMode = 'instagram' | 'x' | 'snapchat';
+const destinations = [
+    { mode: 'instagram', icon: 'instagramUrl', label: 'instagram' },
+    { mode: 'x', icon: 'xUrl', label: 'postX' },
+    { mode: 'snapchat', icon: 'snapchatUrl', label: 'snapchat' },
+    { mode: 'whatsapp', icon: 'whatsapp', label: 'whatsapp' }
+] as const;
+export type ShareMode = (typeof destinations)[number]['mode'] | 'system';
 export type ShareImage = { file: File; url: string };
 
 export function ShareDestinations({ mode, onMode }: { mode?: ShareMode; onMode: (mode: ShareMode) => void }) {
     const t = useTranslations('socialSharing');
     return (
         <div className="social-share-destinations">
-            <button
-                type="button"
-                className="button secondary"
-                aria-pressed={mode === undefined ? undefined : mode === 'instagram'}
-                onClick={() => onMode('instagram')}
-            >
-                <SocialIcon field="instagramUrl" />
-                {t('instagram')}
-            </button>
-            <button
-                type="button"
-                className="button secondary"
-                aria-pressed={mode === undefined ? undefined : mode === 'x'}
-                onClick={() => onMode('x')}
-            >
-                <SocialIcon field="xUrl" />
-                {t('postX')}
-            </button>
+            {destinations.map((target) => (
+                <button
+                    key={target.mode}
+                    type="button"
+                    className="button secondary"
+                    aria-pressed={mode === undefined ? undefined : mode === target.mode}
+                    onClick={() => onMode(target.mode)}
+                >
+                    <SocialIcon field={target.icon} /> {t(target.label)}
+                </button>
+            ))}
         </div>
     );
 }
@@ -77,7 +76,16 @@ export function ShareActions({
     const withUrl = (value: string) => (url ? value + '\n' + url : value);
     const privateReply = reply && !url;
     const fileReady = Boolean(image) && (mode !== 'instagram' || instagramReady);
-    const shareLabel = mode === 'x' && url && !xPending ? t('shareXImage') : legacy('native');
+    const shareCaption =
+        mode === 'x' && url && !xPending
+            ? withUrl(post)
+            : (mode === 'whatsapp' || mode === 'system') && url
+              ? withUrl(text)
+              : undefined;
+    const shareLabel = shareCaption ? t('shareXImage') : legacy('native');
+    const xAvailable = mode !== 'x' || Boolean(url && !xPending);
+    const whatsappUrl =
+        url && 'https://web.whatsapp.com/send?' + new URLSearchParams({ text: withUrl(text) });
 
     async function copy(value: string) {
         try {
@@ -93,10 +101,7 @@ export function ShareActions({
         if (!image || !fileReady || sharing.current) return;
         setConfirm(false);
         sharing.current = true;
-        const outcome = await shareImageFile(
-            image.file,
-            mode === 'x' && url && !xPending ? withUrl(post) : undefined
-        );
+        const outcome = await shareImageFile(image.file, shareCaption);
         sharing.current = false;
         setStatus(outcome === 'shared' ? undefined : outcome);
     }
@@ -121,7 +126,35 @@ export function ShareActions({
                     {t('instagramHelp')} {url && t('stickerHelp')}
                 </p>
             )}
-            {mode === 'snapchat' && <p className="fine-print">{legacy('snapchatHelp')}</p>}
+            {mode === 'snapchat' && (
+                <>
+                    {url && (
+                        <button
+                            type="button"
+                            className="button primary"
+                            onClick={() => void sharePublicLink({ url, text }, () => copy(url))}
+                        >
+                            <Link2 size={17} aria-hidden="true" /> {t('shareLink')}
+                        </button>
+                    )}
+                    <p className="fine-print">{legacy('snapchatHelp')}</p>
+                </>
+            )}
+            {mode === 'whatsapp' && (
+                <>
+                    {whatsappUrl && (
+                        <a
+                            className="button secondary"
+                            href={whatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            <SocialIcon field="whatsapp" /> {t('openWhatsApp')}
+                        </a>
+                    )}
+                    <p className="fine-print">{t('whatsappHelp')}</p>
+                </>
+            )}
             {mode === 'x' && xPending && <p className="fine-print">{t('saveForX')}</p>}
             {mode === 'x' && !url && !reply && <p className="fine-print">{t('publishForX')}</p>}
             {mode === 'x' && url && !xPending && (
@@ -158,7 +191,7 @@ export function ShareActions({
                     )}
                 </div>
             )}
-            {(mode === 'x' ? url && !xPending : mode || reply) && (
+            {xAvailable && (mode || reply) && (
                 <button className="button secondary" type="button" disabled={!fileReady} onClick={share}>
                     <Share2 size={17} aria-hidden="true" />
                     {shareLabel}
@@ -174,6 +207,17 @@ export function ShareActions({
                 </p>
             )}
             <div className="social-share-utilities">
+                {url && mode !== 'snapchat' && (
+                    <button
+                        className="quiet-button"
+                        type="button"
+                        onClick={() =>
+                            void sharePublicLink({ url, text: mode === 'x' ? post : text }, () => copy(url))
+                        }
+                    >
+                        <Share2 size={17} aria-hidden="true" /> {t('shareLink')}
+                    </button>
+                )}
                 {image && (
                     <a className="quiet-button" href={image.url} download={image.file.name}>
                         <Download size={17} aria-hidden="true" />
@@ -217,12 +261,16 @@ export function ShareActions({
                     <ChevronDown size={17} aria-hidden="true" />
                 </summary>
                 <div className="social-share-utilities">
-                    {((!mode && !reply) || (mode === 'x' && (!url || xPending))) && (
+                    {!xAvailable && (
                         <button className="quiet-button" type="button" disabled={!image} onClick={share}>
                             <Share2 size={17} aria-hidden="true" />
                             {legacy('native')}
                         </button>
                     )}
+                    <button className="quiet-button" type="button" onClick={() => select('system')}>
+                        <Share2 size={17} aria-hidden="true" />
+                        {t('system')}
+                    </button>
                     {url && (
                         <a
                             className="quiet-button"
@@ -233,14 +281,6 @@ export function ShareActions({
                             <SocialIcon field="facebookUrl" /> Facebook
                         </a>
                     )}
-                    <button
-                        className="quiet-button"
-                        type="button"
-                        aria-pressed={mode === 'snapchat'}
-                        onClick={() => select('snapchat')}
-                    >
-                        <SocialIcon field="snapchatUrl" /> Snapchat
-                    </button>
                     {messagingUrl && (
                         <button
                             className="quiet-button"

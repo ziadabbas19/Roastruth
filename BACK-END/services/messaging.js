@@ -33,8 +33,16 @@ function searchHash(search) {
 }
 
 function queryHash(query) {
-    return query.type || query.prompt
-        ? 'v2' + searchHash(JSON.stringify([query.search || '', query.type || '', query.prompt || '']))
+    return query.type || query.prompt || query.target
+        ? 'v2' +
+              searchHash(
+                  JSON.stringify([
+                      query.search || '',
+                      query.type || '',
+                      query.prompt || '',
+                      query.target || ''
+                  ])
+              )
         : searchHash(query.search);
 }
 
@@ -82,7 +90,7 @@ function readCursor(value, query) {
     }
 }
 
-module.exports = function messagingService(sequelize, { User, Message }, limits, events) {
+module.exports = function messagingService(sequelize, { User, Message }, limits, events, notifications) {
     const select = (sql, bind, plain = false) =>
         sequelize.query(sql, { bind, type: QueryTypes.SELECT, plain });
     const privateProfileColumns = privateProfileFields.map(field => User.getAttributes()[field].field);
@@ -99,27 +107,31 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
     };
     return {
         async deliverMessage(linkId, content) {
-            const row = await select(
-                `
-                WITH recipient AS (
-                    SELECT id FROM users WHERE public_link_id = $1 AND receive_messages FOR SHARE
-                ), delivered AS (
-                    INSERT INTO messages (recipient_id, content)
-                    SELECT id, $2 FROM recipient
-                    RETURNING recipient_id
-                )
-                SELECT (SELECT recipient_id FROM delivered) AS delivered
-            `,
-                [linkId, content],
-                true
-            );
-            if (row.delivered) events?.emit('inbox', row.delivered, 'message');
-            return !!row.delivered;
+            const row = await sequelize.transaction(async transaction => {
+                const { one } = require('./product-db').queries(sequelize, transaction);
+                const result = await one(
+                    `
+                    WITH recipient AS (SELECT id FROM users WHERE public_link_id=$1 AND receive_messages FOR SHARE)
+                    INSERT INTO messages(recipient_id,content) SELECT id,$2 FROM recipient RETURNING id,recipient_id
+                `,
+                    [linkId, content]
+                );
+                if (result)
+                    await notifications?.recordSafely(result.recipient_id, 'message', {
+                        transaction,
+                        target: result.id,
+                        dedupe: 'message:' + result.id
+                    });
+                return result;
+            });
+            if (row) events?.emit('inbox', row.recipient_id, 'message');
+            return Boolean(row);
         },
 
         async inbox(userId, query) {
             const bind = [userId, query.limit + 1];
             const conditions = ['m.recipient_id = $1'];
+            if (query.target) conditions.push('m.id=$' + bind.push(query.target));
             const replyFilters = {
                 unreplied: 'r.id IS NULL',
                 replied: 'r.id IS NOT NULL',

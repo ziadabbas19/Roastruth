@@ -1,7 +1,9 @@
 'use client';
 import { useState, useSyncExternalStore } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Challenge } from '@/components/challenge';
+import { authOptions, challengeHeader } from '@/lib/account-api';
 import { publicApi } from '@/lib/api';
 import Link from 'next/link';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
@@ -36,13 +38,15 @@ export function AnswerForm({
     submit,
     button,
     initial,
-    draftKey
+    draftKey,
+    challengeAction
 }: {
     q: Question;
-    submit: (a: Answer) => Promise<unknown>;
+    submit: (a: Answer, token?: string) => Promise<unknown>;
     button?: string;
     initial?: Answer;
     draftKey?: string;
+    challengeAction?: string;
 }) {
     const locale = useLocale(),
         ar = locale === 'ar';
@@ -51,6 +55,9 @@ export function AnswerForm({
         () => storedDraft(draftKey),
         () => ''
     );
+    const { data: options } = useQuery({ ...authOptions, enabled: Boolean(challengeAction) });
+    const [token, setToken] = useState<string>();
+    const [attempt, setAttempt] = useState(0);
     const [edited, setEdited] = useState<{ choice: string; text: string } | null>(null);
     const draft = edited ||
         readDraft(stored) || { choice: initial?.optionId || '', text: initial?.text || '' };
@@ -64,7 +71,11 @@ export function AnswerForm({
             } catch {}
     }
     const mutation = useMutation({
-        mutationFn: submit,
+        mutationFn: (value: Answer) => submit(value, token),
+        onSettled: () => {
+            setToken(undefined);
+            setAttempt((n) => n + 1);
+        },
         onSuccess: () => {
             if (draftKey)
                 try {
@@ -122,10 +133,16 @@ export function AnswerForm({
                     />
                 </label>
             )}
+            {challengeAction && <Challenge action={challengeAction} attempt={attempt} onToken={setToken} />}
             {mutation.isError && <Failure error={mutation.error} />}
             <button
                 className="button primary"
-                disabled={mutation.isPending || !!(field && !text.trim()) || !!(q.options.length && !choice)}
+                disabled={
+                    mutation.isPending ||
+                    !!(field && !text.trim()) ||
+                    !!(q.options.length && !choice) ||
+                    Boolean(challengeAction && options?.captchaSiteKey && !token)
+                }
             >
                 {button || (ar ? 'ابعت الإجابة' : 'Send answer')}
             </button>
@@ -163,7 +180,8 @@ export default function PublicQuestion({
             <AnswerForm
                 q={q}
                 draftKey={'roastruth-question:' + endpoint}
-                submit={(a) => publicApi.post(endpoint, a)}
+                challengeAction="question"
+                submit={(a, token) => publicApi.post(endpoint, a, { headers: challengeHeader(token) })}
             />
             <ShareDestinations onMode={setMode} />
             {mode && (

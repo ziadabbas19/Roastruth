@@ -141,7 +141,7 @@ test('Sequelize CLI reads the same production TLS settings as the API', async ()
     });
 });
 
-test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, async t => {
+test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, async t => {
     const directory = await fs.mkdtemp(path.join(root, '.postgres-test-'));
     const data = path.join(directory, 'data');
     const socket = path.join(directory, 'socket');
@@ -1322,4 +1322,5 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
         }
     );
     await require('./product-integration')(t, db, backend, User);
+    await require('./security-integration')(t, db, env);
 });

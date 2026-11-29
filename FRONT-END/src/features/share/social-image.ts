@@ -2,13 +2,15 @@ import sharp from 'sharp';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { backendOrigin } from '@/lib/backend-origin';
-import { logoFile, type Format } from '@/features/studio/card';
+import { logoFile, type CardFormat } from '@/features/studio/card';
 
 export const imageHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' };
 
-export function imageFormat(request: Request): Format | null {
+export function imageFormat(request: Request): CardFormat | null {
     const format = new URL(request.url).searchParams.get('format') ?? 'landscape';
-    return format === 'story' || format === 'square' || format === 'landscape' ? format : null;
+    return format === 'story' || format === 'square' || format === 'landscape' || format === 'social'
+        ? format
+        : null;
 }
 
 export async function socialLogo(color: string) {

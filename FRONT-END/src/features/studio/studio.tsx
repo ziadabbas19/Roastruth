@@ -6,23 +6,26 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { imageSizes } from '@/features/replies/card-templates';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, QrCode, Share2, Unlink, X } from 'lucide-react';
+import { Copy, ExternalLink, Image as ImageIcon, QrCode, Share2, Unlink, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { productApi, publicApi, avatarPath } from '@/lib/api';
 import { profileQuery } from '@/lib/queries';
 import { usePublicOrigin } from '@/components/providers';
 import { Loading, Failure } from '@/components/feedback';
 import { label, type Question, type Localized } from '@/features/library/types';
-import { cardSvg, logoFile, colors, initialDesign, type Design, type Prompt, type Format } from './card';
+import { cardArtwork, logoFile, colors, initialDesign, type Design, type Prompt, type Format } from './card';
 import { cardStyles, type CardStyle } from './styles';
 import { Modal } from '@/components/modal';
+import { Confirm } from '@/components/confirm';
+import { sharePublicLink } from '@/features/share/share-data';
 import { CardShareDialog } from '@/features/share/card-share-dialog';
 import { ShareDestinations, type ShareMode } from '@/features/share/share-actions';
-import { imageDataUrl } from '@/features/share/card-file';
+import { imageDataUrl, useCardFile } from '@/features/share/card-file';
 type Kind = 'preset' | 'custom' | 'library';
 export default function Studio() {
     const [mobileTemplates, setMobileTemplates] = useState(false);
     const [shareMode, setShareMode] = useState<ShareMode>();
+    const [shareAfterPublish, setShareAfterPublish] = useState<ShareMode>();
     const social = useTranslations('socialSharing');
     const locale = useLocale(),
         ar = locale === 'ar',
@@ -128,11 +131,15 @@ export default function Studio() {
                   avatar: avatar.data
               }
             : undefined;
-    const preview = card ? cardSvg({ ...card, format, locale }) : '';
+    const artwork =
+        card && (!asset || !bg.isPending) && (!style.avatar || !avatar.isFetching)
+            ? cardArtwork({ ...card, format, locale })
+            : undefined;
+    const preview = useCardFile(undefined, artwork, format);
     const imageRoute = selected
         ? '/' + locale + '/card/' + encodeURIComponent(handle) + '/' + selected.path
         : undefined;
-    const image = imageRoute ? imageRoute + '?format=' + format : '';
+
     const qr = useQuery({
         queryKey: ['private', 'prompt-qr', url],
         enabled: !!url && qrOpen,
@@ -153,7 +160,7 @@ export default function Studio() {
         const name = presets.data?.find((p) => p.id === id)?.palette || 'wine';
         setDesign((d) => ({ ...d, palette: name, color: colors[name] }));
     }
-    const publish = useMutation({
+    const publish = useMutation<{ id: string }, Error, ShareMode | undefined>({
         mutationFn: async () =>
             (
                 await productApi.post<{ id: string }>('/studio/links', {
@@ -165,9 +172,11 @@ export default function Studio() {
                     backgroundId: backgroundId || undefined
                 })
             ).data,
-        onSuccess: async (p) => {
+        onSuccess: async (p, target) => {
             await client.invalidateQueries({ queryKey: ['private', 'studio'] });
             setActive(p.id);
+            setShareAfterPublish(undefined);
+            if (target) setShareMode(target);
         }
     });
     const disable = useMutation({
@@ -189,20 +198,28 @@ export default function Studio() {
             setBackground(p.id);
         }
     });
-    const caption = shown ? label(shown.question, locale) + '\n' + url : '';
-    async function share(native: boolean) {
+    const canPublish =
+        !publish.isPending &&
+        !upload.isPending &&
+        !!draft &&
+        !!label(draft.question, locale).trim() &&
+        options.length !== 1 &&
+        options.length <= 5;
+    async function copyLink() {
         try {
-            const data = { text: label(shown!.question, locale), url };
-            if (native && navigator.share && (!navigator.canShare || navigator.canShare(data)))
-                await navigator.share(data);
-            else {
-                await navigator.clipboard.writeText(caption);
-                toast.success(ar ? 'اتنسخ' : 'Copied');
-            }
-        } catch (e) {
-            if (!(e instanceof DOMException && e.name === 'AbortError'))
-                toast.error(ar ? 'تعذّرت المشاركة' : 'Sharing unavailable');
+            await navigator.clipboard.writeText(url);
+            toast.success(ar ? 'اللينك اتنسخ' : 'Link copied');
+        } catch {
+            setShareMode('system');
         }
+    }
+    function shareLink() {
+        if (selected)
+            void sharePublicLink({ url, text: label(selected.snapshot.question, locale) }, copyLink);
+    }
+    function pickShare(target: ShareMode) {
+        if (selected) setShareMode(target);
+        else setShareAfterPublish(target);
     }
     const field = (
         title: string,
@@ -312,45 +329,79 @@ export default function Studio() {
                         </label>
                     </div>
                     <div className="studio-stage">
-                        {preview ? (
+                        {preview.image ? (
                             <Image
                                 unoptimized
                                 width={imageSizes[format][0]}
                                 height={imageSizes[format][1]}
                                 className={'share-preview ' + format}
-                                src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(preview)}
+                                src={preview.image.url}
                                 alt={ar ? 'معاينة الكارت' : 'Share card preview'}
                             />
+                        ) : preview.failed ? (
+                            <p role="alert">{social('previewFailed')}</p>
                         ) : (
                             <Loading />
                         )}
                     </div>
-                    {shown && <ShareDestinations onMode={setShareMode} />}
-                    {selected && (
-                        <div className="share-tools">
-                            <a className="text-link" href={url} dir="ltr">
-                                {url.replace(/^https?:\/\//, '')}
-                            </a>
-                            <div className="button-row">
-                                <button onClick={() => share(false)}>
-                                    <Copy size={16} />
-                                    {ar ? 'انسخ' : 'Copy caption'}
-                                </button>
-                                <button onClick={() => share(true)}>
-                                    <Share2 size={16} />
-                                    {ar ? 'شارك' : 'Share'}
-                                </button>
-                                <a href={image} download="roastruth-question.png">
-                                    <Download size={16} />
-                                    {ar ? 'نزّل' : 'Download'}
+                    <section className="share-tools studio-your-link" aria-label={social('yourLink')}>
+                        <h2>{social('yourLink')}</h2>
+                        <p className="fine-print" role="status">
+                            {social(selected ? 'statusPublished' : 'statusDraft')}
+                        </p>
+                        {selected ? (
+                            <>
+                                <a className="text-link" href={url} dir="ltr">
+                                    {url}
                                 </a>
-                                <button onClick={() => setQr(!qrOpen)}>
-                                    <QrCode size={16} /> QR
-                                </button>
-                            </div>
-                            {qrOpen && qr.data && (
-                                <Image unoptimized src={qr.data} alt="QR" width={180} height={180} />
-                            )}
+                                <div className="button-row">
+                                    <button type="button" onClick={() => void copyLink()}>
+                                        <Copy size={16} /> {social('copyLink')}
+                                    </button>
+                                    <a href={url} target="_blank" rel="noopener noreferrer">
+                                        <ExternalLink size={16} /> {social('openLink')}
+                                    </a>
+                                    <button
+                                        type="button"
+                                        aria-expanded={qrOpen}
+                                        onClick={() => setQr(!qrOpen)}
+                                    >
+                                        <QrCode size={16} /> {social('qrCode')}
+                                    </button>
+                                    <button type="button" onClick={shareLink}>
+                                        <Share2 size={16} /> {social('shareLink')}
+                                    </button>
+                                </div>
+                                {qrOpen && qr.data && (
+                                    <Image
+                                        unoptimized
+                                        src={qr.data}
+                                        alt={social('qrCode')}
+                                        width={180}
+                                        height={180}
+                                    />
+                                )}
+                            </>
+                        ) : (
+                            <button
+                                className="button primary"
+                                disabled={!canPublish}
+                                onClick={() => publish.mutate(undefined)}
+                            >
+                                {social('publishGetLink')}
+                            </button>
+                        )}
+                    </section>
+                    {shown && (
+                        <div className="studio-share-targets">
+                            <ShareDestinations onMode={pickShare} />
+                            <button
+                                type="button"
+                                className="button secondary"
+                                onClick={() => setShareMode('system')}
+                            >
+                                <ImageIcon size={17} /> {social('shareImage')}
+                            </button>
                         </div>
                     )}
                 </section>
@@ -589,25 +640,23 @@ export default function Studio() {
                             ))}
                         </div>
                     </div>
-                    <button
-                        className="button primary"
-                        disabled={
-                            publish.isPending ||
-                            upload.isPending ||
-                            !draft ||
-                            !label(draft.question, locale).trim() ||
-                            options.length === 1 ||
-                            options.length > 5
-                        }
-                        onClick={() => publish.mutate()}
-                    >
-                        {ar ? 'اعمل لينك' : 'Create link'}
-                    </button>
                     {[presets, library, links, publish, disable, upload, bg].map((q, i) =>
                         q.isError ? <Failure error={q.error} key={i} /> : null
                     )}
                 </section>
             </div>
+            {shareAfterPublish && (
+                <Confirm
+                    title={social('publishGetLink')}
+                    body={social(canPublish || publish.isPending ? 'publishToShare' : 'finishBeforePublish')}
+                    action={social('publishGetLink')}
+                    busy={publish.isPending}
+                    canConfirm={canPublish}
+                    error={publish.isError ? <Failure error={publish.error} /> : undefined}
+                    onClose={() => setShareAfterPublish(undefined)}
+                    onConfirm={() => publish.mutate(shareAfterPublish)}
+                />
+            )}
             {shareMode && shown && (
                 <CardShareDialog
                     title={social(selected ? 'questionTitle' : 'templateTitle')}

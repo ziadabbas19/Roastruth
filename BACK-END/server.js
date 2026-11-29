@@ -3,14 +3,14 @@ const { once } = require('node:events');
 const createApp = require('./app');
 const connectToDB = require('./config/connectToDB');
 
-async function startServer(env = process.env) {
+async function startServer(env = process.env, adapters) {
     const port = Number(env.PORT || 9000);
     const minimumPort = env.NODE_ENV === 'test' ? 0 : 1;
     if (!Number.isInteger(port) || port < minimumPort || port > 65535) {
         throw new Error('Invalid port.');
     }
 
-    const { close, ...services } = await connectToDB(env);
+    const { close, ...services } = await connectToDB(env, adapters);
     try {
         const server = require('node:http').createServer(createApp(services));
         const stopRealtime = require('./services/realtime')(server, services);
@@ -18,6 +18,7 @@ async function startServer(env = process.env) {
         await once(server, 'listening');
         return {
             server,
+            drain: services.drain,
             async stop() {
                 try {
                     await stopRealtime();

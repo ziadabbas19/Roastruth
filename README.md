@@ -131,9 +131,9 @@ Profile photos and custom covers default to local storage in development. Produc
 
 ## Current limitations
 
-Email sign-in still requires the password. Email verification and self-service account recovery are design work pending a delivery integration and a policy for unverified email reservations. Existing profiles without credentials require separate proof of ownership. The policy pages and report retention policy require owner review. The web manifest is in place, with offline support pending.
+Password sign-in remains available for existing unverified accounts. Licensed public-card fonts ship with the frontend. Email delivery, provider sign-in, Turnstile and Web Push are configured independently. Persistent notification history is available through the account bell. The service worker handles push delivery and does not cache authenticated pages. [Release configuration and rollback](BACK-END/README.md#release-configuration)
 
-Rate limits are local to each process and use the direct peer address. Browser refresh is coordinated with Web Locks. A browser without Web Locks or storage, or a refresh whose result is uncertain, may require signing in again.
+HTTP rate-limit buckets are local to each process. The signed ingress configuration supports per-visitor budgets behind Railway and Cloudflare. Browser refresh continues to use Web Locks when available.
 
 ## Moderation
 

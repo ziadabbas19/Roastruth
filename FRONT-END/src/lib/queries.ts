@@ -19,3 +19,5 @@ export function retryQuery(count: number, error: unknown) {
     const status = httpStatus(error);
     return count < 1 && (status === undefined || status >= 500);
 }
+
+export const notificationKey = ['private', 'notifications'] as const;

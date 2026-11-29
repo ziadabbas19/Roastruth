@@ -123,7 +123,7 @@ test('personal Story export and saved-template crawler preview work without an e
 
     const guest = await browser.newContext({ userAgent: 'Twitterbot/1.0' });
     try {
-        const cardEndpoint = '/en/card/SocialFixture';
+        const cardEndpoint = '/en/card/SocialFixture?format=social';
         const before = await (await guest.request.get(cardEndpoint)).body();
         await dialog.getByLabel('Template').selectOption('editorial');
         expectPng(await downloadPng(page, dialog), 1080, 1920);
@@ -151,9 +151,10 @@ test('personal Story export and saved-template crawler preview work without an e
         const thumb = await guest.request.get(image);
         expect(thumb.headers()['cache-control']).toContain('no-store');
         const bytes = await thumb.body();
-        expectPng(bytes, 1200, 675);
+        expectPng(bytes, 1200, 630);
         expect(bytes.equals(before)).toBe(false);
-        expect((await downloadPng(page, dialog)).equals(bytes)).toBe(true);
+        const landscape = await guest.request.get(baseURL + '/en/card/SocialFixture?format=landscape');
+        expect((await downloadPng(page, dialog)).equals(await landscape.body())).toBe(true);
 
         const device = dialog.getByRole('button', { name: 'Share image and caption with device' });
         await device.click();
@@ -202,7 +203,7 @@ test('Studio and structured replies use the published template and exact public 
         (await page.request.patch('/api/me/profile', { headers, data: { profilePublic: true } })).ok()
     ).toBe(true);
     await page.goto('/en/app/studio');
-    await page.getByRole('button', { name: 'Instagram Story' }).click();
+    await page.getByRole('button', { name: 'Share image', exact: true }).click();
     const draft = page.getByRole('dialog', { name: 'Share Studio template' });
     expectPng(await downloadPng(page, draft), 1080, 1920);
     await draft.getByRole('button', { name: 'Post on X' }).click();
@@ -232,12 +233,12 @@ test('Studio and structured replies use the published template and exact public 
             question.en
         );
         await expect(visitor.locator('meta[property="og:url"]')).toHaveAttribute('content', questionUrl);
-        const cloudImage = baseURL + '/en/card' + questionPath;
+        const cloudImage = baseURL + '/en/card' + questionPath + '?format=social';
         await expect(visitor.locator('meta[name="twitter:image"]')).toHaveAttribute('content', cloudImage);
         const twitterImage = await guest.request.get(cloudImage);
         expect(twitterImage.status()).toBe(200);
         expect(twitterImage.headers()['cache-control']).toContain('no-store');
-        expectPng(await twitterImage.body(), 1200, 675);
+        expectPng(await twitterImage.body(), 1200, 630);
         await visitor.getByRole('button', { name: 'Post on X' }).click();
         const publishedQuestion = visitor.getByRole('dialog', { name: 'Share published question' });
         await xComposer(publishedQuestion, question.en, questionUrl);
@@ -378,3 +379,135 @@ declare global {
         };
     }
 }
+
+test('Studio keeps all previews and mobile sharing controls inside their own rows', async ({
+    page
+}, info) => {
+    test.setTimeout(80000);
+    await signIn(page, 'CanvasFixture');
+    await page.goto('/en/app/studio');
+    const toolbar = page.getByLabel('Card format');
+    const stage = page.locator('.studio-workspace .studio-stage');
+    const preview = stage.getByRole('img');
+    const actions = page.locator('.studio-workspace .social-share-destinations');
+    for (const width of [320, 360, 375, 390, 412, 430, 768, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const [format, pixels] of [
+            ['story', 1080 / 1920],
+            ['square', 1],
+            ['landscape', 1200 / 675]
+        ] as const) {
+            await toolbar.selectOption(format);
+            await expect(preview).toHaveClass(new RegExp(format));
+            await expect(preview).toHaveJSProperty('complete', true);
+            const [img, canvas, controls, header] = await Promise.all([
+                preview.boundingBox(),
+                stage.boundingBox(),
+                actions.boundingBox(),
+                page.locator('.studio-canvas-header').boundingBox()
+            ]);
+            expect(img!.x).toBeGreaterThanOrEqual(canvas!.x);
+            expect(img!.x + img!.width).toBeLessThanOrEqual(canvas!.x + canvas!.width);
+            expect(img!.y).toBeGreaterThanOrEqual(header!.y + header!.height - 1);
+            expect(img!.y + img!.height).toBeLessThanOrEqual(controls!.y + 1);
+            expect(img!.width / img!.height).toBeCloseTo(pixels, 2);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+                width
+            );
+        }
+        if (width === 390) {
+            await toolbar.selectOption('story');
+            await expect(preview).toHaveClass(/story/);
+            await page.screenshot({
+                path: info.outputPath('studio-mobile-contained.png'),
+                animations: 'disabled'
+            });
+        }
+    }
+
+    await page.setViewportSize({ width: 320, height: 420 });
+    await page.getByRole('button', { name: 'Share image', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share Studio template' });
+    await expect(dialog.getByRole('img', { name: 'Share card preview' })).toHaveAttribute('height', '675');
+    expect(
+        await dialog.evaluate(
+            (box) => box.scrollWidth <= box.clientWidth && box.scrollHeight > box.clientHeight
+        )
+    ).toBe(true);
+    await dialog.getByRole('button', { name: 'Copy caption' }).scrollIntoViewIfNeeded();
+    expect((await dialog.boundingBox())!.height).toBeLessThanOrEqual(420);
+});
+
+test('WhatsApp Web keeps the exact public caption and system sharing sends a PNG for WhatsApp and Snapchat', async ({
+    page,
+    baseURL
+}) => {
+    await installShareMock(page);
+    await signIn(page, 'WhatsAppFixture');
+    await page.goto('/en/app/share');
+    await page.getByRole('button', { name: 'WhatsApp', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share your anonymous message link' });
+    const launch = dialog.getByRole('link', { name: 'Open WhatsApp Web' });
+    const target = new URL((await launch.getAttribute('href'))!);
+    const caption = 'Send me an anonymous message.\n' + baseURL + '/WhatsAppFixture';
+    expect(target.origin).toBe('https://web.whatsapp.com');
+    expect(target.searchParams.get('text')).toBe(caption);
+    await page.evaluate(() => {
+        window.shareTest.mode = 'supported';
+    });
+    await dialog.getByRole('button', { name: 'Share image and caption with device' }).click();
+    await expect
+        .poll(() => page.evaluate(() => window.shareTest.sent))
+        .toMatchObject({ type: 'image/png', text: caption });
+    await dialog.getByRole('button', { name: 'Snapchat', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Share image with device' }).click();
+    await expect
+        .poll(() => page.evaluate(() => window.shareTest.sent))
+        .toEqual({ type: 'image/png', width: 1080, height: 1920 });
+});
+
+test('Studio publishes before sharing and exposes one clickable version with an unauthenticated 1200×630 preview', async ({
+    page,
+    browser,
+    baseURL
+}, info) => {
+    await installShareMock(page);
+    await signIn(page, 'StudioReleaseFixture');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/en/app/studio');
+    const linkSection = page.getByRole('region', { name: 'Your link' });
+    await expect(linkSection.getByRole('button', { name: 'Publish & Get Link' })).toBeVisible();
+    await page.locator('.studio-share-targets').getByRole('button', { name: 'Post on X' }).click();
+    const confirmation = page.getByRole('dialog', { name: 'Publish & Get Link' });
+    await confirmation.getByRole('button', { name: 'Publish & Get Link' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share published question' });
+    const expected = baseURL + '/StudioReleaseFixture/anonymous';
+    await xComposer(dialog, 'Send me an anonymous message.', expected);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(linkSection.getByRole('status')).toHaveText('Published');
+    await expect(linkSection.getByRole('link', { name: 'Open link' })).toHaveAttribute('href', expected);
+    await linkSection.getByRole('button', { name: 'Copy link' }).click();
+    await expect.poll(() => page.evaluate(() => window.shareTest.copied)).toBe(expected);
+    await linkSection.getByRole('button', { name: 'QR code' }).click();
+    await expect(linkSection.getByRole('img', { name: 'QR code' })).toBeVisible();
+    await linkSection.getByRole('button', { name: 'QR code' }).click();
+    await linkSection.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('studio-your-link-mobile.png'), animations: 'disabled' });
+    const guest = await browser.newContext({
+        userAgent: 'Twitterbot/1.0',
+        extraHTTPHeaders: { 'Accept-Language': 'ar' }
+    });
+    try {
+        const response = await guest.request.get(expected);
+        expect(response.status()).toBe(200);
+        const head = (await response.text()).split('</head>')[0];
+        expect(head).toContain('name="twitter:card" content="summary_large_image"');
+        expect(head).toContain('property="og:url" content="' + expected + '"');
+        expect(head).toContain('property="og:image:height" content="630"');
+        expect(head).toContain('ابعتلي رسالة من غير اسم.');
+        const png = await guest.request.get('/ar/card/StudioReleaseFixture/anonymous?format=social');
+        expectPng(await png.body(), 1200, 630);
+    } finally {
+        await guest.close();
+    }
+});

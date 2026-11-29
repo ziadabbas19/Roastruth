@@ -123,7 +123,7 @@ test('visual refinement across formats, themes, widths and Duo states', async ({
         await expect(page.getByRole('dialog', { name: 'Templates' })).toBeVisible();
         await capture(page, 'studio-templates-mobile-dark');
         await page.getByRole('button', { name: 'Editorial Cream', exact: true }).click();
-        await page.getByRole('button', { name: 'Create link', exact: true }).click();
+        await page.getByRole('button', { name: 'Publish & Get Link', exact: true }).click();
         const publicLink = page.locator('.share-tools > a');
         await expect(publicLink).toBeVisible();
         const questionPath = new URL((await publicLink.getAttribute('href'))!).pathname;

@@ -25,6 +25,10 @@ function createApp({
     avatars,
     covers,
     usernames,
+    accounts,
+    oauth,
+    turnstile,
+    notifications,
     limits = profileConfig({})
 }) {
     const app = express();
@@ -32,20 +36,24 @@ function createApp({
     app.locals.messaging = messaging;
     app.locals.events = events;
     const security = authMiddleware(auth, config);
+    app.locals.proxyConfigured = Boolean(config.integrations?.proxy);
+    app.use(require('./middleware/proxy')(config.integrations?.proxy));
     app.use(helmet(config.production ? {} : { strictTransportSecurity: false }));
     app.use(
         cors({
             origin: (origin, callback) => callback(null, config.origins.has(origin)),
             credentials: true,
             methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
-            allowedHeaders: ['Content-Type', 'X-Roastruth-Request']
+            allowedHeaders: ['Content-Type', 'X-Roastruth-Request', 'X-Roastruth-Challenge']
         })
     );
     app.use(express.json({ limit: '32kb' }));
     if (duo) app.use('/api/duo', require('./routes/duo')(duo, security));
-    if (studio) app.use('/api/studio', require('./routes/studio')(studio, security));
+    if (studio) app.use('/api/studio', require('./routes/studio')(studio, security, turnstile));
     if (db) app.use('/api/library', require('./routes/library')(db, security));
-    app.use('/api/auth', authRoutes(auth, security));
+    app.use('/api/auth', authRoutes(auth, security, { accounts, oauth, turnstile, config }));
+    if (notifications)
+        app.use('/api/me/notifications', require('./routes/notifications')(notifications, security));
     app.use(
         '/api/me',
         privateRoutes(messaging, moderation, security, { replies, avatars, covers, usernames, limits })
@@ -58,7 +66,7 @@ function createApp({
     });
     app.use('/api/users', userRoutes(messaging, avatars, covers, security));
     app.use('/api/replies', publicReplies(replies, moderation, security));
-    app.use(['/api/messaged', '/api/messages'], messageRoutes());
+    app.use(['/api/messaged', '/api/messages'], messageRoutes(turnstile));
     app.use((req, res) => res.status(404).json({ error: 'Route not found.' }));
     app.use(errorHandler);
     return app;

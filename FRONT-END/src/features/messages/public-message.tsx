@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useTranslations, useFormatter } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { MessageSquare, Send, ShieldCheck, Check } from 'lucide-react';
+import { Challenge } from '@/components/challenge';
+import { authOptions } from '@/lib/account-api';
 import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
 
 export default function PublicMessage({ id, embedded = false }: { id: string; embedded?: boolean }) {
@@ -12,12 +14,21 @@ export default function PublicMessage({ id, embedded = false }: { id: string; em
     const common = useTranslations('common');
     const format = useFormatter();
     const [content, setContent] = useState('');
+    const [challenge, setChallenge] = useState<string>();
+    const [attempt, setAttempt] = useState(0);
+    const { data: options } = useQuery(authOptions);
     const [invalid, setInvalid] = useState(false);
     const profile = useQuery({
         queryKey: ['public', 'profile', id],
         queryFn: ({ signal }) => getPublicProfile(id, signal)
     });
-    const message = useMutation({ mutationFn: (value: string) => submitMessage(id, value) });
+    const message = useMutation({
+        mutationFn: (value: string) => submitMessage(id, value, challenge),
+        onSettled: () => {
+            setChallenge(undefined);
+            setAttempt((n) => n + 1);
+        }
+    });
     const paused = profile.data?.receiveMessages === false;
     const count = Array.from(content.trim()).length;
 
@@ -113,7 +124,14 @@ export default function PublicMessage({ id, embedded = false }: { id: string; em
                                             : common(errorKey(message.error))}
                                     </div>
                                 )}
-                                <button type="submit" className="button primary" disabled={message.isPending}>
+                                <Challenge action="anonymous" attempt={attempt} onToken={setChallenge} />
+                                <button
+                                    type="submit"
+                                    className="button primary"
+                                    disabled={
+                                        message.isPending || Boolean(options?.captchaSiteKey && !challenge)
+                                    }
+                                >
                                     {message.isPending ? common('loading') : t('submit')}
                                     <Send size={17} className="directional" />
                                 </button>

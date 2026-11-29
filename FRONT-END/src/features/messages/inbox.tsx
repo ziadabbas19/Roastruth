@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -49,6 +50,8 @@ type Command = { id: string; read?: boolean; archived?: boolean } | 'all';
 
 export default function Inbox() {
     const t = useTranslations('inbox');
+    const notifications = useTranslations('notifications');
+    const target = useSearchParams().get('message');
     const replyText = useTranslations('reply');
     const common = useTranslations('common');
     const moderation = useTranslations('moderation');
@@ -84,10 +87,14 @@ export default function Inbox() {
         queryFn: async () => (await productApi.get<Prompt[]>('/studio/links')).data
     });
     const unread = useQuery(unreadQuery);
+    const currentFilters: InboxFilters =
+        target && /^[0-9a-f-]{36}$/.test(target)
+            ? { target, folder: 'all', status: 'all', sort: 'newest', reply: 'all' }
+            : filters;
     const query = useInfiniteQuery({
-        queryKey: [...inboxKey, filters],
+        queryKey: [...inboxKey, currentFilters],
         initialPageParam: null as string | null,
-        queryFn: ({ pageParam, signal }) => getInbox(filters, pageParam, signal),
+        queryFn: ({ pageParam, signal }) => getInbox(currentFilters, pageParam, signal),
         getNextPageParam: (page) => page.nextCursor
     });
     const updateCache = () =>
@@ -159,7 +166,12 @@ export default function Inbox() {
                     {t('readAll')}
                 </button>
             </header>
-            <section className="inbox-controls inbox-refined">
+            {target && (
+                <Link className="button secondary" href={`/${locale}/app/inbox`}>
+                    {notifications('allMessages')}
+                </Link>
+            )}
+            <section className="inbox-controls inbox-refined" hidden={Boolean(target)}>
                 <div className="inbox-bar">
                     <label className="field inbox-search">
                         <span className="sr-only">{t('search')}</span>

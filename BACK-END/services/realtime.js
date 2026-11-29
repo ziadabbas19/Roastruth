@@ -79,6 +79,8 @@ module.exports = function attachRealtime(server, { auth, duo, config, events }) 
     const inbox = (user, kind) => void announce('user:' + user, 'inbox.changed', { kind });
     const changed = id => void announce('duo:' + id, 'duo.changed', { id });
     const online = id => void announce('duo:' + id, 'duo.presence', { id, seats: presence(id) });
+    const notifications = user => void announce('user:' + user, 'notifications.changed', {});
+    events.on('notification', notifications);
     events.on('inbox', inbox);
     events.on('duo', changed);
     io.on('connection', socket => {
@@ -128,6 +130,7 @@ module.exports = function attachRealtime(server, { auth, duo, config, events }) 
     sweep.unref();
     return async () => {
         clearInterval(sweep);
+        events.off('notification', notifications);
         events.off('inbox', inbox);
         events.off('duo', changed);
         await io.close();

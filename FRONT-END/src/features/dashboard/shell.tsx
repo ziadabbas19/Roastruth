@@ -20,6 +20,7 @@ import {
     PanelLeftOpen
 } from 'lucide-react';
 import { useLive } from '@/lib/live';
+import { NotificationBell } from '@/features/notifications/notifications';
 import { Avatar } from '@/components/avatar';
 import { Brand } from '@/components/brand';
 import { Appearance, LanguageLink } from '@/components/preferences';
@@ -148,6 +149,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                         <Appearance />
                         <LanguageLink compact />
                     </div>
+                    <NotificationBell />
                     <details className="account-menu">
                         <summary>
                             <Avatar

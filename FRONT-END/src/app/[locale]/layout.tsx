@@ -5,6 +5,7 @@ import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import '@fontsource-variable/alexandria';
 import '../styles.css';
+import '../card-fonts.css';
 import '../refinement.css';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
@@ -41,6 +42,7 @@ export const viewport: Viewport = {
     width: 'device-width',
     initialScale: 1,
     viewportFit: 'cover',
+    interactiveWidget: 'resizes-content',
     themeColor: '#F7F2E9'
 };
 

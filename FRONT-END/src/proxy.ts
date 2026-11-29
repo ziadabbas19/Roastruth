@@ -1,12 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isLocale } from '@/i18n/locales';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 
 // Sonner inserts an empty style element before adding its exact stylesheet.
 const emptyStyle = "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
 const toastStyles = "'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY='";
 
+function apiProxy(request: NextRequest) {
+    const headers = new Headers(request.headers);
+    const proof = headers.get('x-roastruth-ingress-proof') || '';
+    const secret = process.env.TRUSTED_INGRESS_SECRET;
+    const connecting = headers.get('cf-connecting-ip') || '';
+    const ip =
+        secret &&
+        Buffer.byteLength(proof) === Buffer.byteLength(secret) &&
+        timingSafeEqual(Buffer.from(proof), Buffer.from(secret)) &&
+        isIP(connecting)
+            ? connecting
+            : '-';
+    for (const key of [
+        'x-roastruth-edge-ip',
+        'x-roastruth-edge-time',
+        'x-roastruth-edge-proof',
+        'x-roastruth-ingress-proof'
+    ])
+        headers.delete(key);
+    const proxySecret = process.env.TRUSTED_PROXY_SECRET;
+    if (proxySecret) {
+        const time = String(Date.now());
+        const signature = createHmac('sha256', Buffer.from(proxySecret, 'base64url'))
+            .update([request.method, request.nextUrl.pathname, ip, time].join('\n'))
+            .digest('base64url');
+        headers.set('x-roastruth-edge-ip', ip);
+        headers.set('x-roastruth-edge-time', time);
+        headers.set('x-roastruth-edge-proof', signature);
+    }
+    return NextResponse.next({ request: { headers } });
+}
+
 export function proxy(request: NextRequest) {
     const [, first, ...segments] = request.nextUrl.pathname.split('/');
+    if (first === 'api') return apiProxy(request);
     let rewrite: URL | undefined;
     if (!isLocale(first)) {
         if (
@@ -29,6 +64,7 @@ export function proxy(request: NextRequest) {
     }
 
     const nonce = btoa(crypto.randomUUID());
+    const turnstile = /^(?:1|true)$/i.test(process.env.TURNSTILE_ENABLED || '');
     const policy = [
         "default-src 'self'",
         "script-src 'self' 'nonce-" +
@@ -39,6 +75,7 @@ export function proxy(request: NextRequest) {
         "img-src 'self' data: blob:",
         "font-src 'self'",
         "connect-src 'self'",
+        ...(turnstile ? ['frame-src https://challenges.cloudflare.com'] : []),
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -64,5 +101,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-    matcher: ['/((?!_next/|api/|.*\\..*).*)']
+    matcher: ['/api/((?!realtime).*)', '/((?!_next/|api/|.*\\..*).*)']
 };

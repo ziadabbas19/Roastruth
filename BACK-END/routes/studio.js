@@ -53,7 +53,7 @@ const schema = Joi.object({
     backgroundId: Joi.string().uuid(),
     design
 }).required();
-module.exports = function studioRoutes(studio, security) {
+module.exports = function studioRoutes(studio, security, turnstile) {
     const r = express.Router();
     r.use(security.noStore);
     r.get('/presets', (req, res) => res.json(studio.presets));
@@ -64,10 +64,17 @@ module.exports = function studioRoutes(studio, security) {
         requireValue(p, 404, 'Question unavailable.');
         res.json(p);
     });
-    r.post(publicPaths, security.csrf, limiter(8), validate(answerSchema), async (req, res) => {
-        await studio.answer(req.params.handle, path(req), req.body);
-        res.sendStatus(201);
-    });
+    r.post(
+        publicPaths,
+        security.csrf,
+        limiter(8),
+        validate(answerSchema),
+        ...(turnstile ? [turnstile.guard('question')] : []),
+        async (req, res) => {
+            await studio.answer(req.params.handle, path(req), req.body);
+            res.sendStatus(201);
+        }
+    );
     r.get(
         publicPaths.map(p => p + '/background'),
         async (req, res) => {

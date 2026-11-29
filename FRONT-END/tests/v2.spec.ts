@@ -73,7 +73,7 @@ test('Studio, public answers, realtime rooms, Duo reveal and revocation through 
         await shot(page, 'studio-desktop');
         await page.setViewportSize({ width: 390, height: 844 });
         await shot(page, 'studio-mobile');
-        await page.getByRole('button', { name: 'Create link', exact: true }).click();
+        await page.getByRole('button', { name: 'Publish & Get Link', exact: true }).click();
         const shared = page.locator('.share-tools > a');
         await expect(shared).toBeVisible();
         const target = new URL((await shared.getAttribute('href'))!).pathname;

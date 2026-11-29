@@ -13,15 +13,16 @@ const sessionTransaction = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_C
 const hashToken = token => createHash('sha256').update(token).digest();
 const dummyHash = bcrypt.hash(randomBytes(32).toString('base64url'), BCRYPT_COST);
 
-module.exports = function createAuth(sequelize, { User, RefreshSession }, secret) {
-    async function issue(userId, familyId, expiresAt, transaction) {
+module.exports = function createAuth(sequelize, { User, RefreshSession }, secret, onSecurity) {
+    async function issue(userId, familyId, expiresAt, transaction, authenticatedAt) {
         const refresh = randomBytes(32).toString('base64url');
         await RefreshSession.create(
             {
                 userId,
                 familyId,
                 tokenHash: hashToken(refresh),
-                expiresAt
+                expiresAt,
+                authenticatedAt
             },
             { transaction }
         );
@@ -56,17 +57,85 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
         );
     }
 
+    async function issueFor(user, transaction, locale) {
+        const familyId = randomUUID();
+        const sent = await issue(
+            user.id,
+            familyId,
+            new Date(Date.now() + SESSION_MS),
+            transaction,
+            new Date()
+        );
+        await onSecurity?.(user, 'login', familyId, locale, transaction);
+        return {
+            ...sent,
+            profile: {
+                id: user.id,
+                username: user.username,
+                link: '/' + encodeURIComponent(user.publicHandle),
+                publicLinkId: user.publicLinkId
+            }
+        };
+    }
+
+    async function activeSession(token) {
+        let payload;
+        try {
+            payload = jwt.verify(token, secret, {
+                issuer: claims.issuer,
+                audience: claims.audience,
+                algorithms: [claims.algorithm]
+            });
+        } catch {
+            return null;
+        }
+        const active = await RefreshSession.findOne({
+            attributes: ['authenticatedAt'],
+            where: {
+                userId: payload.sub,
+                familyId: payload.sid,
+                revokedAt: null,
+                expiresAt: { [Op.gt]: new Date() }
+            }
+        });
+        return active
+            ? { userId: payload.sub, familyId: payload.sid, authenticatedAt: active.authenticatedAt }
+            : null;
+    }
+
     return {
-        async register({ username, email, password }) {
+        issueFor,
+        activeSession,
+        revoke,
+        activeFamily({ userId, familyId }, transaction) {
+            return RefreshSession.findOne({
+                where: { userId, familyId, revokedAt: null, expiresAt: { [Op.gt]: new Date() } },
+                transaction
+            });
+        },
+        updateRecent(familyId, userId, transaction) {
+            return RefreshSession.update(
+                { authenticatedAt: new Date() },
+                {
+                    where: { familyId, userId, revokedAt: null, expiresAt: { [Op.gt]: new Date() } },
+                    transaction
+                }
+            );
+        },
+        async register({ username, email, password }, after) {
             const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
             try {
-                await User.create({ username, email, passwordHash });
+                return await sequelize.transaction(sessionTransaction, async transaction => {
+                    const user = await User.create({ username, email, passwordHash }, { transaction });
+                    await after?.(user, transaction);
+                    return user.id;
+                });
             } catch (error) {
                 if (error.name !== 'SequelizeUniqueConstraintError') throw error;
             }
         },
 
-        async login({ username, email, password }) {
+        async login({ username, email, password, locale }) {
             const usernameId = email ? null : await lookupUsername(sequelize, username);
             const account = email
                 ? await User.unscoped().findOne({ where: { email } })
@@ -84,15 +153,7 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
                     (!email && user.username !== account.username)
                 )
                     return null;
-                return {
-                    ...(await issue(user.id, randomUUID(), new Date(Date.now() + SESSION_MS), transaction)),
-                    profile: {
-                        id: user.id,
-                        username: user.username,
-                        link: `/${encodeURIComponent(user.publicHandle)}`,
-                        publicLinkId: user.publicLinkId
-                    }
-                };
+                return issueFor(user, transaction, locale);
             });
         },
 
@@ -104,7 +165,13 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
                     return null;
                 }
                 await session.update({ revokedAt: new Date() }, { transaction });
-                return issue(session.userId, session.familyId, session.expiresAt, transaction);
+                return issue(
+                    session.userId,
+                    session.familyId,
+                    session.expiresAt,
+                    transaction,
+                    session.authenticatedAt
+                );
             });
         },
 
@@ -122,26 +189,7 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
         },
 
         async authenticate(token) {
-            let payload;
-            try {
-                payload = jwt.verify(token, secret, {
-                    issuer: claims.issuer,
-                    audience: claims.audience,
-                    algorithms: [claims.algorithm]
-                });
-            } catch {
-                return null;
-            }
-            const active = await RefreshSession.findOne({
-                attributes: ['id'],
-                where: {
-                    userId: payload.sub,
-                    familyId: payload.sid,
-                    revokedAt: null,
-                    expiresAt: { [Op.gt]: new Date() }
-                }
-            });
-            return active ? payload.sub : null;
+            return (await activeSession(token))?.userId ?? null;
         }
     };
 };

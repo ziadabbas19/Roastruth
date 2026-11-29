@@ -4,6 +4,7 @@ import { publicAddress, publicPrompt } from '@/lib/public-data';
 import { label } from '@/features/library/types';
 import { socialMetadata } from '@/features/share/social-metadata';
 type Props = { params: Promise<{ locale: string; handle: string; prompt: string[] }> };
+export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: Props) {
     const { locale, handle, prompt } = await params;
     const p = await publicPrompt(handle, prompt.join('/'));
@@ -15,7 +16,12 @@ export async function generateMetadata({ params }: Props) {
             title,
             description: label(p.snapshot.category, locale),
             url,
-            image: { url: '/' + locale + '/card' + url, width: 1200, height: 675, alt: title }
+            image: {
+                url: '/' + locale + '/card' + url + '?format=social',
+                width: 1200,
+                height: 630,
+                alt: title
+            }
         }),
         alternates: { canonical: url }
     };

@@ -161,7 +161,7 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await expect(sender.locator('.public-header .brand-logo-light')).toBeVisible();
         await expect(sender.locator('meta[property="og:image"]')).toHaveAttribute(
             'content',
-            baseURL + '/en/card/InboxMember'
+            baseURL + '/en/card/InboxMember?format=social'
         );
         const content = '<b>Plain text</b>\n' + 'رسالة' + ' ' + String.fromCodePoint(0x1f642);
         await sender.getByLabel('Your message').fill(content);

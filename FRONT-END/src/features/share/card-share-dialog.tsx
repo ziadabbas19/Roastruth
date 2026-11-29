@@ -7,7 +7,7 @@ import { Modal } from '@/components/modal';
 import { Loading } from '@/components/feedback';
 import { FormatPicker } from '@/features/replies/studio-controls';
 import { imageSizes } from '@/features/replies/card-templates';
-import { cardSvg, type Format } from '@/features/studio/card';
+import { cardArtwork, type Format } from '@/features/studio/card';
 import { useCardFile } from './card-file';
 import { ShareActions, type ShareMode } from './share-actions';
 
@@ -33,7 +33,7 @@ export function CardShareDialog({
     pendingDesign?: boolean;
     url?: string;
     caption: string;
-    draft?: Omit<Parameters<typeof cardSvg>[0], 'format' | 'locale'>;
+    draft?: Omit<Parameters<typeof cardArtwork>[0], 'format' | 'locale'>;
     draftFailed?: boolean;
     children?: ReactNode;
     onClose: () => void;
@@ -44,12 +44,16 @@ export function CardShareDialog({
     const locale = useLocale();
     const [mode, setMode] = useState(initialMode);
     const [format, setFormat] = useState<Format>(
-        initialMode === 'instagram' ? 'story' : initialMode === 'x' ? 'landscape' : initialFormat
+        initialMode === 'instagram' || initialMode === 'snapchat'
+            ? 'story'
+            : initialMode === 'x'
+              ? 'landscape'
+              : initialFormat
     );
-    const svg = !source && draft ? cardSvg({ ...draft, format, locale }) : undefined;
+    const artwork = !source && draft ? cardArtwork({ ...draft, format, locale }) : undefined;
     const { image, failed } = useCardFile(
         source ? source + '?format=' + format : undefined,
-        svg,
+        artwork,
         format,
         revision
     );
@@ -57,7 +61,7 @@ export function CardShareDialog({
 
     function chooseFormat(next: Format) {
         setFormat(next);
-        if (mode === 'instagram' && next !== 'story') setMode(undefined);
+        if ((mode === 'instagram' || mode === 'snapchat') && next !== 'story') setMode(undefined);
     }
 
     return (
@@ -99,7 +103,8 @@ export function CardShareDialog({
                         mode={mode}
                         onMode={(target) => {
                             setMode(target);
-                            setFormat(target === 'x' ? 'landscape' : 'story');
+                            if (target === 'x') setFormat('landscape');
+                            if (target === 'instagram' || target === 'snapchat') setFormat('story');
                         }}
                         image={image}
                         caption={caption}

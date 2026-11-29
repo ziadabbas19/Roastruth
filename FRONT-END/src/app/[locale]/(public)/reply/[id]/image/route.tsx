@@ -3,7 +3,7 @@ import { publicOrigin } from '@/lib/site';
 import { isLocale } from '@/i18n/locales';
 import { label } from '@/features/library/types';
 import { palettes, mix } from '@/features/replies/card-templates';
-import { escapeXml, wrapCardText } from '@/features/studio/card';
+import { cardDirection, escapeXml, wrapCardText } from '@/features/studio/card';
 import { imageHeaders, pngResponse, socialLogo } from '@/features/share/social-image';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
@@ -45,8 +45,7 @@ export async function GET(
         `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" font-weight="${weight}" direction="${direction}" text-anchor="${rtl === (direction === 'rtl') ? 'start' : 'end'}">${escapeXml(value)}</text>`;
     const dir = rtl ? 'rtl' : 'ltr';
     const block = (value: string, heading: string, y: number, limit: number) => {
-        const firstLetter = value.match(/\p{Letter}/u)?.[0];
-        const direction = firstLetter ? (/\p{Script=Arabic}/u.test(firstLetter) ? 'rtl' : 'ltr') : dir;
+        const direction = cardDirection(value, dir);
         return (
             text(heading, y, 25, accent, dir, 700) +
             excerpt(value, limit)
@@ -59,7 +58,7 @@ export async function GET(
         <rect width="1200" height="630" fill="${background}"/>
         <image x="${rtl ? 870 : 76}" y="42" width="250" height="55" xlink:href="${logo}"/>
         <rect x="64" y="304" width="1072" height="248" rx="25" fill="${mix(background, accent, 0.23)}"/>
-        <g font-family="Noto Sans Arabic, DejaVu Sans, sans-serif">
+        <g font-family="Geist, Noto Sans Arabic, Noto Emoji">
             ${block(question, reply.promptQuestion ? messages.replySharing.structuredQuestion : messages.reply.question, 147, 2)}
             ${block(reply.answer, messages.reply.answer, 351, 3)}
             ${text(url, 596, 22, ink, 'ltr')}

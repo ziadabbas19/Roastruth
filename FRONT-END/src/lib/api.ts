@@ -83,6 +83,7 @@ export interface InboxMessage {
     publicationRestricted: boolean;
 }
 export interface InboxFilters {
+    target?: string;
     type?: 'message' | 'response';
     prompt?: string;
     folder: 'inbox' | 'archive' | 'all';
@@ -262,9 +263,25 @@ export function listenForSessionChanges(callback: (external: boolean) => void) {
     };
 }
 
-export async function signIn(values: Login) {
+export async function clearBrowserPush() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+        await (
+            await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription()
+        )?.unsubscribe();
+    } catch {
+        /* The server checks the session bound to each subscription. */
+    }
+}
+
+export async function signIn(values: Login, locale?: string, challenge?: string) {
     await locked(async () => {
-        await direct.post('/auth/login', values);
+        await direct.post(
+            '/auth/login',
+            { ...values, locale },
+            { headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {} }
+        );
+        await clearBrowserPush();
         try {
             localStorage.removeItem(refreshGuard);
         } catch {
@@ -278,6 +295,7 @@ export async function signOut(all: boolean) {
     if (all) await getProfile();
     await locked(async () => {
         await direct.post(all ? '/auth/logout-all' : '/auth/logout');
+        await clearBrowserPush();
         try {
             localStorage.removeItem(refreshGuard);
         } catch {
@@ -287,10 +305,19 @@ export async function signOut(all: boolean) {
     });
 }
 
-export const register = (value: Registration) => direct.post('/auth/register', value);
+export const register = (value: Registration, locale?: string, challenge?: string) =>
+    direct.post(
+        '/auth/register',
+        { ...value, locale },
+        { headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {} }
+    );
 const linkPath = (id: string) => encodeURIComponent(id);
-export const submitMessage = (id: string, content: string) =>
-    direct.post('/messages/' + linkPath(id), { content });
+export const submitMessage = (id: string, content: string, challenge?: string) =>
+    direct.post(
+        '/messages/' + linkPath(id),
+        { content },
+        { headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {} }
+    );
 export const getPublicProfile = async (id: string, signal?: AbortSignal) =>
     (await direct.get<{ profile: PublicProfile }>('/users/' + linkPath(id), { signal })).data.profile;
 export const getAccess = async (signal?: AbortSignal) =>

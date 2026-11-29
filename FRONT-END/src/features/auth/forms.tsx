@@ -8,7 +8,11 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { errorKey, httpStatus, register as registerAccount, signIn } from '@/lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { Challenge } from '@/components/challenge';
+import { authOptions } from '@/lib/account-api';
+import { EmailFlow, OAuthResult, ProviderButtons } from './account-flows';
+import { clearBrowserPush, errorKey, httpStatus, register as registerAccount, signIn } from '@/lib/api';
 
 const encoder = new TextEncoder();
 const username = z
@@ -140,6 +144,10 @@ function Shell({ children, signup }: { children: React.ReactNode; signup: boolea
 export function RegisterForm() {
     const t = useTranslations('auth');
     const common = useTranslations('common');
+    const security = useTranslations('accountSecurity');
+    const { data: options } = useQuery(authOptions);
+    const [challenge, setChallenge] = useState<string>();
+    const [attempt, setAttempt] = useState(0);
     const locale = useLocale();
     const target = useReturnPath(locale);
     const [feedback, setFeedback] = useState<string>();
@@ -155,11 +163,14 @@ export function RegisterForm() {
     async function submit(values: z.output<typeof registration>) {
         setFeedback(undefined);
         try {
-            await registerAccount(values);
+            await registerAccount(values, locale, challenge);
             reset();
             setReceived(true);
         } catch (error) {
             setFeedback(common(errorKey(error)));
+        } finally {
+            setChallenge(undefined);
+            setAttempt((n) => n + 1);
         }
     }
     return (
@@ -208,7 +219,9 @@ export function RegisterForm() {
                                 {t(errors.email.message as ErrorMessage)}
                             </small>
                         ) : (
-                            <small id="email-note">{t('emailNote')}</small>
+                            <small id="email-note">
+                                {options?.email ? security('verificationNote') : t('emailNote')}
+                            </small>
                         )}
                     </div>
                     <Password
@@ -221,7 +234,11 @@ export function RegisterForm() {
                             {feedback}
                         </p>
                     )}
-                    <button className="button primary" disabled={isSubmitting}>
+                    <Challenge action="register" attempt={attempt} onToken={setChallenge} />
+                    <button
+                        className="button primary"
+                        disabled={isSubmitting || Boolean(options?.captchaSiteKey && !challenge)}
+                    >
                         {isSubmitting ? common('loading') : t('register')}
                     </button>
                 </form>
@@ -233,6 +250,15 @@ export function RegisterForm() {
 export function LoginForm() {
     const t = useTranslations('auth');
     const common = useTranslations('common');
+    const security = useTranslations('accountSecurity');
+    const query = useSearchParams();
+    const oauth = query.get('oauth');
+    const flow = query.get('flow');
+    const targetEmail = flow === 'otp' || flow === 'reset' ? flow : null;
+    const { data: options } = useQuery(authOptions);
+    const [showChallenge, setShowChallenge] = useState(false);
+    const [challenge, setChallenge] = useState<string>();
+    const [attempt, setAttempt] = useState(0);
     const locale = useLocale();
     const target = useReturnPath(locale);
     const [feedback, setFeedback] = useState<string>();
@@ -250,15 +276,49 @@ export function LoginForm() {
             await signIn(
                 kind === 'email'
                     ? { email: identifier.toLowerCase(), password }
-                    : { username: identifier, password }
+                    : { username: identifier, password },
+                locale,
+                challenge
             );
             window.location.replace(target || `/${locale}/app`);
         } catch (error) {
-            setFeedback(httpStatus(error) === 401 ? t('invalid') : common(errorKey(error)));
+            if (httpStatus(error) === 403 && options?.captchaSiteKey) {
+                setShowChallenge(true);
+                setFeedback(security('challenge'));
+            } else setFeedback(httpStatus(error) === 401 ? t('invalid') : common(errorKey(error)));
+        } finally {
+            setChallenge(undefined);
+            setAttempt((n) => n + 1);
         }
     }
+    if (oauth)
+        return (
+            <Shell signup={false}>
+                <OAuthResult status={oauth} />
+            </Shell>
+        );
+    if (targetEmail && options?.email)
+        return (
+            <Shell signup={false}>
+                <h2>{security(targetEmail === 'reset' ? 'forgot' : 'otpLogin')}</h2>
+                <EmailFlow
+                    purpose={targetEmail}
+                    onComplete={() => {
+                        if (targetEmail === 'otp')
+                            void clearBrowserPush().finally(() =>
+                                window.location.replace(target || '/' + locale + '/app')
+                            );
+                        else window.location.replace('/' + locale + '/login?reset=done');
+                    }}
+                />
+                <Link className="text-link" href={'/' + locale + '/login'}>
+                    {security('backToLogin')}
+                </Link>
+            </Shell>
+        );
     return (
         <Shell signup={false}>
+            {query.get('reset') === 'done' && <p role="status">{security('resetDone')}</p>}
             <form className="form-stack" noValidate onSubmit={handleSubmit(submit)}>
                 <div className="field">
                     <label htmlFor="login-kind">{t('identifier')}</label>
@@ -291,10 +351,22 @@ export function LoginForm() {
                         {feedback}
                     </p>
                 )}
-                <button className="button primary" disabled={isSubmitting}>
+                {showChallenge && <Challenge action="login" attempt={attempt} onToken={setChallenge} />}
+                <button className="button primary" disabled={isSubmitting || (showChallenge && !challenge)}>
                     {isSubmitting ? common('loading') : t('login')}
                 </button>
             </form>
+            {options?.email && (
+                <div className="button-row">
+                    <Link className="text-link" href={'/' + locale + '/login?flow=reset'}>
+                        {security('forgot')}
+                    </Link>
+                    <Link className="text-link" href={'/' + locale + '/login?flow=otp'}>
+                        {security('otpLogin')}
+                    </Link>
+                </div>
+            )}
+            <ProviderButtons />
         </Shell>
     );
 }

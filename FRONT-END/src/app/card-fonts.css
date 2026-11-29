@@ -1,0 +1,36 @@
+@font-face {
+    font-family: 'Roastruth Card Sans';
+    src: url('/card-fonts/geist.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Roastruth Card Mono';
+    src: url('/card-fonts/geist-mono.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Roastruth Card Arabic';
+    src: url('/card-fonts/arabic.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Roastruth Card Serif';
+    src: url('/card-fonts/serif.ttf') format('truetype');
+    font-weight: 400 500;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Roastruth Card Serif';
+    src: url('/card-fonts/serif-bold.ttf') format('truetype');
+    font-weight: 600 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Roastruth Card Emoji';
+    src: url('/card-fonts/emoji.ttf') format('truetype');
+    font-weight: 400 900;
+    font-display: swap;
+}

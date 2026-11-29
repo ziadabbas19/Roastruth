@@ -8,9 +8,9 @@ export const platforms = {
     snapchatUrl: { title: 'Snapchat', asset: 'snapchat' }
 } as const;
 
-export function SocialIcon({ field }: { field: SocialField }) {
+export function SocialIcon({ field }: { field: SocialField | 'whatsapp' }) {
     if (field === 'websiteUrl') return <Globe size={19} aria-hidden="true" />;
-    const { asset } = platforms[field];
+    const asset = field === 'whatsapp' ? field : platforms[field].asset;
     return (
         // Preserve the original local brand artwork and license notice.
         // eslint-disable-next-line @next/next/no-img-element

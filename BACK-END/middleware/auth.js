@@ -37,6 +37,14 @@ module.exports = function authMiddleware(auth, config) {
             res.locals.userId = userId;
             next();
         },
+        active: req => auth.activeSession(read(req, access)),
+        oauthCookie: (req, name) => read(req, prefix + 'rt_oauth_' + name),
+        setOAuthCookie(res, name, value, age = 600000) {
+            res.cookie(prefix + 'rt_oauth_' + name, value, { ...cookie, sameSite: 'lax', maxAge: age });
+        },
+        clearOAuthCookie(res, name) {
+            res.clearCookie(prefix + 'rt_oauth_' + name, { ...cookie, sameSite: 'lax' });
+        },
         getRefresh: req => read(req, refresh),
         setCookies(res, session) {
             res.cookie(access, session.access, { ...cookie, maxAge: 300000 });

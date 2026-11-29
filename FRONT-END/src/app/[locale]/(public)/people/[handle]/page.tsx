@@ -7,6 +7,7 @@ import { publicAddress } from '@/lib/public-data';
 import PublicMessage from '@/features/messages/public-message';
 import { ProfileContent } from '@/features/replies/profile-content';
 type Props = { params: Promise<{ locale: string; handle: string }> };
+export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: Props) {
     const { locale, handle } = await params;
     const addr = await publicAddress(handle);
@@ -21,7 +22,12 @@ export async function generateMetadata({ params }: Props) {
                   title,
                   description,
                   url,
-                  image: { url: '/' + locale + '/card' + url, width: 1200, height: 675, alt: description }
+                  image: {
+                      url: '/' + locale + '/card' + url + '?format=social',
+                      width: 1200,
+                      height: 630,
+                      alt: description
+                  }
               })
             : { openGraph: { url, images: [brandSocialImage] } }),
         alternates: { canonical: url },

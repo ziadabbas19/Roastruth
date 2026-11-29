@@ -79,7 +79,7 @@ module.exports = async function verify(t, db, services, User) {
             design: { avatar: false }
         };
         const [a, b] = await Promise.all([studio.publish(host.id, custom), studio.publish(host.id, custom)]);
-        assert.notEqual(a.path, b.path);
+        assert.equal(a.path, b.path);
         const data = await studio.resolve(host.username, a.path);
         assert.deepEqual(data.snapshot.question, custom.question);
         assert.equal(data.snapshot.options.at(-1).id, 'other');

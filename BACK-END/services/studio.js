@@ -17,7 +17,7 @@ function validateAnswer(snapshot, { optionId, text, locale }) {
     requireValue(option && (option.allowsFreeText ? !!text : !text), 400, 'Invalid choice or answer text.');
     return text || option.label[locale] || option.label.en || option.label.ar;
 }
-module.exports = function studio(db, storage, events) {
+module.exports = function studio(db, storage, events, notifications) {
     const { rows, one } = queries(db);
     const designDefaults = {
         palette: 'wine',
@@ -38,16 +38,11 @@ module.exports = function studio(db, storage, events) {
             [owner]
         );
     async function publish(owner, input) {
-        return db.transaction(async t => {
+        return db.transaction({ isolationLevel: 'READ COMMITTED' }, async t => {
             const { one } = queries(db, t);
             const user = await one('SELECT public_link_id,public_handle FROM users WHERE id=$1 FOR UPDATE', [
                 owner
             ]);
-            const count = await one(
-                'SELECT count(*) FROM prompt_links WHERE owner_id=$1 AND NOT disabled AND generation=$2',
-                [owner, user.public_link_id]
-            );
-            requireValue(+count.count < 100, 409, 'Active link limit reached.');
             let snapshot;
             if (input.kind === 'library')
                 snapshot = await one('SELECT * FROM library_questions WHERE id=$1', [input.source]);
@@ -86,6 +81,21 @@ module.exports = function studio(db, storage, events) {
                     404,
                     'Background unavailable.'
                 );
+            const snapshotJson = JSON.stringify(snapshot);
+            const designJson = JSON.stringify({ ...designDefaults, ...input.design });
+            const duplicate = await one(
+                `SELECT id,path FROM prompt_links
+                 WHERE owner_id=$1 AND generation=$2 AND NOT disabled AND kind=$3
+                 AND snapshot=$4::jsonb AND design=$5::jsonb AND background_id IS NOT DISTINCT FROM $6::uuid
+                 ORDER BY created_at DESC LIMIT 1`,
+                [owner, user.public_link_id, input.kind, snapshotJson, designJson, input.backgroundId || null]
+            );
+            if (duplicate) return duplicate;
+            const count = await one(
+                'SELECT count(*) FROM prompt_links WHERE owner_id=$1 AND NOT disabled AND generation=$2',
+                [owner, user.public_link_id]
+            );
+            requireValue(+count.count < 100, 409, 'Active link limit reached.');
             const id = randomBytes(6).toString('hex');
             let path = 'q/' + id;
             if (
@@ -106,8 +116,8 @@ module.exports = function studio(db, storage, events) {
                     user.public_link_id,
                     input.kind,
                     input.kind === 'library' ? input.source : null,
-                    JSON.stringify(snapshot),
-                    JSON.stringify({ ...designDefaults, ...input.design }),
+                    snapshotJson,
+                    designJson,
                     input.backgroundId || null
                 ]
             );
@@ -148,6 +158,11 @@ module.exports = function studio(db, storage, events) {
                 input.text || null,
                 input.locale
             ]);
+            await notifications?.recordSafely(p.owner, 'response', {
+                transaction: t,
+                target: id,
+                dedupe: 'response:' + id
+            });
             return p.owner;
         });
         events.emit('inbox', owner, 'response');
