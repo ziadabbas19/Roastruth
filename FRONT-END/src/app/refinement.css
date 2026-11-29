@@ -1210,3 +1210,56 @@
         block-size: auto;
     }
 }
+
+/* Follow-up threads */
+.asker-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--wash);
+    border: 1px solid var(--wash-line);
+    color: var(--accent-ink);
+    font-size: 0.85rem;
+    font-weight: 650;
+}
+.thread-parent {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+}
+.thread {
+    display: grid;
+    gap: 12px;
+    padding-inline-start: clamp(10px, 3vw, 22px);
+    border-inline-start: 2px solid var(--border);
+}
+.thread > h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 1.15rem;
+}
+.thread-count {
+    color: var(--muted);
+    font-size: 0.95rem;
+    font-weight: 500;
+}
+.thread-more {
+    display: grid;
+    gap: 12px;
+}
+.thread-more > summary {
+    cursor: pointer;
+    color: var(--accent-ink);
+    font-weight: 600;
+    min-block-size: 44px;
+    display: flex;
+    align-items: center;
+}
+.thread-more[open] > summary {
+    margin-block-end: 0;
+}

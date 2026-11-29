@@ -23,6 +23,7 @@ export interface Profile extends PublicProfile {
     publicLinkId: string;
     defaultReplyVisibility: Visibility;
     shareDesign: PersonalDesign;
+    blockedWords: string[];
     emailVerified: boolean;
     usernameChangeAvailableAt: string | null;
     limits: { reply: number; displayName: number; bio: number; usernameCooldownDays: number };
@@ -36,6 +37,7 @@ export type ProfileUpdate = Partial<
         | 'receiveMessages'
         | 'defaultReplyVisibility'
         | 'shareDesign'
+        | 'blockedWords'
         | SocialField
     >
 >;
@@ -43,12 +45,14 @@ export interface Reply {
     content: string;
     visibility: Visibility;
     publicReplyId: string | null;
+    slug: string | null;
     createdAt: string;
     updatedAt: string;
     publishedAt: string | null;
 }
 export interface PublicAnswer {
     publicReplyId: string;
+    slug: string;
     question: string;
     promptQuestion?: Localized | null;
     answer: string;
@@ -60,7 +64,15 @@ export type PublicAuthor = Pick<
 > & {
     publicLinkId: string;
 };
-export type PublicReply = PublicAnswer & { profile: PublicAuthor };
+export type FollowUp = Omit<PublicAnswer, 'promptQuestion'> & { originalAsker: boolean };
+export type PublicReply = PublicAnswer & {
+    profile: PublicAuthor;
+    originalAsker: boolean;
+    /** Set when this Q&A is a follow-up in another thread. */
+    parent: { slug: string; question: string; promptQuestion: Localized | null } | null;
+    /** Set when this Q&A starts a thread; only answered and published follow-ups. */
+    followUps: FollowUp[] | null;
+};
 export interface PublicFeed {
     replies: PublicAnswer[];
     nextCursor: string | null;
@@ -81,6 +93,9 @@ export interface InboxMessage {
     archivedAt: string | null;
     reply: Reply | null;
     publicationRestricted: boolean;
+    canBlock: boolean;
+    thread?: { question: string; slug: string | null };
+    originalAsker?: boolean;
 }
 export interface InboxFilters {
     target?: string;
@@ -307,10 +322,17 @@ export async function register(
     });
 }
 const linkPath = (id: string) => encodeURIComponent(id);
-export const submitMessage = (id: string, content: string, challenge?: string) =>
+/** Sends an anonymous question to a profile link, or a follow-up to a public Q&A thread. */
+export const submitMessage = (
+    target: { link: string } | { thread: string },
+    body: { content: string; badge: boolean },
+    challenge?: string
+) =>
     direct.post(
-        '/messages/' + linkPath(id),
-        { content },
+        'link' in target
+            ? '/messages/' + linkPath(target.link)
+            : '/replies/' + linkPath(target.thread) + '/follow-ups',
+        body,
         { headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {} }
     );
 export const getPublicProfile = async (id: string, signal?: AbortSignal) =>
@@ -331,6 +353,10 @@ export const markAllRead = () => api.post('/me/messages/read-all');
 export const updateMessage = (id: string, status: { read?: boolean; archived?: boolean }) =>
     api.patch('/me/messages/' + linkPath(id), status);
 export const deleteMessage = (id: string) => api.delete('/me/messages/' + linkPath(id));
+export const blockSender = (id: string) => api.post('/me/messages/' + linkPath(id) + '/block');
+export const getBlockedSenders = async (signal?: AbortSignal) =>
+    (await api.get<{ count: number }>('/me/blocks', { signal })).data.count;
+export const unblockSenders = () => api.delete('/me/blocks');
 
 const ownerReplyPath = (id: string) => '/me/messages/' + linkPath(id) + '/reply';
 

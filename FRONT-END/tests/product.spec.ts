@@ -83,7 +83,9 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
         'href',
         '/apple-touch-icon.png'
     );
-    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/icon-512\.png$/);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/og-en\.png$/);
+    await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
+    await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute('href', baseURL + '/en');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', baseURL + '/en');
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', baseURL + '/en');
     await expect(page.locator('link[hreflang="ar"]')).toHaveAttribute('href', baseURL + '/ar');
@@ -308,7 +310,10 @@ test('private and published replies, sharing, avatar and profile customization w
         const longQuestion =
             second + '\n' + 'Can you explain the process step by step? وكيف بدأت؟ '.repeat(27);
         for (const content of [question, longQuestion]) {
-            const sent = await visitor.request.post('/api/messages/' + link, { data: { content } });
+            const sent = await visitor.request.post('/api/messages/' + link, {
+                headers: { 'X-Roastruth-Request': '1' },
+                data: { content }
+            });
             expect(sent.status()).toBe(201);
         }
 
@@ -502,13 +507,13 @@ test('private and published replies, sharing, avatar and profile customization w
         expect(publicPage?.headers()['cache-control']).toContain('no-store');
         await expect(visitor.locator('meta[property="og:description"]')).toHaveAttribute(
             'content',
-            'Private answer'
+            'Private answer — Q&A Profile'
         );
         const preview = await visitor.request.get(replyUrl + '/image');
         expect(preview.status()).toBe(200);
         const previewBytes = await preview.body();
         expect([previewBytes.readUInt32BE(16), previewBytes.readUInt32BE(20)]).toEqual([1200, 630]);
-        await expectBrandPixels(visitor, previewBytes, { x: 76, y: 42, width: 250, height: 55 });
+        await expectBrandPixels(visitor, previewBytes, { x: 84, y: 36, width: 200, height: 44 });
         await visitor.getByRole('button', { name: 'Share reply' }).click();
         await visitor.getByText('More sharing options', { exact: true }).click();
         await expect(visitor.getByRole('link', { name: 'Facebook' })).toHaveAttribute(
@@ -522,7 +527,7 @@ test('private and published replies, sharing, avatar and profile customization w
         const xPost = new URL(
             (await visitor.getByRole('link', { name: 'Open X composer' }).getAttribute('href'))!
         );
-        expect(xPost.searchParams.get('text')).toBe('Private answer');
+        expect(xPost.searchParams.get('text')).toBe(question);
         expect(xPost.searchParams.get('url')).toBe(visitor.url());
         await visitor.getByRole('button', { name: 'Close', exact: true }).click();
 

@@ -278,7 +278,9 @@
         "profile": "View public profile",
         "profileTitle": "Public profile",
         "paused": "This person has paused incoming messages.",
-        "rules": "Please avoid sharing private details about yourself or anyone else."
+        "rules": "Please avoid sharing private details about yourself or anyone else.",
+        "badge": "Let me show as the original asker if I send a follow-up later",
+        "badgeHelp": "This browser keeps a private random token so a later follow-up can carry an “Original asker” badge. It never identifies you. Turn this off to always stay just “Anonymous”."
     },
     "dashboard": {
         "welcome": "Welcome, {name}.",
@@ -331,7 +333,11 @@
         "actions": "Message actions",
         "search": "Search messages and replies",
         "noMatches": "No matching conversations",
-        "trySearch": "Try another search or adjust your filters."
+        "trySearch": "Try another search or adjust your filters.",
+        "block": "Block sender",
+        "blockTitle": "Block this sender?",
+        "blockBody": "New messages and follow-ups from the browser that sent this will be dropped quietly. The sender isn’t told, and blocking reveals nothing about who they are. Manage blocks in Settings.",
+        "blocked": "Sender blocked."
     },
     "share": {
         "title": "Share your link",
@@ -370,10 +376,11 @@
         "draft": "Draft pending owner review",
         "about1": "Roastruth gives you a shareable link for receiving anonymous messages. Your inbox is private to your account.",
         "about2": "You decide whether your profile is visible and whether your link accepts new messages.",
-        "privacy1": "A message is stored with its recipient, content, and inbox state. The recipient does not receive your name or account details. Don’t include details in the message if you want them to stay private.",
-        "privacy2": "The service uses session cookies for sign-in and limits requests based on network information. You can disable incoming messages or replace a link you shared. When you report a message, a copy remains with the report for moderation after inbox deletion.",
+        "privacy1": "A message is stored with its recipient, content, and inbox state. The recipient never receives your name, account details, or network address. Don’t include details in the message if you want them to stay private.",
+        "privacy2": "The service uses session cookies for sign-in and limits requests using network information that isn’t stored with messages. Recipients can pause incoming messages, replace their link, block a sender, or filter words. When you report a message, a copy remains with the report for moderation after inbox deletion.",
         "guidelines1": "Keep messages respectful. Harassment, threats, hate speech, spam, and sharing personal information without permission don’t belong here.",
-        "guidelines2": "If a message crosses a line, report it from your inbox. Moderators receive only the selected message and any note you add. You can also delete it, pause reception, or replace the link."
+        "guidelines2": "If a message crosses a line, report it from your inbox. Moderators receive only the selected message and any note you add. You can also delete it, pause reception, or replace the link.",
+        "privacy3": "When you send a question or follow-up, your browser keeps a random token in a private cookie. We store only one-way codes derived from it: one tied to that question, so a later follow-up from the same browser can show an “Original asker” badge, and one tied to the recipient, so they can block that browser without learning who you are. The token is never shown to anyone, and none of this uses your IP address or device fingerprinting. You can turn the badge off before sending; clearing cookies or switching devices removes it too. Follow-ups become public only if the recipient answers and publishes them."
     },
     "errors": {
         "notFound": "We couldn’t find that page.",
@@ -470,7 +477,8 @@
         "savePublic": "Publish reply",
         "answeredBy": "{name} answered",
         "imageAlt": "Anonymous question for {name}: {question}",
-        "downloadImage": "Download story image"
+        "downloadImage": "Download story image",
+        "anonymous": "Anonymous"
     },
     "socialSharing": {
         "finishBeforePublish": "Finish the question and its choices in Studio before publishing.",
@@ -653,5 +661,36 @@
         "mono": "Monochrome",
         "midnight": "Midnight red",
         "solid": "Solid burgundy"
+    },
+    "followUp": {
+        "kicker": "Ask a follow-up",
+        "title": "Follow-ups",
+        "intro": "Your follow-up goes to {name}’s inbox. It appears here only if they answer and publish it.",
+        "label": "Your follow-up",
+        "placeholder": "Ask something about this answer…",
+        "submit": "Send follow-up",
+        "success": "Follow-up sent.",
+        "successBody": "It’s in their inbox. It shows up here if they answer and publish it.",
+        "again": "Ask another follow-up",
+        "limit": "{count} / 2,000",
+        "invalid": "Enter a follow-up between 2 and 2,000 characters.",
+        "missing": "This Q&A is no longer available.",
+        "paused": "{name} has paused new messages, so follow-ups are closed for now.",
+        "rules": "Please avoid sharing private details about yourself or anyone else.",
+        "badge": "Show the “Original asker” badge if this browser sent the first question",
+        "badgeHelp": "We check a private token saved in this browser. We never show it, and we don’t use your IP address or device fingerprint. Turn this off to appear as just “Anonymous”.",
+        "showMore": "Show {count} more",
+        "partOf": "Follow-up to:",
+        "originalAsker": "Original asker"
+    },
+    "safety": {
+        "title": "Blocking and filters",
+        "help": "Messages from blocked senders, or containing a blocked word, are dropped without telling the sender.",
+        "words": "Blocked words and phrases",
+        "placeholder": "One per line, Arabic or English",
+        "wordsHelp": "{count} of {max} · up to {length} characters each. Matching ignores case, Arabic diacritics and common prefixes like ال.",
+        "senders": "{count, plural, =0 {No blocked senders.} one {# blocked sender.} other {# blocked senders.}}",
+        "unblockAll": "Unblock all senders",
+        "save": "Save filters"
     }
 }

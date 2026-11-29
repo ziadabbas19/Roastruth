@@ -9,8 +9,20 @@ import { Challenge } from '@/components/challenge';
 import { authOptions } from '@/lib/account-api';
 import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
 
-export default function PublicMessage({ id, embedded = false }: { id: string; embedded?: boolean }) {
-    const t = useTranslations('send');
+/**
+ * Anonymous composer for a profile link, or for a follow-up in a public Q&A thread when `thread` is set.
+ * The badge choice decides whether a later follow-up from this browser may show "Original asker".
+ */
+export default function PublicMessage({
+    id,
+    embedded = false,
+    thread
+}: {
+    id: string;
+    embedded?: boolean;
+    thread?: { owner: string; paused: boolean };
+}) {
+    const t = useTranslations(thread ? 'followUp' : 'send');
     const common = useTranslations('common');
     const format = useFormatter();
     const [content, setContent] = useState('');
@@ -18,18 +30,22 @@ export default function PublicMessage({ id, embedded = false }: { id: string; em
     const [attempt, setAttempt] = useState(0);
     const { data: options } = useQuery(authOptions);
     const [invalid, setInvalid] = useState(false);
+    const [badge, setBadge] = useState(true);
     const profile = useQuery({
         queryKey: ['public', 'profile', id],
-        queryFn: ({ signal }) => getPublicProfile(id, signal)
+        queryFn: ({ signal }) => getPublicProfile(id, signal),
+        enabled: !thread
     });
     const message = useMutation({
-        mutationFn: (value: string) => submitMessage(id, value, challenge),
+        mutationFn: (value: string) =>
+            submitMessage(thread ? { thread: id } : { link: id }, { content: value, badge }, challenge),
         onSettled: () => {
             setChallenge(undefined);
             setAttempt((n) => n + 1);
         }
     });
-    const paused = profile.data?.receiveMessages === false;
+    const paused = thread ? thread.paused : profile.data?.receiveMessages === false;
+    const status = httpStatus(message.error);
     const count = Array.from(content.trim()).length;
 
     const Heading = embedded ? 'h2' : 'h1';
@@ -67,7 +83,7 @@ export default function PublicMessage({ id, embedded = false }: { id: string; em
                     </div>
                 ) : (
                     <>
-                        <p>{t('intro')}</p>
+                        <p>{t('intro', { name: thread?.owner ?? '' })}</p>
                         {!embedded && profile.data && (
                             <Link
                                 href={`/${encodeURIComponent(profile.data.publicHandle)}`}
@@ -76,8 +92,8 @@ export default function PublicMessage({ id, embedded = false }: { id: string; em
                                 {t('profile')}
                             </Link>
                         )}
-                        {paused ? (
-                            <p className="notice">{t('paused')}</p>
+                        {paused || status === 409 ? (
+                            <p className="notice">{t('paused', { name: thread?.owner ?? '' })}</p>
                         ) : (
                             <form
                                 className="form-stack"
@@ -117,11 +133,21 @@ export default function PublicMessage({ id, embedded = false }: { id: string; em
                                         <small>{t('limit', { count: format.number(count) })}</small>
                                     </div>
                                 </div>
+                                <label className="check-field">
+                                    <input
+                                        type="checkbox"
+                                        checked={badge}
+                                        aria-describedby="badge-help"
+                                        onChange={(event) => setBadge(event.target.checked)}
+                                    />
+                                    {t('badge')}
+                                </label>
+                                <p className="fine-print" id="badge-help">
+                                    {t('badgeHelp')}
+                                </p>
                                 {message.isError && (
                                     <div role="alert" className="notice error-notice">
-                                        {httpStatus(message.error) === 404
-                                            ? t('missing')
-                                            : common(errorKey(message.error))}
+                                        {status === 404 ? t('missing') : common(errorKey(message.error))}
                                     </div>
                                 )}
                                 <Challenge action="anonymous" attempt={attempt} onToken={setChallenge} />

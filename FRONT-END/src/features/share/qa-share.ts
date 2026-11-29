@@ -19,9 +19,9 @@ export const qaQuestion = (answer: Pick<PublicAnswer, 'question' | 'promptQuesti
 export const authorName = (profile: Pick<PublicAuthor, 'displayName' | 'username'>) =>
     profile.displayName || '@' + profile.username;
 
-export const qaRoute = (id: string) => '/reply/' + id;
+export const qaRoute = (slug: string) => '/r/' + slug;
 
-export const qaPath = (locale: string, id: string) => `/${locale}${qaRoute(id)}`;
+export const qaPath = (locale: string, slug: string) => `/${locale}${qaRoute(slug)}`;
 
-export const qaImagePath = (locale: string, id: string, format?: 'story') =>
-    qaPath(locale, id) + '/image' + (format ? '?format=' + format : '');
+export const qaImagePath = (locale: string, slug: string, format?: 'story') =>
+    qaPath(locale, slug) + '/image' + (format ? '?format=' + format : '');

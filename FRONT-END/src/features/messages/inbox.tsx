@@ -8,6 +8,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import {
     Archive,
     ArchiveRestore,
+    BadgeCheck,
+    Ban,
     CheckCheck,
     Flag,
     Globe,
@@ -35,6 +37,7 @@ import {
     deleteReply,
     avatarPath,
     deleteMessage,
+    blockSender,
     markAllRead,
     updateMessage,
     type InboxFilters,
@@ -42,6 +45,7 @@ import {
     type Reply
 } from '@/lib/api';
 import { label } from '@/features/library/types';
+import { clip, qaPath } from '@/features/share/qa-share';
 import { productApi } from '@/lib/api';
 import type { Prompt } from '@/features/studio/card';
 import { inboxKey, unreadKey, unreadQuery, profileQuery } from '@/lib/queries';
@@ -73,6 +77,8 @@ export default function Inbox() {
         return () => window.clearTimeout(timer);
     }, [searchInput]);
     const [selected, setSelected] = useState<InboxMessage>();
+    const [blocking, setBlocking] = useState<InboxMessage>();
+    const followUp = useTranslations('followUp');
     const [reportedMessage, setReportedMessage] = useState<InboxMessage>();
     const [composing, setComposing] = useState<InboxMessage>();
     const [sharing, setSharing] = useState<{ message: InboxMessage; reply: Reply }>();
@@ -114,6 +120,13 @@ export default function Inbox() {
         async onSuccess() {
             setSelected(undefined);
             await updateCache();
+        }
+    });
+    const block = useMutation({
+        mutationFn: blockSender,
+        onSuccess() {
+            setBlocking(undefined);
+            toast.success(t('blocked'));
         }
     });
     const replyAction = useMutation({
@@ -320,7 +333,14 @@ export default function Inbox() {
                                     <div className="message-sender">
                                         <AnonymousAvatar />
                                         <div>
-                                            <strong>{t('anonymous')}</strong>
+                                            {message.originalAsker ? (
+                                                <strong className="asker-badge">
+                                                    <BadgeCheck size={16} aria-hidden="true" />
+                                                    {followUp('originalAsker')}
+                                                </strong>
+                                            ) : (
+                                                <strong>{t('anonymous')}</strong>
+                                            )}
                                             <span className="message-state">
                                                 <span className="state-dot" />
                                                 {t(message.readAt ? 'readState' : 'unreadState')}
@@ -372,6 +392,19 @@ export default function Inbox() {
                                             <Flag size={17} />
                                             {moderation('report')}
                                         </button>
+                                        {message.canBlock && (
+                                            <button
+                                                type="button"
+                                                className="quiet-button"
+                                                onClick={() => {
+                                                    block.reset();
+                                                    setBlocking(message);
+                                                }}
+                                            >
+                                                <Ban size={17} />
+                                                {t('block')}
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             className="quiet-button destructive"
@@ -385,6 +418,18 @@ export default function Inbox() {
                                         </button>
                                     </MessageMenu>
                                 </header>
+                                {message.thread && (
+                                    <p className="thread-parent">
+                                        {followUp('partOf')}{' '}
+                                        {message.thread.slug ? (
+                                            <Link href={qaPath(locale, message.thread.slug)} dir="auto">
+                                                {clip(message.thread.question, 120)}
+                                            </Link>
+                                        ) : (
+                                            <bdi>{clip(message.thread.question, 120)}</bdi>
+                                        )}
+                                    </p>
+                                )}
                                 {message.response && (
                                     <div>
                                         <small className="prompt-label">
@@ -564,7 +609,7 @@ export default function Inbox() {
                     answer={sharing.reply.content}
                     profile={account.data}
                     avatar={account.data.avatarKey ? avatarPath(account.data.avatarKey) : undefined}
-                    publicId={account.data.profilePublic ? sharing.reply.publicReplyId : null}
+                    publicId={account.data.profilePublic ? sharing.reply.slug : null}
                     onPublish={
                         account.data.profilePublic &&
                         sharing.reply.visibility === 'private' &&
@@ -624,6 +669,18 @@ export default function Inbox() {
                     error={remove.isError ? <Failure error={remove.error} /> : undefined}
                     onClose={() => setSelected(undefined)}
                     onConfirm={() => remove.mutate(selected.id)}
+                />
+            )}
+            {blocking && (
+                <Confirm
+                    title={t('blockTitle')}
+                    body={t('blockBody')}
+                    action={t('block')}
+                    danger
+                    busy={block.isPending}
+                    error={block.isError ? <Failure error={block.error} /> : undefined}
+                    onClose={() => setBlocking(undefined)}
+                    onConfirm={() => block.mutate(blocking.id)}
                 />
             )}
         </div>

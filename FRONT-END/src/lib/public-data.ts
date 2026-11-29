@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import type { PublicFeed, PublicProfile, PublicReply } from './api';
-import { isPublicLink, isPublicReplyId } from './links';
+import { isPublicLink, isPublicReplyKey } from './links';
 import { backendOrigin } from './backend-origin';
 
 export async function publicGet<T>(path: string) {
@@ -21,8 +21,8 @@ export const publicProfile = cache((linkId: string) =>
 export const publicFeed = cache((linkId: string) =>
     isPublicLink(linkId) ? publicGet<PublicFeed>('replies/profile/' + linkId) : null
 );
-export const publicReply = cache((id: string) =>
-    isPublicReplyId(id) ? publicGet<{ reply: PublicReply }>('replies/' + id) : null
+export const publicReply = cache((key: string) =>
+    isPublicReplyKey(key) ? publicGet<{ reply: PublicReply }>('replies/' + key) : null
 );
 
 export const publicCategories = cache(() =>

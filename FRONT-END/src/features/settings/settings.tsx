@@ -14,6 +14,7 @@ import {
     Globe,
     Lock,
     Image,
+    Ban,
     Languages,
     Palette,
     Reply,
@@ -26,6 +27,7 @@ import { Confirm } from '@/components/confirm';
 import { Failure, Loading } from '@/components/feedback';
 import { profileKey, profileQuery } from '@/lib/queries';
 import { CoverSettings } from './cover-settings';
+import { SenderSafety } from './sender-safety';
 import { EditProfile, useUnsavedChanges } from './edit-profile';
 import { signOut, updateProfile, type Visibility, type Profile } from '@/lib/api';
 
@@ -161,6 +163,7 @@ export default function Settings() {
     const reply = useTranslations('reply');
     const dashboard = useTranslations('dashboard');
     const share = useTranslations('share');
+    const safety = useTranslations('safety');
     const locale = useLocale();
     const account = useQuery(profileQuery);
     const [confirm, setConfirm] = useState(false);
@@ -169,6 +172,7 @@ export default function Settings() {
         ['personal', UserRound, edit('title')],
         ['cover', Image, cover('title')],
         ['privacy', ShieldCheck, edit('privacy')],
+        ['safety', Ban, safety('title')],
         ['reply-preferences', Reply, reply('preferences')],
         ['appearance', Palette, t('appearance')],
         ['language', Languages, t('language')],
@@ -193,6 +197,7 @@ export default function Settings() {
             <EditProfile profile={account.data} />
             <CoverSettings profile={account.data} />
             <PrivacySettings profile={account.data} />
+            <SenderSafety profile={account.data} />
             <ReplyPreferences profile={account.data} />
             <section className="panel settings-panel">
                 <h2>{share('title')}</h2>

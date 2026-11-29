@@ -285,7 +285,7 @@ test('Studio and structured replies use the published template and exact public 
         const intent = share.getByRole('link', { name: 'Open X composer' });
         await expect(intent).toBeVisible();
         const replyUrl = new URL((await intent.getAttribute('href'))!).searchParams.get('url')!;
-        expect(new URL(replyUrl).pathname).toMatch(/^\/en\/reply\/[0-9a-f-]{36}$/);
+        expect(new URL(replyUrl).pathname).toMatch(/^\/en\/r\/[0-9a-f]{12}$/);
         // The post carries only the question and the link; the answer lives on the linked page.
         await xComposer(share, question.en, replyUrl);
         await page.evaluate(() => {
@@ -352,7 +352,7 @@ test('Studio and structured replies use the published template and exact public 
         const arIntent = rtlShare.getByRole('link', { name: 'افتح كتابة بوست على X' });
         const post = new URL((await arIntent.getAttribute('href'))!).searchParams;
         expect(post.get('text')).toBe(question.ar);
-        expect(post.get('url')).toBe(replyUrl.replace('/en/reply/', '/ar/reply/'));
+        expect(post.get('url')).toBe(replyUrl.replace('/en/r/', '/ar/r/'));
         await rtlShare.getByRole('button', { name: 'إغلاق', exact: true }).click();
         await visitor.goto(replyUrl);
         expect(await visitor.locator('meta[name="twitter:image"]').getAttribute('content')).not.toBe(

@@ -35,7 +35,7 @@ const config: NextConfig = {
                 })
             ),
             // Q&A images set their own revalidating cache headers.
-            ...['profile/:path*', 'reply/:id'].map((path) => ({
+            ...['profile/:path*', 'reply/:id', 'r/:slug'].map((path) => ({
                 source: '/:locale/' + path,
                 headers: privateHeaders
             })),

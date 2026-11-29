@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { Download, Flag, Reply, Share2 } from 'lucide-react';
+import { BadgeCheck, Download, Flag, Reply, Share2 } from 'lucide-react';
 import { avatarPath, type PublicAnswer, type PublicAuthor } from '@/lib/api';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { ReportDialog } from '@/features/moderation/report-dialog';
@@ -13,13 +13,17 @@ import { qaImagePath, qaPath, qaQuestion } from '@/features/share/qa-share';
 export function PublicAnswerCard({
     answer,
     profile,
-    standalone
+    standalone,
+    asker
 }: {
     answer: PublicAnswer;
     profile: PublicAuthor;
     standalone?: boolean;
+    /** Follow-ups name their asker: verified original asker, or just anonymous. */
+    asker?: 'original' | 'anonymous';
 }) {
     const t = useTranslations('reply');
+    const thread = useTranslations('followUp');
     const moderation = useTranslations('moderation');
     const format = useFormatter();
     const locale = useLocale();
@@ -30,7 +34,14 @@ export function PublicAnswerCard({
             <div className="qa-question">
                 <h2>
                     <AnonymousAvatar />
-                    {t('question')}
+                    {asker === 'original' ? (
+                        <span className="asker-badge">
+                            <BadgeCheck size={16} aria-hidden="true" />
+                            {thread('originalAsker')}
+                        </span>
+                    ) : (
+                        t(asker ? 'anonymous' : 'question')
+                    )}
                 </h2>
                 <p className="message-content" dir="auto">
                     {answer.question}
@@ -54,11 +65,7 @@ export function PublicAnswerCard({
                 </time>
                 <div className="button-row">
                     {!standalone && (
-                        <Link
-                            className="quiet-button"
-                            href={qaPath(locale, answer.publicReplyId)}
-                            prefetch={false}
-                        >
+                        <Link className="quiet-button" href={qaPath(locale, answer.slug)} prefetch={false}>
                             {t('open')}
                         </Link>
                     )}
@@ -68,8 +75,8 @@ export function PublicAnswerCard({
                     </button>
                     <a
                         className="quiet-button"
-                        href={qaImagePath(locale, answer.publicReplyId, 'story')}
-                        download={`roastruth-${answer.publicReplyId.slice(0, 8)}.png`}
+                        href={qaImagePath(locale, answer.slug, 'story')}
+                        download={`roastruth-${answer.slug}.png`}
                     >
                         <Download size={17} aria-hidden="true" />
                         {t('downloadImage')}
@@ -89,7 +96,7 @@ export function PublicAnswerCard({
                     avatar={
                         profile.avatarKey ? avatarPath(profile.avatarKey, profile.publicLinkId) : undefined
                     }
-                    publicId={answer.publicReplyId}
+                    publicId={answer.slug}
                     onClose={() => setShare(false)}
                 />
             )}
