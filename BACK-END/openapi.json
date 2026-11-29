@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Roastruth API",
-        "version": "1.2.0",
+        "version": "2.0.0",
         "description": "Cookie-authenticated API for anonymous messaging. The login response contains a profile and sets cookies. Protected mutations require the CSRF request header. A browser Origin must be configured on the API allowlist. Messages and profile text are plain text. Published Q&A and avatars are visible only while the owner profile is public."
     },
     "paths": {
@@ -814,6 +814,23 @@
                         "schema": {
                             "type": "string",
                             "maxLength": 100
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["message", "response"]
+                        }
+                    },
+                    {
+                        "name": "prompt",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -3705,6 +3722,1441 @@
                     }
                 }
             }
+        },
+        "/api/addresses/{handle}": {
+            "get": {
+                "summary": "Resolve a current or aliased public handle",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "publicHandle": {
+                                            "type": "string"
+                                        },
+                                        "publicLinkId": {
+                                            "type": "string"
+                                        },
+                                        "profilePublic": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            }
+        },
+        "/api/library/categories": {
+            "get": {
+                "summary": "List categories and actual question counts",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "categories": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "$ref": "#/components/schemas/Localized"
+                                                    },
+                                                    "count": {
+                                                        "type": "integer"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            }
+        },
+        "/api/library/questions": {
+            "get": {
+                "summary": "Search the bilingual library",
+                "parameters": [
+                    {
+                        "name": "discover",
+                        "in": "query",
+                        "schema": { "type": "boolean", "default": false }
+                    },
+                    {
+                        "name": "scenario",
+                        "in": "query",
+                        "schema": { "type": "string" }
+                    },
+                    {
+                        "name": "category",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "angle",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seen",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "random",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "questions": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Question"
+                                            }
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            }
+        },
+        "/api/library/questions/{id}": {
+            "get": {
+                "summary": "Read one bilingual question",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Question"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            }
+        },
+        "/api/library/collections": {
+            "get": {
+                "summary": "List owned collections",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            },
+                                            "questions": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            },
+            "post": {
+                "summary": "Create or resolve a named collection",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "questions": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/library/collections/{id}/questions": {
+            "get": {
+                "summary": "Read saved questions in an owned collection",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "questions": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Question"
+                                            }
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            }
+        },
+        "/api/library/collections/{id}/questions/{question}": {
+            "post": {
+                "summary": "Save or remove a question in an owned collection",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "question",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            },
+            "delete": {
+                "summary": "Save or remove a question in an owned collection",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "question",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            }
+        },
+        "/api/studio/presets": {
+            "get": {
+                "summary": "List localized quick prompts",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Question"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            }
+        },
+        "/api/studio/links": {
+            "get": {
+                "summary": "List owned Studio links",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/StudioLink"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            },
+            "post": {
+                "summary": "Publish a new immutable question and design",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "path": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StudioInput"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/studio/links/{id}": {
+            "delete": {
+                "summary": "Permanently disable an owned link",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            }
+        },
+        "/api/studio/backgrounds": {
+            "post": {
+                "summary": "Validate and optimize a Studio background",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "image/jpeg": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        },
+                        "image/png": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        },
+                        "image/webp": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/studio/backgrounds/{id}": {
+            "get": {
+                "summary": "Read an owned background",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            }
+        },
+        "/api/studio/p/{handle}/q/{code}": {
+            "get": {
+                "summary": "Resolve an active public snapshot",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "code",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StudioLink"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            },
+            "post": {
+                "summary": "Deliver an anonymous structured answer",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "code",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Answer"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/studio/p/{handle}/q/{code}/background": {
+            "get": {
+                "summary": "Read the active public card background",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "code",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            }
+        },
+        "/api/studio/p/{handle}/{preset}": {
+            "get": {
+                "summary": "Resolve an active public snapshot",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "preset",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StudioLink"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            },
+            "post": {
+                "summary": "Deliver an anonymous structured answer",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "preset",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Answer"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/studio/p/{handle}/{preset}/background": {
+            "get": {
+                "summary": "Read the active public card background",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "preset",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                }
+            }
+        },
+        "/api/duo": {
+            "get": {
+                "summary": "List the authenticated player’s recent sessions",
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/DuoState"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            },
+            "post": {
+                "summary": "Create a private two-person session",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "invite": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "rounds": {
+                                        "enum": [5, 10, 20, 50]
+                                    },
+                                    "categories": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "collection": {
+                                        "type": "string"
+                                    },
+                                    "questions": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "required": ["rounds"]
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/duo/join": {
+            "post": {
+                "summary": "Redeem an invitation exactly once using account or explicit guest access",
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "invite": {
+                                        "type": "string"
+                                    },
+                                    "asGuest": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/duo/{id}": {
+            "get": {
+                "summary": "Read participant-scoped current state and conditional reveal",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DuoState"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    },
+                    {
+                        "duoGuest": []
+                    }
+                ]
+            },
+            "post": {
+                "summary": "Apply an authorized, round-checked transition",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        },
+                                        "invite": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input"
+                    },
+                    "404": {
+                        "description": "Unavailable or outside caller scope"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Conflict with committed state"
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    },
+                    {
+                        "duoGuest": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "action": {
+                                        "type": "string",
+                                        "enum": ["invite", "answer", "skip", "next", "end", "discuss"]
+                                    },
+                                    "round": {
+                                        "type": "integer"
+                                    },
+                                    "answer": {
+                                        "$ref": "#/components/schemas/Answer"
+                                    },
+                                    "comment": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -3720,6 +5172,12 @@
                 "in": "cookie",
                 "name": "rt_refresh",
                 "description": "Named __Host-rt_refresh in production."
+            },
+            "duoGuest": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "rt_duo",
+                "description": "Scoped to one invitation redemption. Production uses __Host-rt_duo."
             }
         },
         "schemas": {
@@ -3808,7 +5266,10 @@
                             },
                             "link": {
                                 "type": "string",
-                                "example": "/send/3012355e-17da-493a-a8f6-1a413576f1f7"
+                                "example": "/Ziad"
+                            },
+                            "publicLinkId": {
+                                "type": "string"
                             }
                         }
                     }
@@ -4004,6 +5465,9 @@
                             }
                         ],
                         "description": "A bundled preset; null uses an uploaded cover or the default preset."
+                    },
+                    "publicHandle": {
+                        "type": "string"
                     }
                 }
             },
@@ -4320,7 +5784,12 @@
                             }
                         }
                     }
-                ]
+                ],
+                "properties": {
+                    "response": {
+                        "$ref": "#/components/schemas/StructuredResponse"
+                    }
+                }
             },
             "PublicAnswer": {
                 "type": "object",
@@ -4395,7 +5864,309 @@
                     }
                 },
                 "additionalProperties": false
+            },
+            "Localized": {
+                "type": "object",
+                "properties": {
+                    "en": {
+                        "type": "string"
+                    },
+                    "ar": {
+                        "type": "string"
+                    }
+                },
+                "minProperties": 1
+            },
+            "Choice": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "$ref": "#/components/schemas/Localized"
+                    },
+                    "allowsFreeText": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "Question": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "categoryId": {
+                        "type": "string"
+                    },
+                    "scenarioId": {
+                        "type": "string"
+                    },
+                    "angle": {
+                        "type": "string"
+                    },
+                    "answerMode": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/Localized"
+                    },
+                    "question": {
+                        "$ref": "#/components/schemas/Localized"
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Choice"
+                        }
+                    }
+                }
+            },
+            "Answer": {
+                "type": "object",
+                "properties": {
+                    "locale": {
+                        "type": "string",
+                        "enum": ["ar", "en"]
+                    },
+                    "optionId": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1500
+                    }
+                },
+                "required": ["locale"],
+                "description": "Use the stable option ID. Free text is required on Other and open-ended prompts."
+            },
+            "StudioDesign": {
+                "type": "object",
+                "properties": {
+                    "palette": {
+                        "type": "string",
+                        "enum": ["wine", "sand", "forest", "ink"]
+                    },
+                    "color": {
+                        "type": "string",
+                        "pattern": "^#[A-Fa-f0-9]{6}$"
+                    },
+                    "gradient": {
+                        "type": "boolean"
+                    },
+                    "font": {
+                        "type": "string",
+                        "enum": ["sans", "serif", "mono"]
+                    },
+                    "align": {
+                        "type": "string",
+                        "enum": ["start", "center", "end"]
+                    },
+                    "size": {
+                        "type": "string",
+                        "enum": ["small", "medium", "large"]
+                    },
+                    "layout": {
+                        "type": "string",
+                        "enum": [
+                            "classic",
+                            "framed",
+                            "minimal",
+                            "signature",
+                            "editorial",
+                            "cinematic",
+                            "clean",
+                            "midnight",
+                            "vintage",
+                            "abstract",
+                            "glass",
+                            "bold",
+                            "mono",
+                            "photo",
+                            "duo"
+                        ]
+                    },
+                    "username": {
+                        "type": "boolean"
+                    },
+                    "avatar": {
+                        "type": "boolean"
+                    },
+                    "choices": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "StudioLink": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "path": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": ["preset", "library", "custom"]
+                    },
+                    "snapshot": {
+                        "$ref": "#/components/schemas/Question"
+                    },
+                    "design": {
+                        "$ref": "#/components/schemas/StudioDesign"
+                    },
+                    "backgroundId": {
+                        "type": ["string", "null"]
+                    },
+                    "disabled": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "StudioInput": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": ["preset", "library", "custom"]
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "$ref": "#/components/schemas/Localized"
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Localized"
+                        }
+                    },
+                    "other": {
+                        "type": "boolean"
+                    },
+                    "backgroundId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "design": {
+                        "$ref": "#/components/schemas/StudioDesign"
+                    }
+                },
+                "required": ["kind", "design"]
+            },
+            "StructuredResponse": {
+                "type": "object",
+                "properties": {
+                    "prompt": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/Localized"
+                    },
+                    "question": {
+                        "$ref": "#/components/schemas/Localized"
+                    },
+                    "optionId": {
+                        "type": ["string", "null"]
+                    },
+                    "freeText": {
+                        "type": ["string", "null"]
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Choice"
+                        }
+                    }
+                }
+            },
+            "DuoState": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": ["waiting", "active", "ended", "complete", "expired"]
+                    },
+                    "seat": {
+                        "type": "integer"
+                    },
+                    "round": {
+                        "type": "integer"
+                    },
+                    "rounds": {
+                        "type": "integer"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "question": {
+                        "$ref": "#/components/schemas/Question"
+                    },
+                    "submitted": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "own": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Answer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "reveal": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "seat": {
+                                    "type": "integer"
+                                },
+                                "answer": {
+                                    "$ref": "#/components/schemas/Answer"
+                                }
+                            }
+                        }
+                    },
+                    "discussion": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "seat": {
+                                    "type": "integer"
+                                },
+                                "text": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
+    },
+    "x-socket-io": {
+        "path": "/api/realtime",
+        "transports": ["websocket", "polling"],
+        "clientEvents": {
+            "duo.watch": "Session UUID with acknowledgement, membership required."
+        },
+        "serverEvents": {
+            "inbox.changed": "Authenticated owner only. kind is message, response or count.",
+            "duo.changed": "Session ID only. Fetch authorized state after receipt.",
+            "duo.presence": "Session ID and online seat numbers."
         }
     }
 }

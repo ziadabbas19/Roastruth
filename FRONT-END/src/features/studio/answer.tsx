@@ -1,0 +1,162 @@
+'use client';
+import { useState, useSyncExternalStore } from 'react';
+import { useLocale } from 'next-intl';
+import { useMutation } from '@tanstack/react-query';
+import { publicApi } from '@/lib/api';
+import Link from 'next/link';
+import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { PackIcon } from '@/features/library/pack-art';
+import { Failure } from '@/components/feedback';
+import { label, type Question } from '@/features/library/types';
+export type Answer = { optionId?: string; text?: string; locale: string };
+const subscribeDraft = (notify: () => void) => {
+    window.addEventListener('storage', notify);
+    return () => window.removeEventListener('storage', notify);
+};
+function storedDraft(key?: string) {
+    try {
+        return key ? sessionStorage.getItem(key) || '' : '';
+    } catch {
+        return '';
+    }
+}
+function readDraft(raw: string) {
+    try {
+        const value = JSON.parse(raw);
+        if (typeof value.choice === 'string' && typeof value.text === 'string')
+            return { choice: value.choice, text: value.text };
+    } catch {}
+    return null;
+}
+export function AnswerForm({
+    q,
+    submit,
+    button,
+    initial,
+    draftKey
+}: {
+    q: Question;
+    submit: (a: Answer) => Promise<unknown>;
+    button?: string;
+    initial?: Answer;
+    draftKey?: string;
+}) {
+    const locale = useLocale(),
+        ar = locale === 'ar';
+    const stored = useSyncExternalStore(
+        subscribeDraft,
+        () => storedDraft(draftKey),
+        () => ''
+    );
+    const [edited, setEdited] = useState<{ choice: string; text: string } | null>(null);
+    const draft = edited ||
+        readDraft(stored) || { choice: initial?.optionId || '', text: initial?.text || '' };
+    const { choice, text } = draft;
+    function update(change: Partial<typeof draft>) {
+        const next = { ...draft, ...change };
+        setEdited(next);
+        if (draftKey)
+            try {
+                sessionStorage.setItem(draftKey, JSON.stringify(next));
+            } catch {}
+    }
+    const mutation = useMutation({
+        mutationFn: submit,
+        onSuccess: () => {
+            if (draftKey)
+                try {
+                    sessionStorage.removeItem(draftKey);
+                } catch {}
+        }
+    });
+    const field = !q.options.length || q.options.find((o) => o.id === choice)?.allowsFreeText;
+    if (mutation.isSuccess)
+        return (
+            <p className="notice success-notice answer-confirmation" role="status">
+                <CheckCircle2 size={24} />
+                {ar ? 'إجابتك وصلت.' : 'Your answer was received.'}
+            </p>
+        );
+    return (
+        <form
+            className="answer-form"
+            onSubmit={(e) => {
+                e.preventDefault();
+                mutation.mutate({
+                    locale,
+                    optionId: choice || undefined,
+                    text: field ? text.trim() : undefined
+                });
+            }}
+        >
+            <fieldset>
+                <legend>{label(q.question, locale)}</legend>
+                {q.options.map((o) => (
+                    <label key={o.id} className="answer-choice">
+                        <input
+                            type="radio"
+                            name="choice"
+                            value={o.id}
+                            checked={choice === o.id}
+                            onChange={() => update({ choice: o.id })}
+                            required
+                        />
+                        <span className="answer-radio" aria-hidden="true" />
+                        <span>{label(o.label, locale)}</span>
+                    </label>
+                ))}
+            </fieldset>
+            {field && (
+                <label>
+                    {ar ? 'إجابتك' : 'Your answer'}
+                    <textarea
+                        required
+                        rows={3}
+                        dir="auto"
+                        maxLength={1500}
+                        value={text}
+                        onChange={(e) => update({ text: e.target.value })}
+                    />
+                </label>
+            )}
+            {mutation.isError && <Failure error={mutation.error} />}
+            <button
+                className="button primary"
+                disabled={mutation.isPending || !!(field && !text.trim()) || !!(q.options.length && !choice)}
+            >
+                {button || (ar ? 'ابعت الإجابة' : 'Send answer')}
+            </button>
+        </form>
+    );
+}
+export default function PublicQuestion({
+    q,
+    endpoint,
+    author
+}: {
+    q: Question;
+    endpoint: string;
+    author?: string;
+}) {
+    const locale = useLocale();
+    return (
+        <article className="question-reader public-question-reader">
+            <div className={'public-question-art pack-' + (q.categoryId || 'communication')}>
+                <small className="prompt-label">
+                    <PackIcon id={q.categoryId || ''} size={17} />
+                    {label(q.category, locale)}
+                </small>
+                {author && <Link href={'/' + encodeURIComponent(author)}>{author}</Link>}
+            </div>
+            <p className="question-private">
+                <ShieldCheck size={16} />
+                {locale === 'ar' ? 'إجابتك هتوصل من غير اسم.' : 'Your answer is sent anonymously.'}
+            </p>
+            <AnswerForm
+                q={q}
+                draftKey={'roastruth-question:' + endpoint}
+                submit={(a) => publicApi.post(endpoint, a)}
+            />
+        </article>
+    );
+}

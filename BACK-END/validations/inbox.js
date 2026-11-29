@@ -3,6 +3,8 @@ const textBetween = require('./text');
 
 const messageId = Joi.object({ id: Joi.string().guid({ version: 'uuidv4' }).required() }).required();
 const inbox = Joi.object({
+    type: Joi.string().valid('message', 'response'),
+    prompt: Joi.string().hex().length(12),
     status: Joi.string().valid('all', 'read', 'unread').default('all'),
     folder: Joi.string().valid('all', 'inbox', 'archive').default('inbox'),
     reply: Joi.string().valid('all', 'unreplied', 'replied', 'published', 'private').default('all'),

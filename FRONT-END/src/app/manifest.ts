@@ -1,14 +1,16 @@
 import type { MetadataRoute } from 'next';
-import { brandIcons } from '@/lib/brand-assets';
+import { brandColor, brandIcons } from '@/lib/brand-assets';
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
         name: 'Roastruth',
         short_name: 'Roastruth',
+        id: '/',
+        scope: '/',
         start_url: '/',
         display: 'standalone',
-        background_color: '#F5F8FF',
-        theme_color: '#2563EB',
+        background_color: '#F7F2E9',
+        theme_color: brandColor,
         icons: [
             { src: brandIcons.app, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
             { src: brandIcons.small, sizes: '192x192', type: 'image/png', purpose: 'any' },

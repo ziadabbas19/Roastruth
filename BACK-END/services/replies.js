@@ -147,7 +147,7 @@ function replyService(sequelize) {
         async publicReply(id) {
             const [row] = await select(
                 `SELECT ${publicFields}, jsonb_build_object(
-                    'username', u.username, 'displayName', u.display_name,
+                    'username', u.username, 'publicHandle',u.public_handle, 'displayName', u.display_name,
                     'publicLinkId', u.public_link_id, 'avatarKey', u.avatar_key, 'receiveMessages', u.receive_messages
                  ) AS profile
                  ${fromPublic} WHERE r.public_reply_id = $1 AND ${accessible}`,

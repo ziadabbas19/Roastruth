@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+    Compass,
+    Layers,
+    Users,
     House,
     Inbox,
     Link2,
@@ -16,6 +19,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen
 } from 'lucide-react';
+import { useLive } from '@/lib/live';
 import { Avatar } from '@/components/avatar';
 import { Brand } from '@/components/brand';
 import { Appearance, LanguageLink } from '@/components/preferences';
@@ -31,6 +35,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
     const [leaving, setLeaving] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const account = useQuery(profileQuery);
+    useLive({ inbox: true, enabled: account.isSuccess });
     const unread = useQuery({ ...unreadQuery, enabled: account.isSuccess });
     const access = useQuery({
         queryKey: ['private', 'access'],
@@ -65,6 +70,9 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
     const routes = [
         ['', 'home', House],
         ['/inbox', 'inbox', Inbox],
+        ['/studio', 'studio', Layers],
+        ['/explore', 'explore', Compass],
+        ['/duo', 'duo', Users],
         ['/share', 'share', Link2],
         ['/settings', 'settings', Settings2]
     ] as const;
@@ -99,7 +107,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                     {account.data.profilePublic && (
                         <Link
                             className="app-nav-link"
-                            href={`${base}/profile/${account.data.publicLinkId}`}
+                            href={`/${encodeURIComponent(account.data.publicHandle)}`}
                             prefetch={false}
                         >
                             <UserRound size={20} aria-hidden="true" />
@@ -146,12 +154,15 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                                 name={account.data.displayName || account.data.username}
                                 avatarKey={account.data.avatarKey}
                             />
-                            <span>
+                            <span className="account-label">
                                 <bdi>{account.data.username}</bdi>
                             </span>
                             <span className="sr-only">{t('account')}</span>
                         </summary>
                         <div className="account-popover">
+                            <strong className="account-popover-name">
+                                <bdi>{account.data.username}</bdi>
+                            </strong>
                             <Link href={base + '/app/settings'}>{t('settings')}</Link>
                             {access.data?.canModerate && (
                                 <Link className="mobile-moderation" href={base + '/app/moderation'}>

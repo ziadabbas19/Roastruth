@@ -7,6 +7,7 @@ module.exports = sequelize =>
         {
             id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
             username: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+            publicHandle: { type: DataTypes.TEXT },
             publicLinkId: {
                 type: DataTypes.STRING(36),
                 allowNull: false,

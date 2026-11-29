@@ -86,7 +86,12 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
                     return null;
                 return {
                     ...(await issue(user.id, randomUUID(), new Date(Date.now() + SESSION_MS), transaction)),
-                    profile: { id: user.id, username: user.username, link: `/send/${user.publicLinkId}` }
+                    profile: {
+                        id: user.id,
+                        username: user.username,
+                        link: `/${encodeURIComponent(user.publicHandle)}`,
+                        publicLinkId: user.publicLinkId
+                    }
                 };
             });
         },

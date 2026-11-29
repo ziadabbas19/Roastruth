@@ -13,7 +13,12 @@ async function lookupUsername(sequelize, username) {
 module.exports = function usernameService(sequelize, { User }, limits) {
     async function available(id, username) {
         const match = await lookupUsername(sequelize, username);
-        return !match || match === id;
+        if (match && match !== id) return false;
+        const reserved = await sequelize.query(
+            'SELECT a.owner_id=u.id AND a.generation=u.public_link_id AS owned FROM public_addresses a LEFT JOIN users u ON u.id=$2 WHERE a.key=address_key($1)',
+            { bind: [username, id], type: QueryTypes.SELECT, plain: true }
+        );
+        return !reserved || reserved.owned === true;
     }
     async function change(id, username) {
         if (isReservedUsername(username)) return { status: 'reserved' };

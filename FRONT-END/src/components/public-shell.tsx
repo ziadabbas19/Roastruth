@@ -52,8 +52,8 @@ export function PublicHeader() {
                         >
                             {t('home')}
                         </Link>
-                        <Link href={`/${locale}#features`} onClick={() => setOpen(false)}>
-                            {t('features')}
+                        <Link href={`/${locale}/explore`} onClick={() => setOpen(false)}>
+                            {t('explore')}
                         </Link>
                         <Link href={`/${locale}#workflow`} onClick={() => setOpen(false)}>
                             {t('workflow')}

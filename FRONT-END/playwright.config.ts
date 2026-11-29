@@ -14,7 +14,8 @@ export default defineConfig({
     webServer: {
         command: 'node tests/stack.mjs',
         url: origin + '/en',
-        timeout: 150000,
+        timeout: 300000,
+        stdout: 'pipe',
         reuseExistingServer: false,
         gracefulShutdown: { signal: 'SIGTERM', timeout: 45000 }
     }

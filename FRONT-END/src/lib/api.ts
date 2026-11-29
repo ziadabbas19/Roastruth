@@ -7,6 +7,7 @@ export const socialFields = ['facebookUrl', 'xUrl', 'instagramUrl', 'snapchatUrl
 export type SocialField = (typeof socialFields)[number];
 
 export interface PublicProfile extends Record<SocialField, string | null> {
+    publicHandle: string;
     username: string;
     displayName: string | null;
     bio: string | null;
@@ -45,7 +46,7 @@ export interface PublicAnswer {
 }
 export type PublicAuthor = Pick<
     PublicProfile,
-    'username' | 'displayName' | 'avatarKey' | 'receiveMessages'
+    'username' | 'publicHandle' | 'displayName' | 'avatarKey' | 'receiveMessages'
 > & {
     publicLinkId: string;
 };
@@ -55,6 +56,14 @@ export interface PublicFeed {
     nextCursor: string | null;
 }
 export interface InboxMessage {
+    response?: {
+        prompt: string;
+        question: import('@/features/library/types').Localized;
+        category: import('@/features/library/types').Localized;
+        options: import('@/features/library/types').Question['options'];
+        optionId: string | null;
+        freeText: string | null;
+    };
     id: string;
     content: string;
     createdAt: string;
@@ -64,6 +73,8 @@ export interface InboxMessage {
     publicationRestricted: boolean;
 }
 export interface InboxFilters {
+    type?: 'message' | 'response';
+    prompt?: string;
     folder: 'inbox' | 'archive' | 'all';
     status: 'all' | 'read' | 'unread';
     reply: 'all' | 'unreplied' | 'replied' | 'published' | 'private';
@@ -380,3 +391,6 @@ export const getReport = async (id: string, signal?: AbortSignal) =>
     (await api.get<{ report: ReportDetail }>('/moderation/reports/' + linkPath(id), { signal })).data.report;
 export const decideReport = (id: string, decision: ReportDecision) =>
     api.patch('/moderation/reports/' + linkPath(id), { decision });
+
+export const productApi = api;
+export const publicApi = direct;

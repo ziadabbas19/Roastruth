@@ -1,3 +1,5 @@
+export const brandColor = '#660000';
+
 export const brandLogo = {
     light: '/logo-light.svg',
     dark: '/logo-dark.svg',

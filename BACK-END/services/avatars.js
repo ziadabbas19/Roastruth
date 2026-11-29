@@ -84,7 +84,7 @@ function imageService(sequelize, { User }, storage, policy) {
             await user.update({ ...values, [field]: key }, { transaction });
             return oldKey;
         });
-        if (previous) await storage.remove(previous).catch(cleanupFailure);
+        if (previous) await removeUnreferenced(previous).catch(cleanupFailure);
     }
 
     async function get(where) {
@@ -92,12 +92,16 @@ function imageService(sequelize, { User }, storage, policy) {
         return user ? storage.get(user[field]) : null;
     }
 
+    async function removeUnreferenced(key) {
+        await sequelize.transaction(txOptions, async transaction => {
+            await lockKey(key, transaction);
+            if (!(await User.count({ where: { [field]: key }, transaction }))) await storage.remove(key);
+        });
+    }
+
     async function sweep() {
-        for (const key of await storage.candidates(Date.now() - 86400000)) {
-            await sequelize.transaction(txOptions, async transaction => {
-                await lockKey(key, transaction);
-                if (!(await User.count({ where: { [field]: key }, transaction }))) await storage.remove(key);
-            });
+        for await (const key of storage.candidates(Date.now() - 86400000)) {
+            await removeUnreferenced(key).catch(cleanupFailure);
         }
     }
 

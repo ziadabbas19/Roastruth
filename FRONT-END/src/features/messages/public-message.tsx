@@ -2,15 +2,14 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useLocale, useTranslations, useFormatter } from 'next-intl';
+import { useTranslations, useFormatter } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { MessageSquare, Send, ShieldCheck, Check } from 'lucide-react';
 import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
 
-export default function PublicMessage({ id }: { id: string }) {
+export default function PublicMessage({ id, embedded = false }: { id: string; embedded?: boolean }) {
     const t = useTranslations('send');
     const common = useTranslations('common');
-    const locale = useLocale();
     const format = useFormatter();
     const [content, setContent] = useState('');
     const [invalid, setInvalid] = useState(false);
@@ -22,16 +21,21 @@ export default function PublicMessage({ id }: { id: string }) {
     const paused = profile.data?.receiveMessages === false;
     const count = Array.from(content.trim()).length;
 
+    const Heading = embedded ? 'h2' : 'h1';
     return (
-        <div className="container centered">
+        <div className={embedded ? 'embedded-message' : 'container centered'}>
             <section className="content-panel send-panel">
                 <span className="line-icon">
                     <MessageSquare size={23} />
                 </span>
                 <p className="eyebrow">{t('kicker')}</p>
-                <h1 dir="auto">
-                    {profile.data ? profile.data.displayName || profile.data.username : t('title')}
-                </h1>
+                <Heading dir="auto">
+                    {embedded
+                        ? t('kicker')
+                        : profile.data
+                          ? profile.data.displayName || profile.data.username
+                          : t('title')}
+                </Heading>
                 {message.isSuccess ? (
                     <div role="status" className="notice success-notice">
                         <Check size={22} />
@@ -53,8 +57,11 @@ export default function PublicMessage({ id }: { id: string }) {
                 ) : (
                     <>
                         <p>{t('intro')}</p>
-                        {profile.data && (
-                            <Link href={`/${locale}/profile/${id}`} className="text-link">
+                        {!embedded && profile.data && (
+                            <Link
+                                href={`/${encodeURIComponent(profile.data.publicHandle)}`}
+                                className="text-link"
+                            >
                                 {t('profile')}
                             </Link>
                         )}

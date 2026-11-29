@@ -40,6 +40,9 @@ import {
     type InboxMessage,
     type Reply
 } from '@/lib/api';
+import { label } from '@/features/library/types';
+import { productApi } from '@/lib/api';
+import type { Prompt } from '@/features/studio/card';
 import { inboxKey, unreadKey, unreadQuery, profileQuery } from '@/lib/queries';
 
 type Command = { id: string; read?: boolean; archived?: boolean } | 'all';
@@ -75,6 +78,10 @@ export default function Inbox() {
         action: 'delete' | 'public' | 'private';
     }>();
     const account = useQuery(profileQuery);
+    const prompts = useQuery({
+        queryKey: ['private', 'studio'],
+        queryFn: async () => (await productApi.get<Prompt[]>('/studio/links')).data
+    });
     const unread = useQuery(unreadQuery);
     const query = useInfiniteQuery({
         queryKey: [...inboxKey, filters],
@@ -146,19 +153,19 @@ export default function Inbox() {
                     {t('readAll')}
                 </button>
             </header>
-            <section className="panel inbox-controls">
-                <label className="field inbox-search">
-                    <span className="sr-only">{t('search')}</span>
-                    <Search size={19} aria-hidden="true" />
-                    <input
-                        type="search"
-                        placeholder={t('search')}
-                        value={searchInput}
-                        maxLength={100}
-                        onChange={(event) => setSearchInput(event.target.value)}
-                    />
-                </label>
-                <div className="filters">
+            <section className="inbox-controls inbox-refined">
+                <div className="inbox-bar">
+                    <label className="field inbox-search">
+                        <span className="sr-only">{t('search')}</span>
+                        <Search size={19} aria-hidden="true" />
+                        <input
+                            type="search"
+                            placeholder={t('search')}
+                            value={searchInput}
+                            maxLength={100}
+                            onChange={(event) => setSearchInput(event.target.value)}
+                        />
+                    </label>
                     <label className="field">
                         {t('folder')}
                         <select
@@ -172,47 +179,98 @@ export default function Inbox() {
                             <option value="all">{t('all')}</option>
                         </select>
                     </label>
-                    <label className="field">
-                        {t('state')}
-                        <select
-                            value={filters.status}
-                            onChange={(e) =>
-                                setFilters({ ...filters, status: e.target.value as InboxFilters['status'] })
-                            }
-                        >
-                            <option value="all">{t('allStates')}</option>
-                            <option value="unread">{t('unreadState')}</option>
-                            <option value="read">{t('readState')}</option>
-                        </select>
-                    </label>
-                    <label className="field">
-                        {replyText('filter')}
-                        <select
-                            value={filters.reply}
-                            onChange={(e) =>
-                                setFilters({ ...filters, reply: e.target.value as InboxFilters['reply'] })
-                            }
-                        >
-                            <option value="all">{t('allStates')}</option>
-                            <option value="unreplied">{replyText('unreplied')}</option>
-                            <option value="replied">{replyText('replied')}</option>
-                            <option value="published">{replyText('published')}</option>
-                            <option value="private">{replyText('private')}</option>
-                        </select>
-                    </label>
-                    <label className="field">
-                        {t('sort')}
-                        <select
-                            value={filters.sort}
-                            onChange={(e) =>
-                                setFilters({ ...filters, sort: e.target.value as InboxFilters['sort'] })
-                            }
-                        >
-                            <option value="newest">{t('newest')}</option>
-                            <option value="oldest">{t('oldest')}</option>
-                        </select>
-                    </label>
                 </div>
+                <details className="inbox-advanced">
+                    <summary>{locale === 'ar' ? 'فلاتر أكتر' : 'More filters'}</summary>
+                    <div className="library-controls">
+                        <label>
+                            {locale === 'ar' ? 'نوع الرسالة' : 'Message type'}
+                            <select
+                                value={filters.type || ''}
+                                onChange={(e) =>
+                                    setFilters({
+                                        ...filters,
+                                        type: (e.target.value as InboxFilters['type']) || undefined,
+                                        prompt: undefined
+                                    })
+                                }
+                            >
+                                <option value="">{locale === 'ar' ? 'الكل' : 'All types'}</option>
+                                <option value="message">
+                                    {locale === 'ar' ? 'رسايل' : 'Anonymous messages'}
+                                </option>
+                                <option value="response">
+                                    {locale === 'ar' ? 'إجابات' : 'Question responses'}
+                                </option>
+                            </select>
+                        </label>
+                        <label>
+                            {locale === 'ar' ? 'السؤال' : 'Question'}
+                            <select
+                                value={filters.prompt || ''}
+                                onChange={(e) =>
+                                    setFilters({
+                                        ...filters,
+                                        prompt: e.target.value || undefined,
+                                        type: e.target.value ? 'response' : undefined
+                                    })
+                                }
+                            >
+                                <option value="">{locale === 'ar' ? 'كل الأسئلة' : 'All questions'}</option>
+                                {prompts.data?.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {label(p.snapshot.question, locale)}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    </div>
+                    <div className="filters">
+                        <label className="field">
+                            {t('state')}
+                            <select
+                                value={filters.status}
+                                onChange={(e) =>
+                                    setFilters({
+                                        ...filters,
+                                        status: e.target.value as InboxFilters['status']
+                                    })
+                                }
+                            >
+                                <option value="all">{t('allStates')}</option>
+                                <option value="unread">{t('unreadState')}</option>
+                                <option value="read">{t('readState')}</option>
+                            </select>
+                        </label>
+                        <label className="field">
+                            {replyText('filter')}
+                            <select
+                                value={filters.reply}
+                                onChange={(e) =>
+                                    setFilters({ ...filters, reply: e.target.value as InboxFilters['reply'] })
+                                }
+                            >
+                                <option value="all">{t('allStates')}</option>
+                                <option value="unreplied">{replyText('unreplied')}</option>
+                                <option value="replied">{replyText('replied')}</option>
+                                <option value="published">{replyText('published')}</option>
+                                <option value="private">{replyText('private')}</option>
+                            </select>
+                        </label>
+                        <label className="field">
+                            {t('sort')}
+                            <select
+                                value={filters.sort}
+                                onChange={(e) =>
+                                    setFilters({ ...filters, sort: e.target.value as InboxFilters['sort'] })
+                                }
+                            >
+                                <option value="newest">{t('newest')}</option>
+                                <option value="oldest">{t('oldest')}</option>
+                            </select>
+                        </label>
+                    </div>
+                </details>
             </section>
             {unread.isError && <Failure error={unread.error} retry={() => void unread.refetch()} />}
             {change.isError && <Failure error={change.error} />}
@@ -309,8 +367,24 @@ export default function Inbox() {
                                         </button>
                                     </MessageMenu>
                                 </header>
+                                {message.response && (
+                                    <div>
+                                        <small className="prompt-label">
+                                            {label(message.response.category, locale)}
+                                        </small>
+                                        <h3>{label(message.response.question, locale)}</h3>
+                                    </div>
+                                )}
                                 <p className="message-content" dir="auto">
-                                    {message.content}
+                                    {message.response
+                                        ? message.response.freeText ||
+                                          label(
+                                              message.response.options.find(
+                                                  (o) => o.id === message.response?.optionId
+                                              )?.label || {},
+                                              locale
+                                          )
+                                        : message.content}
                                 </p>
                                 {message.reply ? (
                                     <div className="qa-answer">

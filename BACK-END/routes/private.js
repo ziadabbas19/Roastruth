@@ -25,7 +25,9 @@ module.exports = function privateRoutes(messaging, moderation, security, feature
         res.json({ count: await messaging.unreadCount(res.locals.userId) });
     });
     router.post('/messages/read-all', async (req, res) => {
-        res.json({ updated: await messaging.readAll(res.locals.userId) });
+        const updated = await messaging.readAll(res.locals.userId);
+        req.app.locals.events?.emit('inbox', res.locals.userId, 'count');
+        res.json({ updated });
     });
     router.patch(
         '/messages/:id',
@@ -34,11 +36,13 @@ module.exports = function privateRoutes(messaging, moderation, security, feature
         async (req, res) => {
             const message = await messaging.updateMessage(res.locals.userId, req.params.id, req.body);
             if (!message) return missing(res);
+            req.app.locals.events?.emit('inbox', res.locals.userId, 'count');
             res.json({ message });
         }
     );
     router.delete('/messages/:id', validate(messageId, 'params'), async (req, res) => {
         if (!(await messaging.deleteMessage(res.locals.userId, req.params.id))) return missing(res);
+        req.app.locals.events?.emit('inbox', res.locals.userId, 'count');
         res.sendStatus(204);
     });
     router.post(

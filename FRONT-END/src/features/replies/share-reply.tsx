@@ -8,6 +8,7 @@ import { Modal } from '@/components/modal';
 import { Confirm } from '@/components/confirm';
 import { platforms, SocialIcon } from '@/components/social-icon';
 import { Loading } from '@/components/feedback';
+import { usePublicOrigin } from '@/components/providers';
 import { renderCard, type ImageOptions } from './card-image';
 import {
     contrastingInk,
@@ -35,7 +36,7 @@ export function ShareReply({
 }: {
     question: string;
     answer: string;
-    profile: { username: string; displayName: string | null; publicLinkId: string };
+    profile: { username: string; displayName: string | null; publicLinkId: string; publicHandle: string };
     avatar?: string;
     publicId: string | null;
     onClose: () => void;
@@ -44,6 +45,7 @@ export function ShareReply({
     const reply = useTranslations('reply');
     const common = useTranslations('common');
     const locale = useLocale();
+    const origin = usePublicOrigin();
     const [size, setSize] = useState<ImageSize>('square');
     const [template, setTemplate] = useState<CardTemplate>('signature');
     const [palette, setPalette] = useState<PaletteName>();
@@ -68,8 +70,7 @@ export function ShareReply({
         file?: File;
         url?: string;
     }>();
-    const origin = window.location.origin;
-    const messagingUrl = `${origin}/${locale}/send/${profile.publicLinkId}`;
+    const messagingUrl = `${origin}/${encodeURIComponent(profile.publicHandle)}`;
     const publicUrl = publicId ? `${origin}/${locale}/reply/${publicId}` : null;
     const activePalette = palette ?? templates[template].palette;
     const { background, accent, ink } = { ...palettes[activePalette], ...custom };

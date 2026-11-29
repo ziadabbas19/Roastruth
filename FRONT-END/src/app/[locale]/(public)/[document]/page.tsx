@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
+import { localizedAlternates } from '@/lib/site';
 
 type Props = { params: Promise<{ locale: string; document: string }> };
 async function resolve(params: Props['params']) {
@@ -20,7 +21,12 @@ async function resolve(params: Props['params']) {
 }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const page = await resolve(params);
-    return { title: page.title, description: page.copy[0] };
+    const { locale, document } = await params;
+    return {
+        title: page.title,
+        description: page.copy[0],
+        alternates: localizedAlternates(locale, `/${document}`)
+    };
 }
 export default async function Document({ params }: Props) {
     const page = await resolve(params);

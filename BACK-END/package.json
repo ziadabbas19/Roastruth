@@ -9,8 +9,10 @@
     "scripts": {
         "start": "node server.js",
         "dev": "nodemon server.js",
-        "test": "node --test test/messaging.test.js",
+        "test": "node --test test/messaging.test.js test/r2.test.js",
         "test:postgres": "node --test test/postgres.test.js",
+        "questions:import": "node scripts/import-questions.js",
+        "media:migrate": "node scripts/migrate-media.js",
         "db:migrate": "sequelize-cli db:migrate",
         "db:status": "sequelize-cli db:migrate:status",
         "db:rollback": "sequelize-cli db:migrate:undo",
@@ -22,6 +24,7 @@
     "author": "Ziad Abbas",
     "license": "ISC",
     "dependencies": {
+        "@aws-sdk/client-s3": "^3.1179.0",
         "bcryptjs": "^3.0.2",
         "cors": "^2.8.6",
         "dotenv": "^17.2.0",
@@ -33,7 +36,8 @@
         "pg": "^8.23.1",
         "sequelize": "^6.37.8",
         "sequelize-cli": "^6.6.5",
-        "sharp": "^0.35.5"
+        "sharp": "^0.35.5",
+        "socket.io": "^4.8.4"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

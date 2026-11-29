@@ -13,6 +13,9 @@ module.exports = function authMiddleware(auth, config) {
     }
 
     return {
+        user: req => auth.authenticate(read(req, access)),
+        getGuest: req => read(req, prefix + 'rt_duo'),
+        setGuest: (res, token) => res.cookie(prefix + 'rt_duo', token, { ...cookie, maxAge: 86400000 }),
         noStore(req, res, next) {
             res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
             next();

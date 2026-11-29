@@ -1,13 +1,14 @@
 const fs = require('node:fs/promises');
-const { O_RDONLY, O_NOFOLLOW } = require('node:fs').constants;
+const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = require('node:fs').constants;
 const path = require('node:path');
 
 const keyPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const isMediaKey = key => typeof key === 'string' && key.length === 36 && keyPattern.test(key);
 
 function localAvatars(directory, kind = 'avatar') {
     const filenamePrefix = `roastruth-${kind}-`;
     function filename(key) {
-        if (!keyPattern.test(key)) throw new Error('Invalid avatar storage key.');
+        if (!isMediaKey(key)) throw new Error('Invalid profile media storage key.');
         return path.join(directory, filenamePrefix + key + '.webp');
     }
     return {
@@ -23,9 +24,9 @@ function localAvatars(directory, kind = 'avatar') {
         },
         async get(key) {
             try {
-                const file = await fs.open(filename(key), O_RDONLY | O_NOFOLLOW);
+                const file = await fs.open(filename(key), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
                 try {
-                    return await file.readFile();
+                    return (await file.stat()).isFile() ? await file.readFile() : null;
                 } finally {
                     await file.close();
                 }
@@ -37,29 +38,28 @@ function localAvatars(directory, kind = 'avatar') {
         async remove(key) {
             await fs.rm(filename(key), { force: true });
         },
-        async candidates(olderThan) {
+        async *candidates(olderThan) {
             let files;
             try {
-                files = await fs.readdir(directory, { withFileTypes: true });
+                files = await fs.opendir(directory);
             } catch (error) {
-                if (error.code === 'ENOENT') return [];
+                if (error.code === 'ENOENT') return;
                 throw error;
             }
-            const candidates = [];
-            for (const file of files) {
+            for await (const file of files) {
                 if (!file.isFile() || !file.name.startsWith(filenamePrefix) || !file.name.endsWith('.webp'))
                     continue;
                 const key = file.name.slice(filenamePrefix.length, -5);
-                if (!keyPattern.test(key)) continue;
+                if (!isMediaKey(key)) continue;
                 const metadata = await fs.lstat(filename(key)).catch(error => {
                     if (error.code !== 'ENOENT') throw error;
                     return null;
                 });
-                if (metadata?.isFile() && metadata.mtimeMs < olderThan) candidates.push(key);
+                if (metadata?.isFile() && metadata.mtimeMs < olderThan) yield key;
             }
-            return candidates;
         }
     };
 }
 
 module.exports = localAvatars;
+module.exports.isMediaKey = isMediaKey;

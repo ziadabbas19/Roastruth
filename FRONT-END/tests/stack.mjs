@@ -26,15 +26,18 @@ let next;
 let closing;
 async function shutdown() {
     closing ||= (async () => {
+        if (httpBackend) {
+            await httpBackend.stop();
+            httpBackend = undefined;
+        }
         if (next && next.exitCode === null && next.signalCode === null) {
             const exit = once(next, 'exit');
             next.kill('SIGTERM');
             await exit;
         }
         try {
-            if (httpBackend) await httpBackend.stop();
-        } finally {
             if (databaseStarted) await exec('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop'], { env });
+        } finally {
             await rm(fixturePath, { force: true });
             await rm(cluster, { recursive: true, force: true });
         }

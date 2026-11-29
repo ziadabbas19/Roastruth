@@ -5,12 +5,13 @@ import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import '@fontsource-variable/alexandria';
 import '../styles.css';
+import '../refinement.css';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
 import { isLocale } from '@/i18n/locales';
 import Providers from '@/components/providers';
 import { brandIcons } from '@/lib/brand-assets';
-import { publicOrigin } from '@/lib/public-data';
+import { publicOrigin } from '@/lib/site';
 
 export async function generateMetadata({
     params
@@ -40,7 +41,7 @@ export const viewport: Viewport = {
     width: 'device-width',
     initialScale: 1,
     viewportFit: 'cover',
-    themeColor: '#F5F8FF'
+    themeColor: '#F7F2E9'
 };
 
 export default async function LocaleLayout({
@@ -66,7 +67,7 @@ export default async function LocaleLayout({
                 <a className="skip-link" href="#main">
                     {messages.nav.skip}
                 </a>
-                <Providers locale={locale} messages={messages} nonce={nonce}>
+                <Providers locale={locale} messages={messages} nonce={nonce} origin={publicOrigin()}>
                     {children}
                 </Providers>
             </body>

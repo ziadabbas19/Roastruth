@@ -1,12 +1,7 @@
 import type { NextConfig } from 'next';
+import { backendOrigin } from './src/lib/backend-origin';
 
-const api = process.env.BACKEND_API_URL;
-if (api) {
-    const url = new URL(api);
-    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== api) {
-        throw new Error('BACKEND_API_URL must be an HTTP(S) origin.');
-    }
-}
+const api = backendOrigin();
 
 const config: NextConfig = {
     distDir: process.env.ROASTRUTH_E2E_BUILD === '1' ? 'build/playwright/next' : '.next',
@@ -14,8 +9,7 @@ const config: NextConfig = {
     devIndicators: false,
     typedRoutes: false,
     async rewrites() {
-        if (!api && process.env.NODE_ENV === 'production') return [];
-        return [{ source: '/api/:path*', destination: (api || 'http://127.0.0.1:9000') + '/api/:path*' }];
+        return api ? [{ source: '/api/:path*', destination: api + '/api/:path*' }] : [];
     },
     async headers() {
         const privateHeaders = [
@@ -31,13 +25,19 @@ const config: NextConfig = {
                     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }
                 ]
             },
-            ...['app/:path*', 'login', 'register'].map((path) => ({
-                source: '/:locale/' + path,
-                headers: privateHeaders
-            })),
+            ...['app/:path*', 'duo/:path*', 'people/:path*', 'card/:path*', 'login', 'register'].map(
+                (path) => ({
+                    source: '/:locale/' + path,
+                    headers: privateHeaders
+                })
+            ),
             ...['profile/:path*', 'reply/:path*'].map((path) => ({
                 source: '/:locale/' + path,
                 headers: privateHeaders
+            })),
+            ...['/duo/:path*', '/:locale/duo/:path*'].map((source) => ({
+                source,
+                headers: [...privateHeaders, { key: 'Referrer-Policy', value: 'no-referrer' }]
             })),
             { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] }
         ];

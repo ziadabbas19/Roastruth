@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { rootCertificates } = require('node:tls');
 const { promisify } = require('node:util');
+const { once } = require('node:events');
 const { Client } = require('pg');
 const { Sequelize } = require('sequelize');
 const jwt = require('jsonwebtoken');
@@ -14,6 +15,11 @@ const databaseConfig = require('../config/database');
 const connectToDB = require('../config/connectToDB');
 const defineModels = require('../models');
 const startServer = require('../server');
+const createApp = require('../app');
+const { avatarService, coverService } = require('../services/avatars');
+const r2Storage = require('../storage/r2');
+const localAvatars = require('../storage/avatars');
+const migrateMedia = require('../scripts/migrate-media');
 
 const exec = promisify(execFile);
 const root = path.resolve(__dirname, '..');
@@ -229,7 +235,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
     await t.test(
         'schema rollback preserves populated tables; unseed and round-trip migration succeed',
         async () => {
-            for (let index = 0; index < 5; index++) await cli('db:migrate:undo');
+            for (let index = 0; index < 9; index++) await cli('db:migrate:undo');
             await assert.rejects(cli('db:migrate:undo'), /Foundation rollback requires empty tables/);
             assert.equal(await Message.count(), 1);
             await cli('db:seed:undo:all');
@@ -314,8 +320,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
                 400
             );
             member = await login({ email: 'member@example.test' });
-            const { link } = member;
-            const publicId = link.split('/').pop();
+            assert.equal(member.link, '/Member');
+            const publicId = member.publicLinkId;
             const other = await User.create({ username: 'Other Member' });
             const content = 'A private message ' + String.fromCodePoint(0x1f642);
             assert.equal((await post('/api/messaged/' + publicId, { content })).status, 201);
@@ -560,7 +566,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
 
     await t.test('profile privacy, reception toggle and link rotation apply immediately', async () => {
         const account = await login({ username: 'Member' });
-        const original = account.link.split('/').pop();
+        const original = account.publicLinkId;
         const privatePath = '/api/me/profile';
         const publicPath = '/api/users/';
         const send = id =>
@@ -585,6 +591,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
         const visible = await request(publicPath + original);
         assert.deepEqual((await visible.json()).profile, {
             username: 'Member',
+            publicHandle: 'Member',
             displayName: 'Member display',
             bio: 'Brief profile',
             receiveMessages: false,
@@ -1128,4 +1135,190 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 120000 }, asyn
             assert.deepEqual(await (await as(owner, '/api/me/access')).json(), { canModerate: false });
         }
     );
+
+    const objects = new Map();
+    const removed = [];
+    let failedPut = false;
+    let failedDelete = false;
+    let failedGet = false;
+    const remote = r2Storage(
+        { bucket: 'isolated-test' },
+        {
+            async send(command) {
+                const { Key, Body, Prefix, ContinuationToken, IfNoneMatch } = command.input;
+                switch (command.constructor.name) {
+                    case 'PutObjectCommand':
+                        if (failedPut) throw new Error('storage unavailable');
+                        if (IfNoneMatch === '*' && objects.has(Key)) {
+                            throw Object.assign(new Error(), { name: 'PreconditionFailed' });
+                        }
+                        objects.set(Key, Body);
+                        return {};
+                    case 'GetObjectCommand':
+                        if (failedGet) throw new Error('storage unavailable');
+                        if (!objects.has(Key)) throw Object.assign(new Error(), { name: 'NoSuchKey' });
+                        return { Body: { transformToByteArray: async () => objects.get(Key) } };
+                    case 'DeleteObjectCommand':
+                        if (failedDelete) throw new Error('storage unavailable');
+                        removed.push(Key);
+                        objects.delete(Key);
+                        return {};
+                    case 'ListObjectsV2Command': {
+                        const keys = [...objects.keys()].filter(key => key.startsWith(Prefix)).sort();
+                        const next = keys.find(key => !ContinuationToken || key > ContinuationToken);
+                        return next
+                            ? {
+                                  Contents: [{ Key: next, LastModified: new Date(0) }],
+                                  IsTruncated: true,
+                                  NextContinuationToken: next
+                              }
+                            : {};
+                    }
+                    default:
+                        throw new Error('Unexpected storage command.');
+                }
+            }
+        }
+    );
+
+    await t.test('R2 media routes enforce privacy and keep the active object on storage failure', async t => {
+        const avatars = avatarService(db, { User }, remote.avatar);
+        const covers = coverService(db, { User }, remote.cover);
+        const server = createApp({ ...backend, avatars, covers }).listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => new Promise(resolve => server.close(resolve)));
+        const owner = ownerAccount;
+        const base = `http://127.0.0.1:${server.address().port}`;
+        const requestMedia = (route, account, method = 'GET', body, contentType = 'application/json') =>
+            fetch(base + route, {
+                method,
+                headers: {
+                    cookie: account?.cookies || '',
+                    'X-Roastruth-Request': '1',
+                    ...(body && { 'Content-Type': contentType })
+                },
+                body
+            });
+        const media = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#660000' } })
+            .png()
+            .toBuffer();
+        const upload = kind => requestMedia(`${me}/${kind}`, owner, 'POST', media, 'image/png');
+        const profile = async () => (await (await requestMedia(me, owner)).json()).profile;
+
+        const first = await upload('avatar');
+        assert.equal(first.status, 200);
+        const { profile: current } = await first.json();
+        const { avatarKey, publicLinkId } = current;
+        const privatePath = `${me}/avatar/${avatarKey}`;
+        const publicPath = `/api/users/${publicLinkId}/avatar/${avatarKey}`;
+        assert.equal((await requestMedia(privatePath)).status, 401);
+        assert.equal((await requestMedia(privatePath, secondAccount)).status, 404);
+        await requestMedia(me, owner, 'PATCH', JSON.stringify({ profilePublic: false }));
+        failedGet = true;
+        assert.equal((await requestMedia(publicPath)).status, 404);
+        assert.equal((await requestMedia(privatePath, secondAccount)).status, 404);
+        const failed = await requestMedia(privatePath, owner);
+        assert.equal(failed.status, 500);
+        assert.deepEqual(await failed.json(), { error: 'Something went wrong.' });
+        failedGet = false;
+
+        failedPut = true;
+        assert.equal((await upload('avatar')).status, 500);
+        failedPut = false;
+        assert.equal((await profile()).avatarKey, avatarKey);
+        assert.equal((await requestMedia(privatePath, owner)).status, 200);
+        await requestMedia(me, owner, 'PATCH', JSON.stringify({ profilePublic: true }));
+        const publicResponse = await requestMedia(publicPath);
+        assert.equal(publicResponse.status, 200);
+        assert.equal(publicResponse.headers.get('content-type'), 'image/webp');
+        assert.match(publicResponse.headers.get('cache-control'), /no-store/);
+
+        const replacements = await Promise.all([upload('avatar'), upload('avatar')]);
+        assert.deepEqual(
+            replacements.map(response => response.status),
+            [200, 200]
+        );
+        const winner = (await profile()).avatarKey;
+        assert.notEqual(winner, avatarKey);
+        assert.equal((await requestMedia(publicPath)).status, 404);
+        assert.deepEqual([...objects.keys()], [`avatars/${winner}.webp`]);
+
+        assert.equal((await upload('cover')).status, 200);
+        const { coverKey } = await profile();
+        const publicCover = `/api/users/${publicLinkId}/cover/${coverKey}`;
+        assert.equal((await requestMedia(publicCover)).status, 200);
+        failedDelete = true;
+        assert.equal((await requestMedia(`${me}/cover`, owner, 'DELETE')).status, 200);
+        assert.equal((await requestMedia(publicCover)).status, 404);
+        assert.equal(objects.has(`covers/${coverKey}.webp`), true);
+        failedDelete = false;
+        const orphan = randomUUID();
+        objects.set(`avatars/${orphan}.webp`, media);
+        await Promise.all([avatars.sweep(), avatars.sweep(), covers.sweep()]);
+        assert.deepEqual([...objects.keys()], [`avatars/${winner}.webp`]);
+        assert.ok(removed.includes(`covers/${coverKey}.webp`));
+        assert.ok(removed.includes(`avatars/${orphan}.webp`));
+        assert.ok(!removed.includes(`avatars/${winner}.webp`));
+        assert.equal((await requestMedia(`${me}/avatar`, owner, 'DELETE')).status, 200);
+        assert.equal(objects.size, 0);
+    });
+
+    await t.test(
+        'media migration copies referenced files only and verifies repeated runs without overwrites',
+        async () => {
+            const sources = {
+                avatar: localAvatars(env.ROASTRUTH_AVATAR_DIRECTORY),
+                cover: localAvatars(env.ROASTRUTH_COVER_DIRECTORY, 'cover')
+            };
+            const avatarKey = randomUUID();
+            const coverKey = randomUUID();
+            const orphan = randomUUID();
+            const avatar = Buffer.from('fixture avatar');
+            const cover = Buffer.from('fixture cover');
+            await sources.avatar.put(avatarKey, avatar);
+            await sources.avatar.put(orphan, avatar);
+            await User.update({ avatarKey, coverKey }, { where: { id: ownerAccount.id } });
+            const dry = await migrateMedia(db, sources, null, 'dry-run');
+            assert.equal(dry.avatar.readable, 1);
+            assert.equal(dry.cover.missing, 1);
+            assert.equal(objects.size, 0);
+            await sources.cover.put(coverKey, cover);
+            const missing = await migrateMedia(db, sources, remote, 'verify');
+            assert.equal(missing.avatar.missing, 1);
+            assert.equal(missing.cover.missing, 1);
+            assert.equal(objects.size, 0);
+            const copied = await migrateMedia(db, sources, remote, 'copy');
+            assert.deepEqual([copied.avatar.copied, copied.cover.copied], [1, 1]);
+            assert.deepEqual([copied.avatar.verified, copied.cover.verified], [1, 1]);
+            assert.deepEqual(
+                objects,
+                new Map([
+                    [`avatars/${avatarKey}.webp`, avatar],
+                    [`covers/${coverKey}.webp`, cover]
+                ])
+            );
+            const rerun = await migrateMedia(db, sources, remote, 'copy');
+            assert.deepEqual([rerun.avatar.copied, rerun.cover.copied], [0, 0]);
+            assert.deepEqual([rerun.avatar.verified, rerun.cover.verified], [1, 1]);
+            const verified = await migrateMedia(db, sources, remote, 'verify');
+            assert.deepEqual([verified.avatar.verified, verified.cover.verified], [1, 1]);
+            const conflict = Buffer.from('existing different bytes');
+            objects.set(`covers/${coverKey}.webp`, conflict);
+            const mismatch = await migrateMedia(db, sources, remote, 'copy');
+            assert.equal(mismatch.cover.different, 1);
+            assert.deepEqual(objects.get(`covers/${coverKey}.webp`), conflict);
+            assert.deepEqual(await sources.avatar.get(avatarKey), avatar);
+            assert.deepEqual(await sources.cover.get(coverKey), cover);
+            const account = await User.findByPk(ownerAccount.id);
+            assert.deepEqual([account.avatarKey, account.coverKey], [avatarKey, coverKey]);
+            await assert.rejects(
+                exec(process.execPath, ['scripts/migrate-media.js', '--copy'], {
+                    cwd: root,
+                    env: { NODE_ENV: 'production' }
+                }),
+                { code: 1 }
+            );
+        }
+    );
+    await require('./product-integration')(t, db, backend, User);
 });

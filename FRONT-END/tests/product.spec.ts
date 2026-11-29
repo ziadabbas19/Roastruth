@@ -20,7 +20,10 @@ async function registerAndSignIn(page: Page, username: string) {
     await expect(page.getByRole('heading', { name: new RegExp(username) })).toBeVisible();
 }
 
-test('landing supports persistent themes, keyboard access, Arabic RTL and mobile width', async ({ page }) => {
+test('landing supports persistent themes, keyboard access, Arabic RTL and mobile width', async ({
+    page,
+    baseURL
+}) => {
     const violations: string[] = [];
     page.on('console', (message) => {
         if (message.type() === 'error' && message.text().includes('Content Security Policy'))
@@ -29,12 +32,12 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
     const response = await page.goto('/en');
     expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(response?.headers()['content-security-policy']).not.toContain("'unsafe-inline'");
-    await expect(page.getByRole('heading', { name: /Get real messages/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Anonymous messages/, level: 1 })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('landing-desktop.png'), fullPage: true });
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
-    await page.locator('.hero-topic').click();
-    const themes = page.getByRole('combobox', { name: 'Appearance' });
+    await page.locator('.hero-description').click();
+    const themes = page.locator('.appearance-picker:visible summary');
     const header = page.locator('.public-header');
     const lightLogo = header.locator('.brand-logo-light');
     const darkLogo = header.locator('.brand-logo-dark');
@@ -42,7 +45,8 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
     await expect(darkLogo).toHaveAttribute('src', '/logo-navbar-dark.svg');
     await expect(page.locator('.public-footer .brand-logo-light')).toHaveAttribute('src', '/logo-light.svg');
     for (const mode of ['light', 'dark', 'black']) {
-        await themes.selectOption(mode);
+        await themes.click();
+        await page.locator(`.appearance-list:visible [data-mode=${mode}]`).click();
         await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
         await expect(mode === 'light' ? lightLogo : darkLogo).toBeVisible();
         await expect(mode === 'light' ? darkLogo : lightLogo).toBeHidden();
@@ -57,7 +61,8 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'black');
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await expect(page.locator('.art-bubble-primary')).toHaveCSS('animation-name', 'none');
-    await themes.selectOption('system');
+    await themes.click();
+    await page.locator('.appearance-list:visible [data-mode=system]').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(darkLogo).toBeVisible();
     await page.emulateMedia({ colorScheme: 'light' });
@@ -81,7 +86,11 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
         '/apple-touch-icon.png'
     );
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/icon-512\.png$/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', baseURL + '/en');
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', baseURL + '/en');
+    await expect(page.locator('link[hreflang="ar"]')).toHaveAttribute('href', baseURL + '/ar');
     const manifest = await (await page.request.get('/manifest.webmanifest')).json();
+    expect(manifest).toMatchObject({ id: '/', scope: '/', start_url: '/', theme_color: '#660000' });
     expect(manifest.icons.map((icon: { src: string }) => icon.src)).toEqual([
         '/app-icon.svg',
         '/icon-192.png',
@@ -102,14 +111,15 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
     await header.getByRole('link', { name: 'العربية' }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.getByRole('heading', { name: /استقبل رسائل حقيقية/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /رسايل من غير اسم/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: test.info().outputPath('landing-mobile-ar.png'), fullPage: true });
     const mobileMenu = header.locator('.public-menu-toggle');
-    const mobileTheme = header.getByRole('combobox');
+    const mobileTheme = header.locator('.appearance-picker summary');
     for (const mode of ['dark', 'black', 'system']) {
         await mobileMenu.click();
-        await mobileTheme.selectOption(mode);
+        await mobileTheme.click();
+        await header.locator(`[data-mode=${mode}]`).click();
         await expect(page.locator('html')).toHaveAttribute('data-theme', mode === 'system' ? 'light' : mode);
         await mobileMenu.click();
         if (mode !== 'system') {
@@ -128,7 +138,8 @@ test('landing supports persistent themes, keyboard access, Arabic RTL and mobile
 
 test('a real anonymous message can be received, archived, restored and deleted', async ({
     page,
-    browser
+    browser,
+    baseURL
 }) => {
     test.setTimeout(45000);
     await page.goto('/en/app/inbox');
@@ -137,14 +148,16 @@ test('a real anonymous message can be received, archived, restored and deleted',
     await registerAndSignIn(page, 'InboxMember');
     await expect(page.locator('.app-sidebar .brand-logo-light')).toBeVisible();
     await page.getByRole('link', { name: 'Share link', exact: true }).first().click();
-    const link = await page.getByRole('link', { name: /^\/send\// }).getAttribute('href');
-    expect(link).toMatch(/^\/send\//);
+    const shareLink = page.locator('.share-url');
+    const link = new URL((await shareLink.getAttribute('href'))!);
+    expect(link.origin).toBe(baseURL);
+    expect(link.pathname).toBe('/InboxMember');
     await page.getByRole('button', { name: 'QR code', exact: true }).click();
     await expect(page.getByRole('img', { name: 'QR code for your public messaging link' })).toBeVisible();
     const guest = await browser.newContext();
     const sender = await guest.newPage();
     try {
-        await sender.goto(link!);
+        await sender.goto(link.href);
         await expect(sender.locator('.public-header .brand-logo-light')).toBeVisible();
         await expect(sender.locator('meta[property="og:image"]')).toHaveAttribute(
             'content',
@@ -205,12 +218,10 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await expect(page.getByRole('link', { name: 'Open public profile' })).toBeVisible();
         await page.getByRole('button', { name: 'Replace link', exact: true }).click();
         await page.getByRole('dialog').getByRole('button', { name: 'Replace link', exact: true }).click();
-        await expect(page.getByRole('link', { name: /^\/send\// })).not.toHaveAttribute('href', link!);
+        await expect(shareLink).not.toHaveAttribute('href', link.href);
 
-        await sender.goto(link!);
-        await sender.getByLabel('Your message').fill('Old link is unavailable');
-        await sender.getByRole('button', { name: 'Send message' }).click();
-        await expect(sender.getByRole('alert').filter({ hasText: 'unavailable' })).toBeVisible();
+        await sender.goto(link.href);
+        expect((await sender.request.get(link.href)).status()).toBe(404);
         await page.goto('/en/app/moderation');
         await expect(page.getByText('Moderator access is required.')).toBeVisible();
         await test.step('a moderator can review the snapshot after inbox deletion', () =>
@@ -336,10 +347,11 @@ test('private and published replies, sharing, avatar and profile customization w
         await expect(share.getByRole('radio', { name: 'Story', exact: true })).toBeChecked();
         await expectPng(page, share.getByRole('link', { name: 'Download PNG' }), 1080, 1920);
         await share.getByRole('button', { name: 'Close', exact: true }).click();
-        const appearance = page.getByRole('combobox', { name: 'Appearance' });
+        const appearance = page.locator('.appearance-picker:visible summary');
         for (const mode of ['dark', 'black', 'system', 'light']) {
             if (mode === 'system') await page.emulateMedia({ colorScheme: 'dark' });
-            await appearance.selectOption(mode);
+            await appearance.click();
+            await page.locator(`.appearance-list:visible [data-mode=${mode}]`).click();
             await expect(page.locator('html')).toHaveAttribute(
                 'data-theme',
                 mode === 'system' ? 'dark' : mode
@@ -608,13 +620,13 @@ declare global {
 async function verifyStudioTemplates(studio: ReturnType<Page['getByRole']>) {
     const designs = studio.getByRole('group', { name: 'Template' });
     const formats = studio.getByRole('group', { name: 'Image format' });
-    await expect(designs.locator('img')).toHaveCount(6);
+    await expect(designs.locator('img')).toHaveCount(12);
     await studio.locator('summary').filter({ hasText: 'Color palettes' }).click();
     const palette = studio.getByRole('group', { name: 'Color palettes' });
     await palette.getByText('Paper', { exact: true }).click();
-    await palette.getByText('Cobalt', { exact: true }).click();
+    await palette.getByText('Burgundy', { exact: true }).click();
     await studio.getByText('Custom colors', { exact: true }).click();
-    await studio.getByLabel('Text', { exact: true }).fill('#101e43');
+    await studio.getByLabel('Text', { exact: true }).fill('#301218');
     await expect(studio.getByText(/higher-contrast text color/)).toBeVisible();
     await studio.getByRole('button', { name: 'Reset colors' }).click();
     // Keep one palette for each comparison so the hashes verify differences in composition.
@@ -683,17 +695,17 @@ async function expectBrandPixels(
             const context = canvas.getContext('2d')!;
             context.drawImage(image, -region.x, -region.y);
             const pixels = context.getImageData(0, 0, region.width, region.height).data;
-            let blue = 0;
+            let burgundy = 0;
             let white = 0;
             for (let index = 0; index < pixels.length; index += 4) {
                 const [r, g, b] = pixels.subarray(index, index + 3);
-                if (r < 20 && g >= 85 && g <= 125 && b > 220) blue++;
-                if (r > 230 && g > 230 && b > 230) white++;
+                if (r >= 98 && r <= 107 && g <= 8 && b <= 8) burgundy++;
+                if (Math.abs(r - 245) < 6 && Math.abs(g - 237) < 6 && Math.abs(b - 227) < 6) white++;
             }
-            return { blue, white };
+            return { burgundy, white };
         },
         { imageUrl: 'data:image/png;base64,' + png.toString('base64'), region }
     );
-    expect(colors.blue).toBeGreaterThan(35);
+    expect(colors.burgundy).toBeGreaterThan(35);
     expect(colors.white).toBeGreaterThan(500);
 }

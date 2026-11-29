@@ -12,15 +12,15 @@ async function startServer(env = process.env) {
 
     const { close, ...services } = await connectToDB(env);
     try {
-        const server = createApp(services).listen(port, env.HOST);
+        const server = require('node:http').createServer(createApp(services));
+        const stopRealtime = require('./services/realtime')(server, services);
+        server.listen(port, env.HOST);
         await once(server, 'listening');
         return {
             server,
             async stop() {
                 try {
-                    await new Promise((resolve, reject) =>
-                        server.close(error => (error ? reject(error) : resolve()))
-                    );
+                    await stopRealtime();
                 } finally {
                     await close();
                 }
@@ -50,7 +50,7 @@ if (require.main === module) {
             process.on('SIGINT', shutdown);
         })
         .catch(() => {
-            console.error('Server startup failed. Check server and database configuration.');
+            console.error('Server startup failed. Check server, database, and media storage configuration.');
             process.exitCode = 1;
         });
 }

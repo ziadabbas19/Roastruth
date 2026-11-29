@@ -7,6 +7,9 @@ export default function robots(): MetadataRoute.Robots {
             allow: '/',
             disallow: [
                 '/api/',
+                '/duo/',
+                '/en/duo/',
+                '/ar/duo/',
                 '/en/app',
                 '/ar/app',
                 '/en/login',

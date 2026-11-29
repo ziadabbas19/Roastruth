@@ -5,15 +5,25 @@ import { useQuery } from '@tanstack/react-query';
 import { Pencil, Share2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { usePublicOrigin } from '@/components/providers';
 import { profileQuery } from '@/lib/queries';
 
-export function ProfileActions({ linkId, mayOwn }: { linkId: string; mayOwn: boolean }) {
+export function ProfileActions({
+    linkId,
+    mayOwn,
+    handle
+}: {
+    handle: string;
+    linkId: string;
+    mayOwn: boolean;
+}) {
     const t = useTranslations('covers');
     const common = useTranslations('common');
     const locale = useLocale();
+    const origin = usePublicOrigin();
     const owner = useQuery({ ...profileQuery, enabled: mayOwn, retry: false });
     async function share() {
-        const url = new URL(`/${locale}/profile/${linkId}`, window.location.origin).href;
+        const url = new URL(`/${encodeURIComponent(handle)}`, origin).href;
         try {
             if (navigator.share && (!navigator.canShare || navigator.canShare({ url }))) {
                 await navigator.share({ url });

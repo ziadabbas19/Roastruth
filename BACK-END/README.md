@@ -51,7 +51,6 @@ The username availability and update operations use `/api/me/profile/username`. 
 | `DISPLAY_NAME_MAX_LENGTH`       | 50 Unicode code points. Maximum 80.                        |
 | `BIO_MAX_LENGTH`                | 160 Unicode code points. Maximum 500.                      |
 | `USERNAME_CHANGE_COOLDOWN_DAYS` | 30 days after each change. Maximum 365.                    |
-| `ROASTRUTH_AVATAR_DIRECTORY`    | `BACK-END/.cache/avatars` in development and production.   |
 
 Profile links for Facebook, X, Instagram and Snapchat require HTTPS, an allowlisted hostname, and a supported profile path. The optional website requires an HTTPS URL without credentials. Account-provided links open in the visitor's browser. The backend never requests their contents.
 
@@ -59,9 +58,37 @@ Profile links for Facebook, X, Instagram and Snapchat require HTTPS, an allowlis
 
 The owner may upload raw JPEG, PNG or WebP up to 5 MiB. Sharp checks the format, dimensions, decoded pixel count and integrity, and creates a 512 × 512 WebP without EXIF or location metadata. The API stores only a random key in PostgreSQL. Owner avatar delivery requires authentication. Public delivery requires a visible profile and a key that still belongs to that profile.
 
-The local storage adapter uses a dedicated directory and implements put, get, remove and lookup of aged candidates. The default directory is Git-ignored. Protect the directory from other local users, web-server static hosting, and automated cache eviction. Use a dedicated persistent directory outside disposable caches for production. Image replacement keeps the previous image until the database change commits. Startup cleanup checks old candidate keys against the current database references before removing them. Use a distinct storage namespace per database.
+Image replacement keeps the previous object until its database reference changes. If the upload fails, the previous reference stays active. The API clears an old reference before attempting to remove its object. Startup cleanup lists objects older than 24 hours and checks each key for database references under the same PostgreSQL advisory lock used by writers. Failed deletes can be retried on a later startup. Each environment needs its own bucket or local storage directories paired with its database.
 
-A future Cloudflare R2 or S3-compatible adapter can preserve the same keys in a private bucket and implement these operations. Copy each referenced WebP, verify content before switching adapters, and keep profile checks at the delivery endpoint. The application currently uses local storage.
+| Backend variable             | Purpose                                                                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_PROVIDER`           | `r2` for Railway production. `local` defaults in development and tests. Production requires an explicit value.                     |
+| `R2_ENDPOINT`                | Account S3 HTTPS endpoint such as `https://<account-id>.r2.cloudflarestorage.com`. Use the account endpoint without a bucket path. |
+| `R2_BUCKET_NAME`             | `roastruth-media` in production. Use a separate bucket for any other R2 environment.                                               |
+| `R2_ACCESS_KEY_ID`           | Private R2 S3 access key ID.                                                                                                       |
+| `R2_SECRET_ACCESS_KEY`       | Private R2 S3 secret access key.                                                                                                   |
+| `ROASTRUTH_AVATAR_DIRECTORY` | Local avatar directory. Defaults to `.cache/avatars` under `BACK-END` in development.                                              |
+| `ROASTRUTH_COVER_DIRECTORY`  | Local cover directory. Defaults to `.cache/covers` under `BACK-END` in development.                                                |
+
+Create `roastruth-media` as a private bucket. Leave its public development URL disabled and keep it free of public domains or public access bindings. Grant the backend S3 credentials read and write access scoped to this bucket, including list and delete. The AWS SDK uses region `auto`. Keep the R2 variables on the backend service only. PostgreSQL and API responses keep the same opaque UUIDs. The adapter maps them to `avatars/<key>.webp` and `covers/<key>.webp`. The API serves image bytes after checking access and sends `Cache-Control: no-store`.
+
+When R2 is selected, the server validates all settings and checks bucket access before listening. Local test defaults use `.cache/avatars-test` and `.cache/covers-test`, and the integration suites supply isolated directories. For an explicit production `local` setup, both directory variables must be absolute paths on a persistent volume. Keep all local storage private and away from web-server static roots and cache eviction.
+
+### Migrating existing media to R2
+
+Obtain operator approval before any production migration step. Rehearse on an isolated database, local media copy, and separate R2 bucket. Take and verify a paired backup of PostgreSQL and the existing avatar and cover directories. Arrange a maintenance window that pauses media writes and keeps API startup sweeps from running until verification and cutover are complete. Use an authorized process with access to the actual source files, such as the host or volume where the previous API stored them.
+
+From `BACK-END`, export `NODE_ENV`, the corresponding database URL, and `ROASTRUTH_AVATAR_DIRECTORY` and `ROASTRUTH_COVER_DIRECTORY` for the source. Supply the destination R2 variables for copy and verification. The utility reads the supplied process environment. Run each command in order and check its exit code and summary before proceeding.
+
+```sh
+npm run media:migrate -- --dry-run
+npm run media:migrate -- --copy
+npm run media:migrate -- --verify
+```
+
+Add `--allow-production` after the mode flag for each approved run with `NODE_ENV=production`. Dry-run is the default mode and reads only the source database and local files. Copy writes missing referenced objects with a create-only condition, then reads them back to compare bytes. Existing objects are accepted only when their bytes match. Verification compares every referenced file with its R2 object using a read-only database snapshot. Missing or different bytes yield a nonzero exit code. Resolve them before switching providers. All modes preserve the database references, source files, and existing R2 objects.
+
+After verification succeeds, set `STORAGE_PROVIDER=r2` and start the R2-backed API. Through the frontend, verify owner access and public visibility for both media types before ending maintenance. Keep the paired backup and source storage through the rollback window. Once R2-backed media writes resume, reverting to local storage also requires reconciling post-cutover media and database references.
 
 ## Email verification and account recovery design
 
@@ -78,7 +105,7 @@ Run `npm run db:seed` only in an isolated development or test environment. The s
 
 The account migration preserves prior profiles and messages. Its rollback refuses to discard any populated account, inbox or refresh-session state introduced by the release. Back up and verify a restore on an isolated database before changes to persistent data. If a rollback would discard state, use a reviewed forward correction or restore separately and reconcile later writes before redirecting traffic. Startup never synchronizes schemas or imports legacy database records.
 
-`npm test` runs HTTP contract tests on loopback. `npm run test:postgres` requires local PostgreSQL server tools and a non-root user. It creates and removes a private cluster inside the project and verifies migrations, authentication, messaging, reply ownership, profile links, username concurrency, avatar handling and moderation. `npm run lint` checks JavaScript. Use `npm run format:check` to check formatting.
+`npm test` runs HTTP contract tests on loopback and isolated R2 adapter tests with a mocked SDK client. `npm run test:postgres` requires local PostgreSQL server tools and a non-root user. It creates and removes a private cluster inside the project and verifies migrations, authentication, messaging, reply ownership, profile links, username concurrency, media handling and moderation. It also exercises R2-backed API routes and media migration with synthetic storage. `npm run lint` checks JavaScript. Use `npm run format:check` to check formatting.
 
 ## Moderator provisioning
 
@@ -101,8 +128,24 @@ Public submissions share a five-per-minute IP budget and a 50-per-minute public-
 
 ### Profile covers
 
-Apply the additive migration `20261127001100-add-profile-covers.js` with `npm run db:migrate` before starting the updated server. Existing profiles use the bundled blue mountains cover until their owners choose a preset or upload an image.
+Apply the additive migration `20261127001100-add-profile-covers.js` with `npm run db:migrate` before starting the updated server. Existing profiles use the bundled red mountains cover until their owners choose a preset or upload an image.
 
-The cover upload accepts JPEG, PNG and WebP up to 8 MiB. The API decodes the image with pixel and dimension limits and writes a 1500 × 500 WebP without EXIF metadata. Uploads use opaque keys and a separate storage directory. The default is `.cache/covers` under the backend. Set `ROASTRUTH_COVER_DIRECTORY` to a persistent private directory for production. Back up that directory alongside the database. File operations remain behind the same storage adapter contract used by avatars, so an object-storage adapter can be added independently.
+The cover upload accepts JPEG, PNG and WebP up to 8 MiB. The API decodes the image with pixel and dimension limits and writes a 1500 × 500 WebP without EXIF metadata. Uploads use opaque keys and a separate local directory or the `covers/` R2 prefix. Back up the media alongside the database.
 
 Custom covers are served through the owner or public-profile routes described in [OpenAPI](openapi.json). Public requests require a visible profile. Presets are frontend assets and require no uploaded file. Replacing or resetting a cover removes the previous file after the new database state commits.
+
+## Question library, Studio and Duo
+
+Run `npm run db:migrate` with the existing Sequelize database configuration. The address migration backfills current accounts. Four incremental migrations install permanent public-address reservations, the bilingual library, Studio and Duo. The library migration validates the supplied dataset and imports it in its transaction. With the appropriate database environment already loaded, `npm run questions:import` repeats the validated import. The development fixture seed is independent.
+
+Options use a composite question and option key. A Studio publication freezes its question, choices and design. Disabling a link is permanent. Responses retain their submitted language and flow through the recipient’s existing message moderation and publication controls. A recipient must explicitly publish a reply before it appears in public Q&A.
+
+Duo reserves two seats per session. A host creates a 24-hour invitation and may replace it while waiting. Redemption consumes its hash under a row lock. Guests receive a random, HTTP-only, SameSite=Strict session cookie scoped by the database to their seat. Each round has an immutable question snapshot. Room mutations lock the session and check the expected round before proceeding. Either participant can skip the current round, which discards both answers and advances both players. Ending the session closes it for both. Clients can retrieve the partner’s answer only after both have answered the current round.
+
+### Real-time transport
+
+The frontend uses the existing same-origin API rewrite for Socket.IO at `/api/realtime`. The server listens on the existing Express HTTP port. Both client and server use the path without a trailing slash. Access-session cookies authenticate account rooms. The guest cookie authenticates a single Duo seat. The server checks the configured browser origin and verifies membership for each room subscription. Event payloads contain change types, session identifiers or seat presence. Clients fetch current state through authorized REST endpoints on notification and reconnection. Socket.IO can maintain a connection with authenticated HTTP long polling when the WebSocket upgrade is unavailable.
+
+Run a single backend instance with the in-process adapter. Multi-instance operation requires a cross-instance Socket.IO adapter and a delivery strategy for committed database changes, plus sticky routing if long polling is enabled. Keep the backend private. The public frontend origin must be allowed by the existing API origin allowlist. An operator should verify WebSocket upgrades, bypass edge caching on API, Duo, profile and card paths, and avoid logging invitation paths, cookies or message bodies. Third-party social platforms can retain previews they fetched before revocation.
+
+Studio background images use the existing provider with the controlled R2 prefix `backgrounds/`, or the `studio` subdirectory of the configured local cover directory. The bucket stays private. The media migration utility supports inventories from before and after the Studio migration. Use the existing dry-run, copy and verification process before switching providers. Preserve the original volume and a consistent database backup. New uploads after a provider switch must be reconciled before a rollback. Roll back the application first if necessary and retain the V2 tables and address reservations. The down migrations reject rollbacks that would discard protected user state.

@@ -86,7 +86,7 @@ export function PublicIdentity({
                         {profile.receiveMessages ? (
                             <Link
                                 className="button primary"
-                                href={`/${locale}/send/${linkId}`}
+                                href={`/${encodeURIComponent(profile.publicHandle)}#send-message`}
                                 prefetch={false}
                             >
                                 <Send size={17} className="directional" />
@@ -95,11 +95,13 @@ export function PublicIdentity({
                         ) : (
                             <span className="fine-print">{send.paused}</span>
                         )}
-                        {full && <ProfileActions linkId={linkId} mayOwn={mayOwn} />}
+                        {full && (
+                            <ProfileActions handle={profile.publicHandle} linkId={linkId} mayOwn={mayOwn} />
+                        )}
                         {showProfileLink && (
                             <Link
                                 className="button secondary"
-                                href={`/${locale}/profile/${linkId}`}
+                                href={`/${encodeURIComponent(profile.publicHandle)}`}
                                 prefetch={false}
                             >
                                 {send.profile}

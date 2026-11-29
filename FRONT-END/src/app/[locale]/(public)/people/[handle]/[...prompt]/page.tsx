@@ -1,0 +1,34 @@
+import { notFound, redirect } from 'next/navigation';
+import PublicQuestion from '@/features/studio/answer';
+import { publicAddress, publicPrompt } from '@/lib/public-data';
+import { label } from '@/features/library/types';
+type Props = { params: Promise<{ locale: string; handle: string; prompt: string[] }> };
+export async function generateMetadata({ params }: Props) {
+    const { locale, handle, prompt } = await params;
+    const p = await publicPrompt(handle, prompt.join('/'));
+    if (!p) return { robots: { index: false }, openGraph: null };
+    const url = '/' + encodeURIComponent(p.handle) + '/' + p.path;
+    const title = label(p.snapshot.question, locale);
+    return {
+        title,
+        description: label(p.snapshot.category, locale),
+        alternates: { canonical: url },
+        openGraph: { title, url, images: [{ url: '/' + locale + '/card' + url, width: 1200, height: 675 }] }
+    };
+}
+export default async function Page({ params }: Props) {
+    const { handle, prompt } = await params;
+    const p = await publicPrompt(handle, prompt.join('/'));
+    if (!p) notFound();
+    if (handle !== p.handle) redirect('/' + encodeURIComponent(p.handle) + '/' + p.path);
+    const profile = p.design.username ? await publicAddress(p.handle) : null;
+    return (
+        <div className="container section">
+            <PublicQuestion
+                q={p.snapshot}
+                author={profile?.profilePublic ? p.handle : undefined}
+                endpoint={'/studio/p/' + encodeURIComponent(p.handle) + '/' + p.path}
+            />
+        </div>
+    );
+}

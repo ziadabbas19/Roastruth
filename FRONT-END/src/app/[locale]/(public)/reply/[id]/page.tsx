@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { publicOrigin, publicReply } from '@/lib/public-data';
+import { publicReply } from '@/lib/public-data';
+import { localizedAlternates } from '@/lib/site';
 import { isLocale } from '@/i18n/locales';
 import { PublicIdentity } from '@/features/replies/public-identity';
 import { PublicAnswerCard } from '@/features/replies/public-answer';
@@ -18,18 +19,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const author = data.reply.profile;
     const title = `${author.displayName || author.username} · ${t.publishedTitle}`;
     const description = Array.from(data.reply.answer.replace(/\s+/gu, ' ')).slice(0, 170).join('');
-    const url = new URL(`/${locale}/reply/${id}`, publicOrigin());
+    const alternates = localizedAlternates(locale, `/reply/${id}`);
     return {
         title,
         description,
+        alternates,
         robots,
         openGraph: {
             type: 'article',
             title,
             description,
-            url,
+            url: alternates.canonical,
             publishedTime: data.reply.publishedAt,
-            images: [{ url: url.href + '/image', width: 1200, height: 630, alt: t.publishedTitle }]
+            images: [
+                { url: alternates.canonical + '/image', width: 1200, height: 630, alt: t.publishedTitle }
+            ]
         }
     };
 }

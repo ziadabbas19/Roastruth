@@ -14,6 +14,10 @@ const profileConfig = require('./config/profile');
 
 function createApp({
     messaging,
+    events,
+    duo,
+    studio,
+    db,
     auth,
     moderation,
     config,
@@ -26,6 +30,7 @@ function createApp({
     const app = express();
     app.disable('x-powered-by');
     app.locals.messaging = messaging;
+    app.locals.events = events;
     const security = authMiddleware(auth, config);
     app.use(helmet(config.production ? {} : { strictTransportSecurity: false }));
     app.use(
@@ -37,12 +42,20 @@ function createApp({
         })
     );
     app.use(express.json({ limit: '32kb' }));
+    if (duo) app.use('/api/duo', require('./routes/duo')(duo, security));
+    if (studio) app.use('/api/studio', require('./routes/studio')(studio, security));
+    if (db) app.use('/api/library', require('./routes/library')(db, security));
     app.use('/api/auth', authRoutes(auth, security));
     app.use(
         '/api/me',
         privateRoutes(messaging, moderation, security, { replies, avatars, covers, usernames, limits })
     );
     app.use('/api/moderation', moderationRoutes(moderation, security));
+    app.get('/api/addresses/:handle', security.noStore, async (req, res) => {
+        const handle = req.params.handle;
+        const data = handle.length <= 128 && (await messaging.resolveAddress(handle));
+        return data ? res.json(data) : res.status(404).json({ error: 'Address unavailable.' });
+    });
     app.use('/api/users', userRoutes(messaging, avatars, covers, security));
     app.use('/api/replies', publicReplies(replies, moderation, security));
     app.use(['/api/messaged', '/api/messages'], messageRoutes());

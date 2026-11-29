@@ -18,7 +18,7 @@ Roastruth is an anonymous Q&A platform. People send messages through an opaque m
 
 ## Architecture
 
-The backend lives in [BACK-END](BACK-END) and uses Node.js, Express, Joi, Sequelize, and PostgreSQL. Express routes handle HTTP and validation. Services implement session management and recipient-scoped message operations. PostgreSQL migrations define the tables, constraints, and indexes. The server checks the migration state before opening the HTTP port.
+The backend lives in [BACK-END](BACK-END) and uses Node.js, Express, Joi, Sequelize, and PostgreSQL. Express routes handle HTTP and validation. Services implement session management and recipient-scoped message operations. PostgreSQL stores profile media keys, and the storage adapter keeps the WebP bytes on disk for local development or in private Cloudflare R2 for production. The server checks the migration state before opening the HTTP port.
 
 The web application lives in [FRONT-END](FRONT-END). It uses Next.js App Router, React, strict TypeScript, Tailwind CSS, Axios, TanStack Query, and next-intl. Routes and layouts live under `src/app`. Feature code for authentication, inbox, sharing, and settings lives under `src/features`. The browser calls the API through the same origin.
 
@@ -46,6 +46,7 @@ Set the following variables in the shell or a private `BACK-END/.env` file. Keep
 | `DB_POOL_MAX`          | Maximum PostgreSQL connections per process, defaulting to five.                                                             |
 | `DB_ALLOW_SELF_SIGNED` | Defaults to `false`. `true` is allowed only in production with `sslmode=require` on a private `.railway.internal` hostname. |
 | `DB_SSL_CA`            | Optional PEM certificate or bundle for verified PostgreSQL TLS.                                                             |
+| `STORAGE_PROVIDER`     | `local` is the development and test default. Production requires an explicit choice.                                        |
 
 Apply migrations to the dedicated database, then start the API.
 
@@ -76,7 +77,7 @@ npm ci
 BACKEND_API_URL=http://127.0.0.1:9000 npm run dev
 ```
 
-Open `http://localhost:3000`. `BACKEND_API_URL` is a server-side HTTP(S) origin for the /api rewrite. The development default is `http://127.0.0.1:9000`. Set `ROASTRUTH_PUBLIC_ORIGIN` to the external frontend origin for canonical Open Graph URLs. It defaults to `http://localhost:3000`.
+Open `http://localhost:3000`. `BACKEND_API_URL` is the server-side HTTP(S) origin for the `/api` rewrite and server-side public reads. The development default is `http://127.0.0.1:9000`. `ROASTRUTH_PUBLIC_ORIGIN` controls canonical URLs, Open Graph metadata, share links, and QR codes. It defaults to `http://localhost:3000` during development and `https://roastruth.com` in production. Set it explicitly when using a different local hostname or port.
 
 ```sh
 npm run typecheck
@@ -91,9 +92,21 @@ The browser suite uses ports 4317 and 4318 with a new PostgreSQL cluster under `
 
 ### Production topology
 
-Run migrations once before starting the backend. Build the frontend, then serve it with `npm start` in `FRONT-END`. Use one HTTPS origin for the browser and route `/api/*` to Express and other paths to Next.js through a reviewed reverse proxy. A Next.js API rewrite is also available when `BACKEND_API_URL` is set at build time. Both the allowed-origin list and HTTPS must reflect the browser's real origin. Backend production cookies are host-only, Secure, HttpOnly, and SameSite=Strict. Preserve the CSRF request header and avoid caching private routes, API responses, or HTML carrying a CSP nonce. Configure trusted proxy addresses before relying on forwarded client addresses for rate limiting. Back up PostgreSQL and rehearse recovery on an isolated database before upgrades.
+Attach `roastruth.com` to the Railway frontend service and serve it over HTTPS. Keep the Express backend and PostgreSQL on Railway private networking. The browser uses same-origin `/api/*` requests, and the Next.js rewrite forwards them to the private backend. Configure `BACKEND_API_URL` for both the frontend build and runtime. Keep the backend free of public domains and public TCP proxies. Where an old public alias remains active, redirect it to `https://roastruth.com` at the edge.
 
-The API and migration CLI share PostgreSQL TLS settings. See the [Railway TLS configuration](BACK-END/README.md#postgresql-tls-on-railway) for the private hostname exception and trusted CA setup.
+| Railway service | Variable                                   | Production value                                                                                                      |
+| --------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Frontend        | `ROASTRUTH_PUBLIC_ORIGIN`                  | `https://roastruth.com`                                                                                               |
+| Frontend        | `BACKEND_API_URL`                          | Private HTTP origin such as `http://backend.railway.internal:9000`. Use the actual service hostname and backend port. |
+| Backend         | `NODE_ENV`                                 | `production`                                                                                                          |
+| Backend         | `HOST`, `PORT`                             | `::` for Railway private IPv6. Use a consistent port such as `9000`.                                                  |
+| Backend         | `ALLOWED_ORIGINS`                          | `https://roastruth.com`                                                                                               |
+| Backend         | `DATABASE_URL`, `JWT_SECRET`               | Private PostgreSQL URL with TLS, and the existing private session-signing secret.                                     |
+| Backend         | `STORAGE_PROVIDER`                         | `r2`                                                                                                                  |
+| Backend         | `R2_ENDPOINT`, `R2_BUCKET_NAME`            | Account S3 API endpoint and `roastruth-media`.                                                                        |
+| Backend         | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Bucket-scoped R2 S3 credentials stored as private variables.                                                          |
+
+Run PostgreSQL migrations once before starting the backend. For existing uploads, follow the media migration guide before switching the provider. Build the frontend, then serve it with `npm start` in `FRONT-END`. Production cookies are host-only, Secure, HttpOnly, and SameSite=Strict. Preserve the CSRF request header and avoid caching private routes, API responses, or HTML carrying a CSP nonce. Configure trusted proxy addresses before relying on forwarded client addresses for rate limiting. The API and migration CLI share PostgreSQL TLS settings. [Railway TLS configuration](BACK-END/README.md#postgresql-tls-on-railway) · [Media migration guide](BACK-END/README.md#migrating-existing-media-to-r2)
 
 ## Public Q&A and sharing
 
@@ -114,7 +127,7 @@ Public reply pages and their Open Graph images are generated on request. Externa
 
 The site logo, reply card exports, and social previews use the approved vector artwork in `FRONT-END/public/logo-light.svg` and `logo-dark.svg`. The PWA and Apple touch icon use the matching Roastruth symbol.
 
-Profile photos are stored locally under `BACK-END/.cache/avatars` by default. See the [backend storage guide](BACK-END/README.md#profile-pictures-and-storage) for configuration and future R2 migration.
+Profile photos and custom covers default to local storage in development. Production uses the private `roastruth-media` bucket through the same authorized API routes. [Backend storage guide](BACK-END/README.md#profile-pictures-and-storage)
 
 ## Current limitations
 
@@ -130,6 +143,14 @@ The moderator queue lives at `/en/app/moderation` and `/ar/app/moderation`. Acce
 
 ### Profile covers and inbox search
 
-Settings includes twelve illustrated cover presets and a 3:1 crop preview for custom uploads. Presets and uploads persist on the account, and owners can reset to the default blue mountains cover. Custom images are available publicly while the profile is visible. See the [backend cover configuration](BACK-END/README.md#profile-covers) for storage and migration details.
+Settings includes twelve illustrated cover presets and a 3:1 crop preview for custom uploads. Presets and uploads persist on the account, and owners can reset to the default red mountains cover. Custom images are available publicly while the profile is visible. [Backend cover configuration](BACK-END/README.md#profile-covers)
 
 Inbox search matches text in received messages and replies. Search applies alongside the active filters, and pagination stays tied to the current search.
+
+## Roastruth V2
+
+Share your case-preserving public address, for example `https://roastruth.com/Ziad`. Existing messaging links remain valid until rotated. Changing a username retains its previous address for the same account and link generation. Replacing the link retires those addresses and issues a new short suffix. Retired names remain reserved after account deletion.
+
+Explore includes the bilingual question library, quick prompts and saved collections. Studio publishes independently revocable question cards in Story, Square and Landscape formats. Anonymous messages and structured answers arrive in Inbox. Duo offers private two-player conversations with synchronized reveals for signed-in or invited guest participants.
+
+The frontend and backend use Socket.IO on their existing same-origin connection. The initial deployment supports one backend instance and uses PostgreSQL for durable state. See the backend README for migration, storage, transport and rollback details. [Backend operations](BACK-END/README.md#question-library-studio-and-duo)

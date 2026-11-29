@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import { brandLogo } from '@/lib/brand-assets';
+import { brandColor, brandLogo } from '@/lib/brand-assets';
 import {
     contrast,
     contrastingInk,
@@ -172,6 +172,40 @@ function paintBackground(
         rectangle(ctx, { x: 0, y: height - 20, width, height: 20 }, edge);
         for (let x = 18; x < width; x += 30) ellipse(ctx, x, height - 10, 2.5, 2.5, accent);
     }
+    if (template === 'cinematic') {
+        const glow = ctx.createRadialGradient(
+            width * 0.78,
+            height * 0.14,
+            0,
+            width * 0.78,
+            height * 0.14,
+            width * 0.72
+        );
+        glow.addColorStop(0, mix(background, accent, 0.34));
+        glow.addColorStop(1, background);
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, height);
+    }
+    if (template === 'vintage') {
+        ctx.strokeStyle = mix(background, accent, 0.6);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(18, 18, width - 36, height - 36);
+        ctx.strokeRect(26, 26, width - 52, height - 52);
+    }
+    if (template === 'clean') rectangle(ctx, { x: 24, y: 22, width: 58, height: 3 }, accent);
+    if (template === 'bold')
+        rectangle(ctx, { x: 23, y: height * 0.2, width: 10, height: height * 0.62 }, accent);
+    if (template === 'glass')
+        rectangle(
+            ctx,
+            { x: 20, y: height * 0.16, width: width - 40, height: height * 0.7 },
+            mix(background, accent, 0.095),
+            30
+        );
+    if (template === 'duo') {
+        ellipse(ctx, width * 0.14, height * 0.24, width * 0.25, height * 0.24, mix(background, accent, 0.06));
+        ellipse(ctx, width * 0.86, height * 0.74, width * 0.25, height * 0.24, mix(background, accent, 0.11));
+    }
     if (template === 'horizon') {
         const halo = ctx.createRadialGradient(
             trailing,
@@ -255,7 +289,7 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
     const inner = width - margin * 2;
     const rtl = options.direction === 'rtl';
     const colors = surfaces(options.template, options);
-    const centered = options.template === 'midnight';
+    const centered = ['midnight', 'duo', 'cinematic'].includes(options.template);
     const pad = options.template === 'editorial' ? 28 : 43;
     const headerLabel = 31;
     const labelGap = 19;
@@ -269,7 +303,7 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
     const alexandria = '"Alexandria Variable"';
     const faces = (rtl ? [alexandria, geist] : [geist, alexandria]).filter(Boolean);
     const sans = [...faces, 'system-ui', 'sans-serif'].join(', ');
-    const display = options.template === 'editorial' && !rtl ? `Georgia, ${sans}` : sans;
+    const display = ['editorial', 'vintage'].includes(options.template) && !rtl ? `Georgia, ${sans}` : sans;
     const font = (weight: number, size: number, family = sans) => `${weight} ${size}px ${family}`;
     const dark = luminance(options.background) <= 0.179;
     const sample =
@@ -284,7 +318,9 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
     const [logo, avatar] = await Promise.all([
         loadImage(dark ? brandLogo.dark : brandLogo.light),
         options.avatar ? loadImage(options.avatar) : null,
-        qr && options.qrUrl ? QRCode.toCanvas(qr, options.qrUrl, { width: 92, margin: 3 }) : null,
+        qr && options.qrUrl
+            ? QRCode.toCanvas(qr, options.qrUrl, { width: 92, margin: 3, color: { dark: brandColor } })
+            : null,
         // One missing font face should not prevent exporting a card.
         Promise.allSettled(faces.map((face) => document.fonts.load(`650 48px ${face}`, sample)))
     ]);
@@ -458,7 +494,7 @@ export async function renderCard(options: ImageOptions, requestedPage: number, s
 
         paintBackground(ctx, options, width, height);
         const logoX = rtl ? width - margin - logoWidth : margin;
-        if (contrast(options.background, '#0068f5') < 2.8) {
+        if (contrast(options.background, dark ? '#f0a4a4' : brandColor) < 2.8) {
             rectangle(
                 ctx,
                 { x: logoX - 8, y: top - 6, width: logoWidth + 16, height: logoHeight + 12 },

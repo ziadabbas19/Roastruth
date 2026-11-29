@@ -1,0 +1,75 @@
+[
+    [
+        "anonymous",
+        "Anonymous messages",
+        "رسايل من غير اسم",
+        "Send me an anonymous message.",
+        "ابعتلي رسالة من غير اسم."
+    ],
+    ["confess", "Confessions", "اعترافات", "What have you been keeping to yourself?", "إيه اللي مخبّيه جواك؟"],
+    ["3words", "3 Words", "٣ كلمات", "Describe me in three words.", "توصفني بإيه في تلات كلمات؟"],
+    [
+        "never",
+        "Never Have I Ever",
+        "عمري ما",
+        "What's something you have never tried?",
+        "إيه حاجة عمرك ما جرّبتها؟"
+    ],
+    [
+        "opinion",
+        "Honest Opinion",
+        "رأيك بصراحة",
+        "What is your honest opinion of me?",
+        "إيه رأيك فيّا بصراحة؟"
+    ],
+    [
+        "first",
+        "First Impression",
+        "أول انطباع",
+        "What did you notice about me first?",
+        "أول حاجة خدّت بالك منها فيّا كانت إيه؟"
+    ],
+    ["roast", "Roast Me", "حمّصني", "Give me a playful roast.", "حمّصني بهزار خفيف."],
+    [
+        "unsaid",
+        "Unsaid",
+        "كلام ما اتقالش",
+        "What did you want to say but never did?",
+        "إيه اللي نفسك تقوله ومقولتوش؟"
+    ],
+    [
+        "between",
+        "Between Us",
+        "بيني وبينك",
+        "Which shared memory still makes you smile?",
+        "إيه ذكرى بينّا لسه بتضحّكك؟"
+    ],
+    [
+        "red",
+        "Red Flags",
+        "علامات مقلقة",
+        "What makes you take a step back?",
+        "إيه اللي بيخلّيك ترجع خطوة لورا؟"
+    ],
+    [
+        "green",
+        "Green Flags",
+        "علامات مطمّنة",
+        "What makes you feel you can trust someone?",
+        "إيه اللي بيخلّيك تطمّن لحد؟"
+    ],
+    [
+        "one",
+        "One Question",
+        "سؤال واحد",
+        "If you could ask me one question, what would it be?",
+        "لو ليك سؤال واحد تسألهولي، هيكون إيه؟"
+    ],
+    [
+        "rather",
+        "Would You Rather",
+        "تختار إيه",
+        "Would you revisit a favorite day or see a day in your future?",
+        "تحب تعيش يوم حلو تاني ولا تشوف يوم من مستقبلك؟"
+    ]
+]

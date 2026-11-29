@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -99,9 +100,18 @@ function Password({
     );
 }
 
+function useReturnPath(locale: string) {
+    const next = useSearchParams().get('next') || '';
+    return next.startsWith('/' + locale + '/app/') &&
+        /^\/(?:en|ar)\/app\/(?:studio|duo|explore)(?:\?[a-zA-Z0-9%&=_+.-]{0,510})?$/.test(next)
+        ? next
+        : '';
+}
+
 function Shell({ children, signup }: { children: React.ReactNode; signup: boolean }) {
     const t = useTranslations('auth');
     const locale = useLocale();
+    const target = useReturnPath(locale);
     return (
         <div className="container centered">
             <section className="content-panel auth-panel">
@@ -113,7 +123,12 @@ function Shell({ children, signup }: { children: React.ReactNode; signup: boolea
                 {children}
                 <p className="form-footer">
                     {t(signup ? 'hasAccount' : 'noAccount')}{' '}
-                    <Link href={`/${locale}/${signup ? 'login' : 'register'}`}>
+                    <Link
+                        href={
+                            `/${locale}/${signup ? 'login' : 'register'}` +
+                            (target ? '?next=' + encodeURIComponent(target) : '')
+                        }
+                    >
                         {t(signup ? 'login' : 'register')}
                     </Link>
                 </p>
@@ -126,6 +141,7 @@ export function RegisterForm() {
     const t = useTranslations('auth');
     const common = useTranslations('common');
     const locale = useLocale();
+    const target = useReturnPath(locale);
     const [feedback, setFeedback] = useState<string>();
     const [received, setReceived] = useState(false);
     const {
@@ -151,7 +167,10 @@ export function RegisterForm() {
             {received ? (
                 <div className="notice" role="status">
                     <p>{t('registered')}</p>
-                    <Link className="button primary" href={`/${locale}/login`}>
+                    <Link
+                        className="button primary"
+                        href={`/${locale}/login` + (target ? '?next=' + encodeURIComponent(target) : '')}
+                    >
                         {t('login')}
                     </Link>
                 </div>
@@ -215,6 +234,7 @@ export function LoginForm() {
     const t = useTranslations('auth');
     const common = useTranslations('common');
     const locale = useLocale();
+    const target = useReturnPath(locale);
     const [feedback, setFeedback] = useState<string>();
     const {
         register,
@@ -232,7 +252,7 @@ export function LoginForm() {
                     ? { email: identifier.toLowerCase(), password }
                     : { username: identifier, password }
             );
-            window.location.replace(`/${locale}/app`);
+            window.location.replace(target || `/${locale}/app`);
         } catch (error) {
             setFeedback(httpStatus(error) === 401 ? t('invalid') : common(errorKey(error)));
         }

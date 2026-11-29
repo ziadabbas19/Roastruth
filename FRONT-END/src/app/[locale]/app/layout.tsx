@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import PrivateShell from '@/features/dashboard/shell';
 import { isLocale } from '@/i18n/locales';
@@ -16,6 +16,9 @@ export default async function AppLayout({
     if (!isLocale(locale)) notFound();
     const jar = await cookies();
     const names = ['rt_access', 'rt_refresh', '__Host-rt_access', '__Host-rt_refresh'];
-    if (!names.some((name) => jar.has(name))) redirect('/' + locale + '/login');
+    if (!names.some((name) => jar.has(name))) {
+        const target = (await headers()).get('x-roastruth-return');
+        redirect('/' + locale + '/login' + (target ? '?next=' + encodeURIComponent(target) : ''));
+    }
     return <PrivateShell>{children}</PrivateShell>;
 }

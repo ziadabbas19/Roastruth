@@ -1,9 +1,11 @@
 import { cache } from 'react';
 import type { PublicFeed, PublicProfile, PublicReply } from './api';
 import { isPublicLink, isPublicReplyId } from './links';
+import { backendOrigin } from './backend-origin';
 
-async function publicGet<T>(path: string) {
-    const backend = process.env.BACKEND_API_URL || 'http://127.0.0.1:9000';
+export async function publicGet<T>(path: string) {
+    const backend = backendOrigin();
+    if (!backend) throw new Error('BACKEND_API_URL is required to load public content.');
     const response = await fetch(new URL('/api/' + path, backend), {
         cache: 'no-store',
         signal: AbortSignal.timeout(6500)
@@ -23,10 +25,21 @@ export const publicReply = cache((id: string) =>
     isPublicReplyId(id) ? publicGet<{ reply: PublicReply }>('replies/' + id) : null
 );
 
-export function publicOrigin() {
-    const url = new URL(process.env.ROASTRUTH_PUBLIC_ORIGIN || 'http://localhost:3000');
-    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== url.href.slice(0, -1)) {
-        throw new Error('ROASTRUTH_PUBLIC_ORIGIN must be an HTTP(S) origin.');
-    }
-    return url.origin;
-}
+export const publicCategories = cache(() =>
+    publicGet<{ categories: { id: string; name: { en: string; ar: string }; count: number }[] }>(
+        'library/categories'
+    )
+);
+
+export const publicAddress = cache((handle: string) =>
+    publicGet<{ publicHandle: string; publicLinkId: string; profilePublic: boolean }>(
+        'addresses/' + encodeURIComponent(handle)
+    )
+);
+export const publicPrompt = cache((handle: string, path: string) =>
+    /^(?:[a-z0-9-]{1,32}|q\/[a-f0-9]{12})$/.test(path)
+        ? publicGet<import('@/features/studio/card').Prompt>(
+              'studio/p/' + encodeURIComponent(handle) + '/' + path
+          )
+        : null
+);

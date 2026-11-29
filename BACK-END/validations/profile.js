@@ -41,7 +41,25 @@ const reservedUsernames = new Set([
     'settings',
     'profile',
     'send',
-    'reply'
+    'reply',
+    'en',
+    'ar',
+    'duo',
+    'studio',
+    'explore',
+    'inbox',
+    'about',
+    'privacy',
+    'guidelines',
+    'static',
+    'public',
+    'covers',
+    'packs',
+    'brands',
+    'licenses',
+    'socket',
+    '_next',
+    'people'
 ]);
 const isReservedUsername = value => reservedUsernames.has(value.normalize('NFKC').toLowerCase());
 const username = Joi.object({
@@ -49,7 +67,11 @@ const username = Joi.object({
         .extract('username')
         .custom((value, helpers) => {
             if (isReservedUsername(value)) return helpers.error('username.reserved');
-            if (/[\p{Cc}\p{Bidi_Control}]/u.test(value)) return helpers.error('username.invalid');
+            if (
+                !/^[\p{L}\p{N}_-][\p{L}\p{N}\p{M} _-]*$/u.test(value) ||
+                /[\p{Cc}\p{Bidi_Control}]/u.test(value)
+            )
+                return helpers.error('username.invalid');
             return value;
         })
         .messages({

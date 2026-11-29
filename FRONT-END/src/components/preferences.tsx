@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
-import { Check, Globe2, Laptop, Moon, Sun, Eclipse } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import { ChevronDown, Check, Globe2, Laptop, Moon, Sun, Eclipse } from 'lucide-react';
+import { useRef, useSyncExternalStore } from 'react';
 
 const options = [
     { id: 'light', icon: Sun },
@@ -24,12 +24,14 @@ export function LanguageLink({ compact = false }: { compact?: boolean }) {
     return (
         <Link
             className={compact ? 'quiet-button' : 'button secondary'}
-            href={localized === path ? '/' + next : localized}
+            href={localized === path ? path : localized}
             hrefLang={next}
             prefetch={false}
             onNavigate={(event) => {
                 event.preventDefault();
-                window.location.assign(localized === path ? '/' + next : localized);
+                window.location.assign(
+                    (localized === path ? path : localized) + window.location.search + window.location.hash
+                );
             }}
             onClick={() => {
                 document.cookie =
@@ -51,22 +53,53 @@ export function Appearance({ cards = false }: { cards?: boolean }) {
         () => true,
         () => false
     );
+    const ThemeIcon = options.find((option) => option.id === (mounted ? theme : 'system'))?.icon || Laptop;
+    const popover = useRef<HTMLDetailsElement>(null);
+    const selected = mounted ? theme || 'system' : 'system';
     if (!cards)
         return (
-            <label className="quiet-button theme-select">
-                <Sun size={17} aria-hidden="true" />
-                <select
-                    aria-label={t('label')}
-                    value={mounted ? theme || 'system' : 'system'}
-                    onChange={(event) => setTheme(event.target.value)}
-                >
-                    {options.map((option) => (
-                        <option value={option.id} key={option.id}>
-                            {t(option.id)}
-                        </option>
+            <details
+                className="appearance-picker"
+                ref={popover}
+                onKeyDown={(e) => {
+                    if (e.key === 'Escape' && popover.current?.open) {
+                        e.stopPropagation();
+                        popover.current.open = false;
+                        popover.current.querySelector('summary')?.focus();
+                    }
+                }}
+                onBlur={(e) => {
+                    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))
+                        e.currentTarget.open = false;
+                }}
+            >
+                <summary className="quiet-button" aria-label={t('label')}>
+                    <ThemeIcon size={17} />
+                    <span>{t(selected)}</span>
+                    <ChevronDown size={14} />
+                </summary>
+                <div className="appearance-list" role="group" aria-label={t('label')}>
+                    {options.map(({ id, icon: Icon }) => (
+                        <button
+                            key={id}
+                            data-mode={id}
+                            type="button"
+                            aria-pressed={id === selected}
+                            onClick={() => {
+                                setTheme(id);
+                                if (popover.current) {
+                                    popover.current.open = false;
+                                    popover.current.querySelector('summary')?.focus();
+                                }
+                            }}
+                        >
+                            <Icon size={17} />
+                            {t(id)}
+                            {selected === id && <Check size={16} />}
+                        </button>
                     ))}
-                </select>
-            </label>
+                </div>
+            </details>
         );
     return (
         <div className="theme-grid" role="group" aria-label={t('label')}>

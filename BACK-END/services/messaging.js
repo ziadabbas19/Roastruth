@@ -9,6 +9,7 @@ const messageFields =
     'id, content, created_at AS "createdAt", read_at AS "readAt", archived_at AS "archivedAt"';
 const profileFields = [
     'username',
+    'publicHandle',
     'displayName',
     'bio',
     'receiveMessages',
@@ -30,6 +31,12 @@ function searchHash(search) {
     return search ? createHash('sha256').update(search).digest('base64url') : '';
 }
 
+function queryHash(query) {
+    return query.type || query.prompt
+        ? 'v2' + searchHash(JSON.stringify([query.search || '', query.type || '', query.prompt || '']))
+        : searchHash(query.search);
+}
+
 function cursorFor(row, query) {
     return Buffer.from(
         JSON.stringify([
@@ -39,7 +46,7 @@ function cursorFor(row, query) {
             query.status,
             query.sort,
             query.reply,
-            searchHash(query.search)
+            queryHash(query)
         ])
     ).toString('base64url');
 }
@@ -58,7 +65,7 @@ function readCursor(value, query) {
             status !== query.status ||
             sort !== query.sort ||
             reply !== query.reply ||
-            search !== searchHash(query.search)
+            search !== queryHash(query)
         )
             return null;
         const date = new Date(time);
@@ -74,7 +81,7 @@ function readCursor(value, query) {
     }
 }
 
-module.exports = function messagingService(sequelize, { User, Message }, limits) {
+module.exports = function messagingService(sequelize, { User, Message }, limits, events) {
     const select = (sql, bind, plain = false) =>
         sequelize.query(sql, { bind, type: QueryTypes.SELECT, plain });
     const privateProfileColumns = privateProfileFields.map(field => User.getAttributes()[field].field);
@@ -98,14 +105,15 @@ module.exports = function messagingService(sequelize, { User, Message }, limits)
                 ), delivered AS (
                     INSERT INTO messages (recipient_id, content)
                     SELECT id, $2 FROM recipient
-                    RETURNING id
+                    RETURNING recipient_id
                 )
-                SELECT EXISTS (SELECT 1 FROM delivered) AS delivered
+                SELECT (SELECT recipient_id FROM delivered) AS delivered
             `,
                 [linkId, content],
                 true
             );
-            return row.delivered;
+            if (row.delivered) events?.emit('inbox', row.delivered, 'message');
+            return !!row.delivered;
         },
 
         async inbox(userId, query) {
@@ -135,14 +143,22 @@ module.exports = function messagingService(sequelize, { User, Message }, limits)
                 conditions.push(`(strpos(lower(m.content), lower(${term})) > 0 OR
                     strpos(lower(COALESCE(r.content, '')), lower(${term})) > 0)`);
             }
+            if (query.type === 'message') conditions.push('qr.message_id IS NULL');
+            if (query.type === 'response') conditions.push('qr.message_id IS NOT NULL');
+            if (query.prompt) {
+                bind.push(query.prompt);
+                conditions.push('qr.prompt_id=$' + bind.length);
+            }
             const order = descending ? 'DESC' : 'ASC';
             const rows = await select(
                 `
                 SELECT m.id, m.content, m.created_at AS "createdAt", m.read_at AS "readAt", m.archived_at AS "archivedAt",
+                    CASE WHEN qr.message_id IS NOT NULL THEN jsonb_build_object('prompt',p.id,'question',p.snapshot->'question','category',p.snapshot->'category',
+                    'optionId',qr.option_id,'options',p.snapshot->'options','freeText',qr.free_text) END AS response,
                     m.public_restricted_at IS NOT NULL AS "publicationRestricted",
                     CASE WHEN r.id IS NOT NULL THEN ${replyView('r')} END AS reply,
                     to_char(m.created_at AT TIME ZONE 'UTC', '${cursorTime}') AS "cursorTime"
-                FROM messages m LEFT JOIN replies r ON r.message_id = m.id
+                FROM messages m LEFT JOIN replies r ON r.message_id = m.id LEFT JOIN question_responses qr ON qr.message_id=m.id LEFT JOIN prompt_links p ON p.id=qr.prompt_id
                 WHERE ${conditions.join(' AND ')}
                 ORDER BY m.created_at ${order}, m.id ${order} LIMIT $2
             `,
@@ -151,13 +167,23 @@ module.exports = function messagingService(sequelize, { User, Message }, limits)
             const page = rows.slice(0, query.limit);
             return {
                 messages: page.map(
-                    ({ id, content, createdAt, readAt, archivedAt, reply, publicationRestricted }) => ({
+                    ({
                         id,
                         content,
                         createdAt,
                         readAt,
                         archivedAt,
                         reply,
+                        response,
+                        publicationRestricted
+                    }) => ({
+                        id,
+                        content,
+                        createdAt,
+                        readAt,
+                        archivedAt,
+                        reply,
+                        ...(response ? { response } : {}),
                         publicationRestricted
                     })
                 ),
@@ -206,6 +232,17 @@ module.exports = function messagingService(sequelize, { User, Message }, limits)
 
         deleteMessage(recipientId, id) {
             return Message.destroy({ where: { recipientId, id } });
+        },
+
+        resolveAddress(handle) {
+            return select(
+                `SELECT u.public_handle AS "publicHandle",u.public_link_id AS "publicLinkId",
+                u.profile_public AS "profilePublic" FROM public_addresses a JOIN users u
+                ON u.id=a.owner_id AND u.public_link_id=a.generation WHERE a.key=address_key($1)
+                AND (u.profile_public OR u.receive_messages)`,
+                [handle],
+                true
+            );
         },
 
         publicProfile(publicLinkId) {

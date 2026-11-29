@@ -26,7 +26,7 @@ export async function GET(
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: '#0A1122'
+                backgroundColor: '#141011'
             }}
         >
             {/* Satori draws the local vector directly into the PNG. */}

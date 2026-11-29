@@ -1,119 +1,136 @@
-'use client';
-
-import { useId, useRef } from 'react';
-import { useMotionValueEvent, useReducedMotion, useSpring } from 'motion/react';
-
 export function ConversationArt() {
-    const base = useId();
-    const group = useRef<SVGGElement>(null);
-    const x = useSpring(0, { stiffness: 125, damping: 19, mass: 0.6 });
-    const y = useSpring(0, { stiffness: 125, damping: 19, mass: 0.6 });
-    const reduced = useReducedMotion();
-    function move() {
-        group.current?.setAttribute('transform', `translate(${x.get()} ${y.get()})`);
-    }
-    useMotionValueEvent(x, 'change', move);
-    useMotionValueEvent(y, 'change', move);
-
     return (
-        <div
-            className="conversation-art"
-            aria-hidden="true"
-            onPointerMove={(event) => {
-                if (
-                    reduced ||
-                    event.pointerType !== 'mouse' ||
-                    !matchMedia('(hover: hover) and (pointer: fine)').matches
-                )
-                    return;
-                const box = event.currentTarget.getBoundingClientRect();
-                x.set(((event.clientX - box.left - box.width / 2) / box.width) * 22);
-                y.set(((event.clientY - box.top - box.height / 2) / box.height) * 16);
-            }}
-            onPointerLeave={() => {
-                x.set(0);
-                y.set(0);
-            }}
-        >
-            <svg viewBox="0 0 544 408" width="544" height="408" focusable="false">
-                <defs>
-                    <linearGradient id={base + '-main'} x2=".75" y2="1">
-                        <stop offset="0" className="art-main-top" />
-                        <stop offset="1" className="art-main-bottom" />
-                    </linearGradient>
-                    <linearGradient id={base + '-satellite'} x2=".8" y2="1">
-                        <stop offset="0" className="art-satellite-top" />
-                        <stop offset="1" className="art-satellite-bottom" />
-                    </linearGradient>
-                    <linearGradient id={base + '-orbit'} x2="1" y2=".55">
-                        <stop offset="0" stopColor="#2563eb" />
-                        <stop offset=".58" stopColor="#3c95f8" />
-                        <stop offset="1" stopColor="#5fc8fc" />
-                    </linearGradient>
-                </defs>
-                <path
-                    className="art-trail"
-                    d="M84 330c-42-59 279-192 398-141 46 20-30 88-171 133-105 33-207 40-227 8Z"
-                />
-                <g ref={group}>
-                    <path
-                        className="art-orbit"
-                        stroke={`url(#${base}-orbit)`}
-                        d="M125 328c0-14 24-34 63-57m237-59c44-4 72 1 77 14 12 29-62 81-165 116-100 34-195 43-213 16-4-7-4-15 1-30"
+        <svg className="hero-art" viewBox="0 0 640 390" aria-hidden="true" focusable="false">
+            <defs>
+                <clipPath id="hero-card-edge">
+                    <rect x="225" y="36" width="190" height="292" rx="19" />
+                </clipPath>
+                <linearGradient id="hero-orbit" x2="1" y2=".5">
+                    <stop stopColor="#8f4036" stopOpacity=".12" />
+                    <stop offset=".48" stopColor="#d08976" stopOpacity=".85" />
+                    <stop offset="1" stopColor="#a7675d" stopOpacity=".35" />
+                </linearGradient>
+                <linearGradient id="hero-rim" x2="1" y2="1">
+                    <stop stopColor="#e5a490" />
+                    <stop offset=".32" stopColor="#a56154" />
+                    <stop offset=".8" stopColor="#581f21" />
+                    <stop offset="1" stopColor="#9e5046" />
+                </linearGradient>
+                <radialGradient id="hero-air" cy=".63">
+                    <stop stopColor="#8b4438" stopOpacity=".32" />
+                    <stop offset="1" stopColor="#8b4438" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="plaque" x2=".9" y2="1" gradientUnits="objectBoundingBox">
+                    <stop stopColor="#73352f" />
+                    <stop offset=".23" stopColor="#451d1d" />
+                    <stop offset=".62" stopColor="#1c1011" />
+                    <stop offset="1" stopColor="#291616" />
+                </linearGradient>
+                <linearGradient id="disc" x2=".7" y2="1">
+                    <stop stopColor="#a44941" stopOpacity=".7" />
+                    <stop offset="1" stopColor="#722929" stopOpacity=".04" />
+                </linearGradient>
+                <radialGradient id="glancing-light" cx=".12" cy="0" r=".95">
+                    <stop stopColor="#f4bb93" stopOpacity=".22" />
+                    <stop offset=".62" stopColor="#93534a" stopOpacity=".04" />
+                    <stop offset="1" stopColor="#1c1113" stopOpacity=".42" />
+                </radialGradient>
+                <radialGradient id="contact">
+                    <stop stopColor="#160d0e" stopOpacity=".8" />
+                    <stop offset="1" stopColor="#1d1011" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="ground">
+                    <stop stopColor="#431a19" stopOpacity=".65" />
+                    <stop offset="1" stopColor="#884c40" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="glass" x2="1" y2="1">
+                    <stop stopColor="#bd8c7b" stopOpacity=".48" />
+                    <stop offset="1" stopColor="#8c5c53" stopOpacity=".22" />
+                </linearGradient>
+            </defs>
+            <ellipse cx="344" cy="255" rx="285" ry="110" fill="url(#hero-air)" />
+            <ellipse cx="333" cy="352" rx="272" ry="25" fill="url(#ground)" />
+            <ellipse cx="321" cy="346" rx="127" ry="11" fill="url(#contact)" />
+            <circle cx="451" cy="138" r="100" fill="url(#disc)" />
+            <ellipse
+                cx="316"
+                cy="212"
+                rx="285"
+                ry="63"
+                transform="rotate(-13 316 212)"
+                fill="none"
+                stroke="url(#hero-orbit)"
+                strokeWidth="1"
+            />
+            <g fill="var(--accent)">
+                <circle cx="96" cy="226" r="4" />
+                <circle cx="526" cy="139" r="4" />
+            </g>
+            <g className="art-bubble-primary">
+                <g transform="rotate(15 320 189)">
+                    <rect
+                        x="230"
+                        y="40"
+                        width="190"
+                        height="292"
+                        rx="19"
+                        fill="#160d0f"
+                        stroke="#6b3330"
+                        strokeWidth="1.3"
                     />
-                    <g className="art-bubble art-bubble-primary">
-                        <path
-                            className="art-side"
-                            d="M214 130h159q45 0 45 45v55q0 45-45 45H256l-33 26v-26h-9q-45 0-45-45v-55q0-45 45-45Z"
-                        />
-                        <path
-                            className="art-main-shape"
-                            fill={`url(#${base}-main)`}
-                            d="M195 111h153q46 0 46 46v57q0 46-46 46H219l-37 31v-31q-35-6-35-46v-57q0-46 48-46Z"
-                        />
-                        <g className="art-typing">
-                            <circle cx="216" cy="185" r="13" />
-                            <circle cx="270" cy="185" r="13" />
-                            <circle cx="324" cy="185" r="13" />
-                        </g>
-                    </g>
-                    <g className="art-bubble art-bubble-heart">
-                        <path
-                            fill={`url(#${base}-satellite)`}
-                            d="M72 61h58q20 0 20 20v37q0 21-20 21h-8l-4 15-18-15H72q-20 0-20-21V81q0-20 20-20Z"
-                        />
-                        <path
-                            className="art-detail"
-                            d="M101 120c-7-4-21-14-21-25 0-10 13-15 21-4 9-11 21-6 21 4 0 11-13 21-21 25Z"
-                        />
-                    </g>
-                    <g className="art-bubble art-bubble-question">
-                        <path
-                            fill={`url(#${base}-satellite)`}
-                            d="M419 58h57q20 0 20 21v36q0 21-20 21h-29l-19 14v-14h-9q-20 0-20-21V79q0-21 20-21Z"
-                        />
-                        <path
-                            className="art-detail"
-                            d="M451 76c-11-1-19 5-20 15h9c1-5 4-7 9-7s7 3 7 6c0 6-11 7-11 16v3h8v-2c0-6 12-7 12-18 0-8-6-13-14-13Zm-2 38a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"
-                        />
-                    </g>
-                    <g className="art-bubble art-bubble-small">
-                        <path
-                            fill={`url(#${base}-satellite)`}
-                            d="M62 235h49q14 0 14 14v20q0 14-14 14H92l-12 13v-13H62q-14 0-14-14v-20q0-14 14-14Z"
-                        />
-                        <g className="art-detail">
-                            <circle cx="69" cy="259" r="4" />
-                            <circle cx="85" cy="259" r="4" />
-                            <circle cx="101" cy="259" r="4" />
-                        </g>
-                    </g>
-                    <path
-                        className="art-sparks"
-                        d="m302 67 6-21m13 28 14-14m-5 26 21-8M463 284l12 10m-24-1 4 15"
+                    <rect
+                        x="225"
+                        y="36"
+                        width="190"
+                        height="292"
+                        rx="19"
+                        fill="url(#plaque)"
+                        stroke="url(#hero-rim)"
+                        strokeWidth="1.6"
                     />
+                    <rect x="226" y="37" width="188" height="290" rx="18" fill="url(#glancing-light)" />
+                    <image
+                        href="/brand-grain.webp"
+                        x="225"
+                        y="36"
+                        width="190"
+                        height="292"
+                        preserveAspectRatio="xMidYMid slice"
+                        opacity=".72"
+                        clipPath="url(#hero-card-edge)"
+                    />
+                    <path
+                        d="M231 51q2-12 14-12h102"
+                        fill="none"
+                        stroke="#f1c0a0"
+                        strokeOpacity=".42"
+                        strokeWidth="1"
+                    />
+                    <image href="/brand-symbol-cream.svg" x="275" y="132" width="91" height="98" />
                 </g>
-            </svg>
-        </div>
+            </g>
+            <g fill="url(#glass)" stroke="#ac8174" strokeWidth="1">
+                <path d="M93 76h73q14 0 14 14v30q0 13-14 13h-2v14l-17-14H93q-14 0-14-14V90q0-14 14-14Z" />
+                <path d="M467 222h87q14 0 14 14v35q0 13-14 13h-63l-19 14v-14h-5q-14 0-14-14v-34q0-14 14-14Z" />
+            </g>
+            <path
+                d="M50 268C150 309 437 238 569 162"
+                fill="none"
+                stroke="url(#hero-orbit)"
+                strokeWidth=".7"
+            />
+            <g fill="#b18f82">
+                <circle cx="110" cy="105" r="4" />
+                <circle cx="129" cy="105" r="4" />
+                <circle cx="148" cy="105" r="4" />
+            </g>
+            <path
+                d="M477 246h66m-66 13h44"
+                fill="none"
+                stroke="#b18f82"
+                strokeWidth="4"
+                strokeLinecap="round"
+            />
+        </svg>
     );
 }

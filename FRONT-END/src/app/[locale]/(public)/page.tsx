@@ -8,7 +8,6 @@ import {
     Link2,
     LockKeyhole,
     MessageSquare,
-    Play,
     Reply,
     Send,
     ShieldCheck,
@@ -18,14 +17,24 @@ import { notFound } from 'next/navigation';
 import { Appearance } from '@/components/preferences';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { ProfileCover } from '@/components/profile-cover';
+import { CategoryShelf } from '@/features/library/category-shelf';
 import { ConversationArt } from '@/features/landing/conversation-art';
 import { brandSocialImage } from '@/lib/brand-assets';
+import { localizedAlternates } from '@/lib/site';
 import { isLocale } from '@/i18n/locales';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
 
-export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
-    return { openGraph: { ...(await parent).openGraph, images: [brandSocialImage] } };
+export async function generateMetadata(
+    { params }: { params: Promise<{ locale: string }> },
+    parent: ResolvingMetadata
+): Promise<Metadata> {
+    const { locale } = await params;
+    const alternates = localizedAlternates(locale);
+    return {
+        alternates,
+        openGraph: { ...(await parent).openGraph, url: alternates.canonical, images: [brandSocialImage] }
+    };
 }
 
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
@@ -49,31 +58,25 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             <section className="landing-intro container" id="home">
                 <div className="hero">
                     <div className="hero-copy">
-                        <p className="hero-topic">
-                            <ShieldCheck size={17} />
-                            {t.kicker}
-                        </p>
                         <h1>
-                            {t.headStart}
-                            <em>{t.headAccent}</em>
-                            {t.headEnd}
+                            {t.headline}
                             <br />
-                            {t.line2}
+                            <em>{t.accentLine}</em>
                         </h1>
                         <p className="hero-description">{t.intro}</p>
-                        <div className="button-row">
-                            <Link className="button primary" href={`/${locale}/register`}>
-                                {t.cta}
-                                <ArrowRight className="directional" size={18} />
-                            </Link>
-                            <a className="button secondary" href="#workflow">
-                                <Play size={16} />
-                                {t.how}
-                            </a>
-                        </div>
                     </div>
                     <ConversationArt />
+                    <div className="button-row">
+                        <Link className="button primary" href={`/${locale}/register`}>
+                            {t.cta}
+                            <ArrowRight className="directional" size={18} />
+                        </Link>
+                        <Link className="button secondary" href={`/${locale}/explore`}>
+                            {t.explore}
+                        </Link>
+                    </div>
                 </div>
+                <CategoryShelf locale={locale} />
                 <div className="landing-features" id="features">
                     {features.map(([Icon, title, copy]) => (
                         <article key={title}>

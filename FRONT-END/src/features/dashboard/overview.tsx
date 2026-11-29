@@ -59,7 +59,7 @@ export default function Overview() {
                     <Link2 size={23} />
                     <h2>{nav('share')}</h2>
                     <p className="truncated" dir="ltr">
-                        /send/{account.data.publicLinkId}
+                        /{account.data.publicHandle}
                     </p>
                     <Link className="text-link" href={base + '/share'}>
                         {nav('share')}
