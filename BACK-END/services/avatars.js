@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
-const { Transaction } = require('sequelize');
+const { Op, Transaction, literal } = require('sequelize');
+const { available } = require('./account-state');
 const sharp = require('sharp');
 
 const formats = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -115,7 +116,8 @@ function imageService(sequelize, { User }, storage, policy) {
         remove: id => replace(id, null, kind === 'cover' ? { coverPreset: null } : {}),
         choose: (id, coverPreset) => replace(id, null, { coverPreset }),
         privateImage: (id, key) => get({ id, [field]: key }),
-        publicImage: (publicLinkId, key) => get({ publicLinkId, [field]: key, profilePublic: true }),
+        publicImage: (publicLinkId, key) =>
+            get({ publicLinkId, [field]: key, profilePublic: true, [Op.and]: literal(available('"User"')) }),
         sweep: () => sweep().catch(cleanupFailure)
     };
 }

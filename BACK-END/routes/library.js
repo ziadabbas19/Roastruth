@@ -11,7 +11,7 @@ module.exports = function library(db, security) {
     router.get('/categories', async (req, res) =>
         res.json({
             categories: await rows(
-                `SELECT c.id,c.name,count(q.id)::int AS count FROM question_categories c LEFT JOIN questions q ON q.category_id=c.id GROUP BY c.id ORDER BY c.id`
+                `SELECT c.id,c.name,count(q.id)::int AS count FROM question_categories c LEFT JOIN questions q ON q.category_id=c.id AND NOT q.disabled GROUP BY c.id ORDER BY c.id`
             )
         })
     );

@@ -1,12 +1,13 @@
 const { QueryTypes } = require('sequelize');
 class ProductError extends Error {
-    constructor(status, message) {
+    constructor(status, message, code) {
         super(message);
         this.status = status;
+        this.code = code;
     }
 }
-function requireValue(condition, status, message) {
-    if (!condition) throw new ProductError(status, message);
+function requireValue(condition, status, message, code) {
+    if (!condition) throw new ProductError(status, message, code);
 }
 function queries(db, transaction) {
     const rows = (sql, bind = []) => db.query(sql, { bind, type: QueryTypes.SELECT, transaction });

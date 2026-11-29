@@ -1,8 +1,9 @@
 const { randomUUID, createHash } = require('node:crypto');
-const { QueryTypes, Transaction } = require('sequelize');
+const { Op, QueryTypes, Transaction, literal } = require('sequelize');
 const { replyView, accessible, fromPublic, publicKey } = require('./replies');
 const { queries } = require('./product-db');
 const { linkFields } = require('../validations/profile');
+const { listed, reachable, available } = require('./account-state');
 
 const readCommitted = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 const cursorTime = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
@@ -28,7 +29,8 @@ const privateProfileFields = [
     'shareDesign',
     'blockedWords',
     'usernameChangedAt',
-    'emailVerifiedAt'
+    'emailVerifiedAt',
+    'messagingLocked'
 ];
 
 function searchHash(search) {
@@ -153,8 +155,8 @@ module.exports = function messagingService(
             return deliver(
                 one =>
                     one(
-                        `SELECT id, blocked_words AS "blockedWords" FROM users
-                         WHERE public_link_id=$1 AND receive_messages FOR SHARE`,
+                        `SELECT id, blocked_words AS "blockedWords" FROM users u
+                         WHERE public_link_id=$1 AND ${reachable('u')} FOR SHARE`,
                         [linkId]
                     ),
                 content,
@@ -167,7 +169,7 @@ module.exports = function messagingService(
             return deliver(
                 async one => {
                     const row = await one(
-                        `SELECT u.id, u.blocked_words AS "blockedWords", u.receive_messages AS open,
+                        `SELECT u.id, u.blocked_words AS "blockedWords", ${reachable('u')} AS open,
                             t.id AS "threadId", t.asker_key AS "askerKey"
                          ${fromPublic} JOIN messages t ON t.id = COALESCE(m.thread_id, m.id)
                          WHERE ${publicKey(key)} AND ${accessible} FOR SHARE OF u`,
@@ -350,17 +352,22 @@ module.exports = function messagingService(
         resolveAddress(handle) {
             return select(
                 `SELECT u.public_handle AS "publicHandle",u.public_link_id AS "publicLinkId",
-                u.profile_public AS "profilePublic", u.receive_messages AS "receiveMessages",
+                ${listed('u')} AS "profilePublic", ${reachable('u')} AS "receiveMessages",
                 u.share_design AS "shareDesign" FROM public_addresses a JOIN users u
                 ON u.id=a.owner_id AND u.public_link_id=a.generation WHERE a.key=address_key($1)
-                AND (u.profile_public OR u.receive_messages)`,
+                AND (${listed('u')} OR ${reachable('u')})`,
                 [handle],
                 true
             );
         },
 
         publicProfile(publicLinkId) {
-            return User.findOne({ attributes: profileFields, where: { publicLinkId, profilePublic: true } });
+            return User.findOne({
+                attributes: profileFields.map(field =>
+                    field === 'receiveMessages' ? [literal(reachable('"User"')), field] : field
+                ),
+                where: { publicLinkId, profilePublic: true, [Op.and]: literal(available('"User"')) }
+            });
         },
 
         /** Owner-only totals for the profile page. */

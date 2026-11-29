@@ -5,7 +5,6 @@ const userRoutes = require('./routes/user');
 const messageRoutes = require('./routes/messages');
 const authRoutes = require('./routes/auth');
 const privateRoutes = require('./routes/private');
-const moderationRoutes = require('./routes/moderation');
 const authMiddleware = require('./middleware/auth');
 const errorHandler = require('./middleware/errHandler');
 
@@ -29,6 +28,7 @@ function createApp({
     oauth,
     turnstile,
     notifications,
+    admin,
     limits = profileConfig({})
 }) {
     const app = express();
@@ -58,7 +58,7 @@ function createApp({
         '/api/me',
         privateRoutes(messaging, moderation, security, { replies, avatars, covers, usernames, limits })
     );
-    app.use('/api/moderation', moderationRoutes(moderation, security));
+    if (admin) app.use('/api/admin', require('./routes/admin')(admin.security, admin.data, security));
     app.get('/api/addresses/:handle', security.noStore, async (req, res) => {
         const handle = req.params.handle;
         const data = handle.length <= 128 && (await messaging.resolveAddress(handle));

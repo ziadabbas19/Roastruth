@@ -13,6 +13,7 @@
         "test:postgres": "node --test test/postgres.test.js",
         "questions:import": "node scripts/import-questions.js",
         "media:migrate": "node scripts/migrate-media.js",
+        "admin:grant": "node scripts/grant-admin.js",
         "db:migrate": "sequelize-cli db:migrate",
         "db:status": "sequelize-cli db:migrate:status",
         "db:rollback": "sequelize-cli db:migrate:undo",

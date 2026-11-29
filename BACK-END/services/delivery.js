@@ -53,6 +53,7 @@ module.exports = function delivery(db, secret) {
                         await one(
                             `UPDATE delivery_jobs SET next_at=now()+make_interval(secs=>$2),
                         finished_at=CASE WHEN $3 OR attempts>=5 THEN now() END,
+                        failed_at=CASE WHEN $3 OR attempts>=5 THEN now() END,
                         payload=CASE WHEN $3 OR attempts>=5 THEN ''::bytea ELSE payload END WHERE id=$1 RETURNING id`,
                             [job.id, 15 * 2 ** job.attempts, Boolean(error.permanent)]
                         );

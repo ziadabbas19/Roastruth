@@ -1,34 +1,33 @@
-const roles = Object.freeze({
-    super_admin: [
-        'overview', 'analytics', 'live', 'users.read', 'users.email', 'users.manage', 'users.delete',
-        'users.export', 'moderation.read', 'moderation.manage', 'library.read', 'library.manage',
-        'duo', 'announcements.read', 'announcements.manage', 'announcements.send', 'email', 'storage.read',
-        'storage.scan', 'system', 'flags.read', 'flags.manage', 'audit.read', 'audit.export', 'roles.manage'
-    ],
-    admin: [
-        'overview', 'analytics', 'live', 'users.read', 'users.email', 'users.manage', 'users.export',
-        'moderation.read', 'moderation.manage', 'library.read', 'library.manage', 'duo', 'announcements.read',
-        'announcements.manage', 'announcements.send', 'email', 'storage.read', 'storage.scan', 'system',
-        'flags.read', 'flags.manage', 'audit.read'
-    ],
-    moderator: ['overview', 'users.read', 'moderation.read', 'moderation.manage'],
-    analyst: ['overview', 'analytics', 'duo']
-});
+const moderator = ['overview', 'users.read', 'users.content', 'reports.read', 'reports.manage'];
+const admin = [
+    ...moderator,
+    'users.email',
+    'users.manage',
+    'library.manage',
+    'team.read',
+    'team.manage',
+    'audit.read',
+    'system.read'
+];
+const roles = Object.freeze({ owner: admin, admin, moderator });
+const rank = Object.freeze({ owner: 3, admin: 2, moderator: 1 });
 
+// Staff need a verified address so an account can't be claimed through an unconfirmed email.
 const accessSql = `
-    SELECT u.id,u.email_verified_at,u.password_hash,
-        COALESCE(r.role,CASE WHEN m.user_id IS NOT NULL THEN 'moderator' END) AS role
-    FROM users u LEFT JOIN admin_roles r ON r.user_id=u.id LEFT JOIN moderators m ON m.user_id=u.id
-    WHERE u.id=$1 AND account_available(u.admin_status,u.suspended_until)
+    SELECT u.id, u.username, u.email_verified_at, u.password_hash, r.role
+    FROM users u JOIN admin_roles r ON r.user_id = u.id
+    WHERE u.id = $1 AND u.email_verified_at IS NOT NULL
+        AND (u.admin_status = 'active' OR u.suspended_until <= now())
 `;
-const roleLock = 'SELECT pg_advisory_xact_lock(705411,1)';
+const roleLock = 'SELECT pg_advisory_xact_lock(705411, 1)';
 
 function audit(query, { actor, action, target, reason, before, after, outcome = 'success' }) {
+    const json = value => (value === undefined || value === null ? null : JSON.stringify(value));
     return query.one(
-        `INSERT INTO admin_audit(actor_id,action,target,reason,before_state,after_state,outcome)
-         VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7) RETURNING id`,
-        [actor || null, action, target || null, reason || null, before || null, after || null, outcome]
+        `INSERT INTO admin_audit (actor_id, action, target, reason, before_state, after_state, outcome)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7) RETURNING id`,
+        [actor || null, action, target || null, reason || null, json(before), json(after), outcome]
     );
 }
 
-module.exports = { roles, accessSql, roleLock, audit };
+module.exports = { roles, rank, accessSql, roleLock, audit };

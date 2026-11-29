@@ -147,24 +147,30 @@ The account migration preserves prior profiles and messages. Its rollback refuse
 
 `npm test` runs HTTP contract tests on loopback and isolated R2 adapter tests with a mocked SDK client. `npm run test:postgres` requires local PostgreSQL server tools and a non-root user. It creates and removes a private cluster inside the project and verifies migrations, authentication, messaging, reply ownership, profile links, username concurrency, media handling and moderation. It also exercises R2-backed API routes and media migration with synthetic storage. `npm run lint` checks JavaScript. Use `npm run format:check` to check formatting.
 
-## Moderator provisioning
+## Admin console and staff provisioning
 
-Use a dedicated account and verify the operator's identity through an approved channel before assigning access. Obtain the account UUID through the authorized operator workflow. A public messaging link, username, or unverified email address is insufficient evidence of ownership. Run provisioning only on the intended database, using the authorized database operator role.
+The admin console lives at `/en/admin` and `/ar/admin`, and its API at `/api/admin`. Staff roles are `owner`, `admin` and `moderator`. Anyone without a role gets the generic 404 for every page and endpoint. Each endpoint checks its own permission on the server.
 
-Set the `account_id` variable in a trusted interactive `psql` session to the agreed account UUID. Confirm that the statement returns the intended ID.
+| Permission                                                     | Owner | Admin | Moderator |
+| -------------------------------------------------------------- | ----- | ----- | --------- |
+| Overview, users list and detail, report queue, content removal | yes   | yes   | yes       |
+| Email reveal, suspension, session revocation, messaging lock   | yes   | yes   | no        |
+| Question library, team, audit log, system health               | yes   | yes   | no        |
 
-```sql
-BEGIN;
-INSERT INTO moderators (user_id)
-SELECT id FROM users
-WHERE id = :'account_id'::uuid AND email IS NOT NULL AND password_hash IS NOT NULL
-RETURNING user_id;
-COMMIT;
+The first owner is granted from a server shell only. The account needs a verified email address and a password. Verify the person through an approved channel first and run the command against the intended database.
+
+```sh
+NODE_ENV=production npm run admin:grant -- <username> owner
+NODE_ENV=production npm run admin:grant -- --reset-mfa <username>
 ```
 
-To revoke moderation access, the operator can remove the membership row by account UUID. Past decision events retain the responsible account ID. Access is checked for every queue, detail, and decision request. The queue returns report metadata. The detail route returns the reported snapshots and optional note. Moderators cannot browse recipients' inboxes. A public reply report preserves the question and reply as they appeared when reported. A restriction hides the reported question and its current reply and prevents publishing that question again. Reports and decisions remain in the database after source content is deleted. Set a retention policy and define secure removal before enabling public moderation operations.
+After that, owners and admins manage the team in the console. Nobody can grant a role above their own, change a higher role or raise their own role. The database keeps at least one owner. On the first visit to `/admin`, a staff account enrolls an authenticator app. Unlocking requires a six-digit code or a one-time recovery code. Admin sessions last 15 idle minutes, up to 12 hours, and end with the sign-in session. Email reveal, suspension, session revocation and team changes also require the password and a code from the last five minutes. TOTP secrets are encrypted with a key derived from `JWT_SECRET`. Rotating that secret requires `--reset-mfa` for every staff account.
 
-Public submissions share a five-per-minute IP budget and a 50-per-minute public-link budget per process. Private message reporting allows ten requests per authenticated account per minute. Public reporting accepts one report per account per reply and allows eight requests per account per minute with an additional IP limit. Moderator queue and detail requests each allow 60 per account per minute, and decisions allow 20. These in-memory limits are local to each process.
+Every write, rejected attempt and CLI grant goes into the append-only `admin_audit` table with actor, action, target, reason and time. Staff only see reported content and content that is already public. The console never shows inbox messages, sender keys, tokens, password hashes or anonymous sender identity. Emails are masked unless an admin reveals one, which is logged. There is no way to sign in as another user.
+
+Suspended accounts can't sign in. Their sessions end, and their public profile, Q&A and messaging link stay unavailable until the suspension is lifted or expires. A messaging lock closes the link without changing the owner's own setting. Hiding reported content keeps it in the owner's inbox and stops republishing. Restoring it publishes the reply again. Report snapshots and decisions remain after source content is deleted. Set a retention policy before collecting reports from the public.
+
+Public submissions share a five-per-minute IP budget and a 50-per-minute public-link budget per process. Private message reporting allows ten requests per authenticated account per minute. Public reporting accepts one report per account per reply and allows eight requests per account per minute with an additional IP limit. Admin requests allow 120 per staff account per minute, writes 60 and two-step verification attempts 20, with eight failed codes per account every 15 minutes. These in-memory limits are local to each process.
 
 ### Profile covers
 

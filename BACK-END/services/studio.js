@@ -1,4 +1,5 @@
 const { randomBytes, randomUUID } = require('node:crypto');
+const { listed, reachable } = require('./account-state');
 const { queries, requireValue } = require('./product-db');
 const { optimize, coverMaxBytes } = require('./avatars');
 const presets = require('../data/presets.json').map(([id, en, ar, qEn, qAr], i) => ({
@@ -125,10 +126,10 @@ module.exports = function studio(db, storage, events, notifications, safety) {
         });
     }
     const resolveSQL = `SELECT p.id,p.path,p.kind,p.snapshot,p.design,p.background_id AS "backgroundId",u.public_handle AS handle,
-    CASE WHEN u.profile_public AND (p.design->>'avatar')::boolean THEN u.avatar_key END AS "avatarKey",
-    CASE WHEN u.profile_public AND (p.design->>'avatar')::boolean THEN u.public_link_id END AS "avatarLink",
+    CASE WHEN ${listed('u')} AND (p.design->>'avatar')::boolean THEN u.avatar_key END AS "avatarKey",
+    CASE WHEN ${listed('u')} AND (p.design->>'avatar')::boolean THEN u.public_link_id END AS "avatarLink",
     p.owner_id AS owner,p.question_id AS "questionId" FROM public_addresses a JOIN users u ON u.id=a.owner_id AND u.public_link_id=a.generation
-    JOIN prompt_links p ON p.owner_id=u.id AND p.generation=u.public_link_id WHERE a.key=address_key($1) AND p.path=$2 AND NOT p.disabled AND u.receive_messages`;
+    JOIN prompt_links p ON p.owner_id=u.id AND p.generation=u.public_link_id WHERE a.key=address_key($1) AND p.path=$2 AND NOT p.disabled AND ${reachable('u')}`;
     async function resolve(handle, path) {
         const p = await one(resolveSQL, [handle, path]);
         if (!p) return null;

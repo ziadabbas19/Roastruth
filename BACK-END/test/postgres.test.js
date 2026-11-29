@@ -21,6 +21,7 @@ const { avatarService, coverService } = require('../services/avatars');
 const r2Storage = require('../storage/r2');
 const localAvatars = require('../storage/avatars');
 const migrateMedia = require('../scripts/migrate-media');
+const { enrollStaff } = require('./http-client');
 
 const exec = promisify(execFile);
 const root = path.resolve(__dirname, '..');
@@ -157,7 +158,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         JWT_SECRET: secret.toString('base64url')
     };
     const run = (command, args) => exec(command, args, { cwd: root, env, timeout: 60000 });
-    const hotfixMigration = '20261129000370-threads-and-sender-safety.js';
+    const hotfixMigration = '20261129000400-admin-console.js';
     const cli = (...args) =>
         run(process.execPath, [
             require.resolve('sequelize-cli/lib/sequelize'),
@@ -853,8 +854,25 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.equal((await send(current)).status, 201);
     });
 
+    // Staff need a verified address, a role and an unlocked console.
+    async function makeStaff(account, role) {
+        await db.query(
+            `UPDATE users SET email = coalesce(email, pending_email), pending_email = NULL,
+                email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1`,
+            { bind: [account.id] }
+        );
+        await db.query(
+            `INSERT INTO admin_roles (user_id, role) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET role = $2`,
+            { bind: [account.id, role] }
+        );
+        await db.query('DELETE FROM admin_factors WHERE user_id = $1', { bind: [account.id] });
+        const call = (route, options) => request(route, { ...options, cookies: account.cookies });
+        const { cookie } = await enrollStaff(call, password);
+        return { cookies: account.cookies + '; ' + cookie };
+    }
+
     await t.test('reporting is recipient-only, duplicate-safe and visible only to moderators', async () => {
-        const pendingPath = '/api/moderation/reports';
+        const pendingPath = '/api/admin/reports';
         const target = await Message.create({ recipientId: ownerAccount.id, content: 'Reported example' });
         const privateOnly = await Message.create({
             recipientId: ownerAccount.id,
@@ -867,16 +885,16 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             (await request(reportPath, { ...reportOptions, cookies: secondAccount.cookies })).status,
             404
         );
-        assert.equal((await request(pendingPath, { cookies: secondAccount.cookies })).status, 403);
+        assert.equal((await request(pendingPath, { cookies: secondAccount.cookies })).status, 404);
         assert.equal(
             (
-                await request(pendingPath + '/' + randomUUID(), {
-                    method: 'PATCH',
+                await request(pendingPath + '/' + randomUUID() + '/decision', {
+                    method: 'POST',
                     cookies: secondAccount.cookies,
                     body: { decision: 'reviewed' }
                 })
             ).status,
-            403
+            404
         );
         assert.equal(
             (
@@ -896,7 +914,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.equal(report.status, 'pending');
         assert.equal(
             (await request(pendingPath + '/' + report.id, { cookies: secondAccount.cookies })).status,
-            403
+            404
         );
         assert.equal(
             (
@@ -908,8 +926,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             204
         );
 
-        await db.query('INSERT INTO moderators (user_id) VALUES ($1)', { bind: [secondAccount.id] });
-        const asModerator = { cookies: secondAccount.cookies };
+        const asModerator = await makeStaff(secondAccount, 'moderator');
         const extra = await Message.create({
             recipientId: ownerAccount.id,
             content: 'Another reported example'
@@ -922,7 +939,15 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             firstPage.reports.map(item => item.id),
             [secondReport.id]
         );
-        assert.deepEqual(Object.keys(firstPage.reports[0]).sort(), ['category', 'createdAt', 'id', 'status']);
+        assert.deepEqual(Object.keys(firstPage.reports[0]).sort(), [
+            'assignee',
+            'category',
+            'createdAt',
+            'id',
+            'notes',
+            'status',
+            'target'
+        ]);
         const laterPage = await (
             await request(pendingPath + '?limit=1&cursor=' + firstPage.nextCursor, asModerator)
         ).json();
@@ -938,11 +963,13 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         const snapshot = (await detail.json()).report;
         assert.equal(snapshot.content, 'Reported example');
         assert.equal(snapshot.description, 'Repeated text');
-        assert.equal(Object.prototype.hasOwnProperty.call(snapshot, 'reporterId'), false);
+        for (const hidden of ['reporterId', 'owner', 'ownerId', 'senderKey', 'sender_key'])
+            assert.equal(snapshot[hidden] ?? null, null, hidden);
         assert.equal((await request(pendingPath + '/' + privateOnly.id, asModerator)).status, 404);
-        const decide = decision => request(itemPath, { ...asModerator, method: 'PATCH', body: { decision } });
+        const decide = decision =>
+            request(itemPath + '/decision', { ...asModerator, method: 'POST', body: { decision } });
         const outcomes = await Promise.all([decide('reviewed'), decide('dismissed')]);
-        assert.deepEqual(outcomes.map(item => item.status).sort(), [204, 409]);
+        assert.deepEqual(outcomes.map(item => item.status).sort(), [200, 409]);
         const [[event]] = await db.query(
             'SELECT moderator_id, decision FROM moderation_events WHERE report_id = $1',
             {
@@ -955,8 +982,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             (await (await request(pendingPath, asModerator)).json()).reports.map(item => item.id),
             [secondReport.id]
         );
-        await db.query('DELETE FROM moderators WHERE user_id = $1', { bind: [secondAccount.id] });
-        assert.equal((await request(itemPath, asModerator)).status, 403);
+        await db.query('DELETE FROM admin_roles WHERE user_id = $1', { bind: [secondAccount.id] });
+        assert.equal((await request(itemPath, asModerator)).status, 404);
         await assert.rejects(
             cli('db:migrate:undo', '--name', '20261127000500-add-message-moderation.js'),
             /Moderation rollback requires empty tables/
@@ -1117,11 +1144,13 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             ]);
             assert.deepEqual(reports.map(response => response.status).sort(), [201, 409]);
             const { report } = await reports.find(response => response.status === 201).json();
-            const reviewPath = '/api/moderation/reports/' + report.id;
-            assert.equal((await as(secondAccount, reviewPath)).status, 403);
-            await db.query('INSERT INTO moderators (user_id) VALUES ($1)', { bind: [secondAccount.id] });
-            const decision = await as(secondAccount, reviewPath, 'PATCH', { decision: 'restricted' });
-            assert.equal(decision.status, 204);
+            const reviewPath = '/api/admin/reports/' + report.id;
+            assert.equal((await as(secondAccount, reviewPath)).status, 404);
+            const moderator = await makeStaff(secondAccount, 'moderator');
+            const decision = await as(moderator, reviewPath + '/decision', 'POST', {
+                decision: 'restricted'
+            });
+            assert.equal(decision.status, 200);
             assert.equal((await request(path)).status, 404);
             assert.equal((await as(ownerAccount, replyPath, 'PATCH', { visibility: 'public' })).status, 409);
             assert.equal((await as(ownerAccount, replyPath, 'DELETE')).status, 204);
@@ -1130,7 +1159,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 409
             );
             assert.equal((await as(ownerAccount, messagePath, 'DELETE')).status, 204);
-            const { report: snapshot } = await (await as(secondAccount, reviewPath)).json();
+            const { report: snapshot } = await (await as(moderator, reviewPath)).json();
             assert.equal(snapshot.target, 'publicReply');
             assert.equal(snapshot.content, 'Public reported question');
             assert.equal(snapshot.replySnapshot, 'Public evidence');
@@ -1139,6 +1168,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 bind: [report.id]
             });
             assert.equal(audit.decision, 'restricted');
+            await db.query('DELETE FROM admin_roles WHERE user_id = $1', { bind: [secondAccount.id] });
         }
     );
 
@@ -1549,4 +1579,5 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
     await require('./product-integration')(t, db, backend, User);
     await require('./security-integration')(t, db, env);
     await require('./threads-integration')(t, db, env);
+    await require('./admin-integration')(t, db, env, cli);
 });

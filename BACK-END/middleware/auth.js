@@ -5,6 +5,7 @@ module.exports = function authMiddleware(auth, config) {
     const access = prefix + 'rt_access';
     const refresh = prefix + 'rt_refresh';
     const binding = prefix + 'rt_device';
+    const adminCookie = prefix + 'rt_admin';
     const cookie = { httpOnly: true, secure: config.production, sameSite: 'strict', path: '/' };
 
     function read(req, name) {
@@ -59,6 +60,12 @@ module.exports = function authMiddleware(auth, config) {
             res.clearCookie(prefix + 'rt_oauth_' + name, { ...cookie, sameSite: 'lax' });
         },
         getBinding: req => read(req, binding),
+        /** True when the browser holds any sign-in cookie, so an expired token can be refreshed. */
+        hasSession: req => Boolean(read(req, access) || read(req, refresh)),
+        adminToken: req => read(req, adminCookie),
+        // The server enforces the admin session lifetime; the cookie ends with the browser session.
+        setAdmin: (res, token) => res.cookie(adminCookie, token, cookie),
+        clearAdmin: res => res.clearCookie(adminCookie, cookie),
         getRefresh: req => read(req, refresh),
         setCookies(res, session) {
             res.cookie(access, session.access, { ...cookie, maxAge: session.accessMaxAge });

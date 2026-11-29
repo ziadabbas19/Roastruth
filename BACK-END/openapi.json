@@ -1660,387 +1660,6 @@
                 }
             }
         },
-        "/api/moderation/reports": {
-            "get": {
-                "summary": "List report metadata",
-                "description": "Moderator access required. 60 requests per minute per account and process.",
-                "security": [
-                    {
-                        "accessCookie": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "enum": ["all", "pending", "reviewed", "dismissed"],
-                            "default": "pending"
-                        }
-                    },
-                    {
-                        "name": "cursor",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "limit",
-                        "in": "query",
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 50,
-                            "default": 20
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Report summaries",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["reports", "nextCursor"],
-                                    "properties": {
-                                        "reports": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/ReportSummary"
-                                            }
-                                        },
-                                        "nextCursor": {
-                                            "type": ["string", "null"],
-                                            "format": "uuid"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Validation error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Request or moderator permission rejected",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "429": {
-                        "description": "Rate limit exceeded",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds until the rate-limit window resets.",
-                                "schema": {
-                                    "type": "integer"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Unexpected failure",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/moderation/reports/{id}": {
-            "get": {
-                "summary": "Read a report snapshot",
-                "description": "Shows only snapshots and notes in the selected report. Public Q&A includes both the question and reply.",
-                "security": [
-                    {
-                        "accessCookie": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Snapshot and optional note",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": ["report"],
-                                    "properties": {
-                                        "report": {
-                                            "$ref": "#/components/schemas/ReportDetail"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Validation error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Request or moderator permission rejected",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Resource not found",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "429": {
-                        "description": "Rate limit exceeded",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds until the rate-limit window resets.",
-                                "schema": {
-                                    "type": "integer"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Unexpected failure",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "summary": "Resolve a pending report",
-                "description": "Record a moderator decision. Restricted applies to public reports and removes the question from publication, including future replies to the same message.",
-                "security": [
-                    {
-                        "accessCookie": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "X-Roastruth-Request",
-                        "in": "header",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "const": "1"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "required": ["decision"],
-                                "properties": {
-                                    "decision": {
-                                        "type": "string",
-                                        "enum": ["reviewed", "dismissed", "restricted"]
-                                    }
-                                },
-                                "additionalProperties": false
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "204": {
-                        "description": "Report resolved"
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Authentication required",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Request or moderator permission rejected",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Resource not found",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Already reported or resolved",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "413": {
-                        "description": "Request body too large",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "415": {
-                        "description": "Unsupported media type",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "429": {
-                        "description": "Rate limit exceeded",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        },
-                        "headers": {
-                            "Retry-After": {
-                                "description": "Seconds until the rate-limit window resets.",
-                                "schema": {
-                                    "type": "integer"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Unexpected failure",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/me/messages/{id}/reply": {
             "get": {
                 "summary": "Read the reply to a received message",
@@ -5378,6 +4997,1213 @@
                     }
                 }
             }
+        },
+        "/api/admin/state": {
+            "get": {
+                "summary": "Staff role, permissions, enrollment and admin session state",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/mfa/enroll": {
+            "post": {
+                "summary": "Start authenticator enrollment",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ password }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/mfa/confirm": {
+            "post": {
+                "summary": "Confirm enrollment, returns recovery codes and sets the admin session cookie",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ password, code }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/mfa/unlock": {
+            "post": {
+                "summary": "Unlock the console with a code or a one-time recovery code",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ code } or { recoveryCode }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/mfa/reauth": {
+            "post": {
+                "summary": "Confirm password and code for sensitive actions",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ password, code }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/logout": {
+            "post": {
+                "summary": "End the admin session",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/overview": {
+            "get": {
+                "summary": "Totals and daily trends",
+                "description": "Query: days = 7, 30 or 90.",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users": {
+            "get": {
+                "summary": "Search, filter, sort and page accounts with masked emails",
+                "description": "Query: q, status, role, sort, page, limit.",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}": {
+            "get": {
+                "summary": "Account status, counts and reports about public content",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/email": {
+            "post": {
+                "summary": "Reveal an email address (audited, recent confirmation)",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ reason }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/suspend": {
+            "post": {
+                "summary": "Suspend for a number of days or indefinitely",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ reason, days | null }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/unsuspend": {
+            "post": {
+                "summary": "Lift a suspension",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ reason }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/sessions/revoke": {
+            "post": {
+                "summary": "End every session of an account",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ reason }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/messaging": {
+            "post": {
+                "summary": "Lock or unlock the messaging link",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ reason, locked }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/content/remove": {
+            "post": {
+                "summary": "Remove avatar, cover or bio",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ reason, field }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/reports": {
+            "get": {
+                "summary": "Report queue",
+                "description": "Query: status, assigned (all, me, unassigned), cursor, limit.",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/reports/{id}": {
+            "get": {
+                "summary": "Report snapshot, notes and history",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/reports/{id}/assign": {
+            "post": {
+                "summary": "Assign to me, a staff member or nobody",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ assignee }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/reports/{id}/notes": {
+            "post": {
+                "summary": "Add an internal note",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ note }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/reports/{id}/decision": {
+            "post": {
+                "summary": "Review, dismiss or hide reported public content",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ decision, reason? }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/reports/{id}/restore": {
+            "post": {
+                "summary": "Restore hidden public content",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ reason }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/library/questions": {
+            "get": {
+                "summary": "List library questions, including disabled ones",
+                "description": "Query: q, category, status, page.",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            },
+            "post": {
+                "summary": "Add a bilingual question",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ categoryId, question: { en, ar }, options: [{ en, ar }] }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/library/questions/{id}": {
+            "patch": {
+                "summary": "Edit text, options or category, or disable a question",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ categoryId?, question?, options?, disabled? }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/team": {
+            "get": {
+                "summary": "Staff members and roles",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            },
+            "post": {
+                "summary": "Grant a role by username",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ username, role }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/team/{id}": {
+            "patch": {
+                "summary": "Change a role",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "{ role }"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Remove a role",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "X-Roastruth-Request",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "const": "1"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/audit": {
+            "get": {
+                "summary": "Search the audit log",
+                "description": "Query: actor, action prefix, target, outcome, cursor, limit.",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/system": {
+            "get": {
+                "summary": "App version, migration state and delivery failures",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -5843,86 +6669,6 @@
                             }
                         ],
                         "description": "A bundled preset; null uses an uploaded cover or the default preset."
-                    }
-                }
-            },
-            "ReportSummary": {
-                "type": "object",
-                "required": ["id", "category", "status", "createdAt"],
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "category": {
-                        "type": "string",
-                        "enum": [
-                            "harassment",
-                            "threats",
-                            "hate",
-                            "sexual",
-                            "spam",
-                            "other",
-                            "privacy",
-                            "impersonation"
-                        ]
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": ["pending", "reviewed", "dismissed"]
-                    },
-                    "createdAt": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "target": {
-                        "const": "publicReply",
-                        "description": "Present for a public Q&A report."
-                    }
-                }
-            },
-            "ReportDetail": {
-                "type": "object",
-                "required": ["id", "category", "status", "createdAt", "content", "description"],
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "category": {
-                        "type": "string",
-                        "enum": [
-                            "harassment",
-                            "threats",
-                            "hate",
-                            "sexual",
-                            "spam",
-                            "other",
-                            "privacy",
-                            "impersonation"
-                        ]
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": ["pending", "reviewed", "dismissed"]
-                    },
-                    "createdAt": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "content": {
-                        "type": "string"
-                    },
-                    "description": {
-                        "type": ["string", "null"]
-                    },
-                    "target": {
-                        "const": "publicReply",
-                        "description": "Present for a public Q&A report."
-                    },
-                    "replySnapshot": {
-                        "type": "string",
-                        "description": "Public reply text at the time of reporting. Present for a public Q&A report."
                     }
                 }
             },
@@ -6393,6 +7139,48 @@
                                     "type": "string"
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "responses": {
+            "AdminErrors401": {
+                "description": "Session expired while sign-in cookies are present (code AUTH_REQUIRED)",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "AdminErrors403": {
+                "description": "Admin console locked (code ADMIN_LOCKED)",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "AdminErrors404": {
+                "description": "Not staff, missing permission, or unknown item",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "AdminErrors428": {
+                "description": "Recent password and authenticator confirmation required (code REAUTH)",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
                         }
                     }
                 }

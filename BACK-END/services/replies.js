@@ -1,4 +1,5 @@
 const { QueryTypes, Transaction } = require('sequelize');
+const { listed, reachable } = require('./account-state');
 
 const transactionOptions = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 const replyView = alias => `jsonb_build_object(
@@ -10,7 +11,7 @@ const replyView = alias => `jsonb_build_object(
 const published = alias => `EXISTS (SELECT FROM replies pr JOIN messages pm ON pm.id = pr.message_id
     WHERE pm.id = ${alias} AND pr.visibility = 'public' AND pm.public_restricted_at IS NULL)`;
 // A follow-up stays private whenever the question that started its thread is not public.
-const accessible = `u.profile_public AND r.visibility = 'public' AND m.public_restricted_at IS NULL
+const accessible = `${listed('u')} AND r.visibility = 'public' AND m.public_restricted_at IS NULL
     AND (m.thread_id IS NULL OR ${published('m.thread_id')})`;
 const fromPublic = `
     FROM replies r JOIN messages m ON m.id = r.message_id JOIN users u ON u.id = r.owner_id
@@ -155,7 +156,7 @@ function replyService(sequelize) {
                         ORDER BY r.published_at DESC, r.public_reply_id DESC LIMIT $2
                     ) page
                 ), '[]'::jsonb) AS replies
-                FROM users u WHERE ${owner ? 'u.id = $1' : 'u.public_link_id = $1 AND u.profile_public'}`,
+                FROM users u WHERE ${owner ? 'u.id = $1' : `u.public_link_id = $1 AND ${listed('u')}`}`,
                 [linkId, limit + 1, time ?? null, id ?? null]
             );
             if (!profile) return null;
@@ -184,7 +185,7 @@ function replyService(sequelize) {
             const [row] = await select(
                 `SELECT ${publicFields}, ${threadFields}, jsonb_build_object(
                     'username', u.username, 'publicHandle',u.public_handle, 'displayName', u.display_name,
-                    'publicLinkId', u.public_link_id, 'avatarKey', u.avatar_key, 'receiveMessages', u.receive_messages
+                    'publicLinkId', u.public_link_id, 'avatarKey', u.avatar_key, 'receiveMessages', ${reachable('u')}
                  ) AS profile
                  ${fromPublic} ${promptJoins} WHERE ${publicKey(key)} AND ${accessible}`,
                 [key]

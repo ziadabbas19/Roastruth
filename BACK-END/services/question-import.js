@@ -48,7 +48,9 @@ function validateDataset(data) {
         assert.equal(c.questionCount, 100);
     }
 }
-async function importQuestions(db, transaction) {
+/** Re-imports keep library edits made in the admin console when `keepEdits` is set. */
+async function importQuestions(db, transaction, keepEdits = false) {
+    const unedited = keepEdits ? ' WHERE questions.edited_at IS NULL' : '';
     const data = require('../data/roastruth-questions-ar-eg-en.json');
     validateDataset(data);
     const insert = (sql, rows) => db.query(sql, { bind: [JSON.stringify(rows)], transaction });
@@ -59,13 +61,17 @@ async function importQuestions(db, transaction) {
     );
     await insert(
         `INSERT INTO questions SELECT x->>'id',x->>'categoryId',x->>'scenarioId',x->>'angle',x->>'answerMode',x->'question'
-        FROM jsonb_array_elements($1::jsonb) x ON CONFLICT(id) DO UPDATE SET text=excluded.text`,
+        FROM jsonb_array_elements($1::jsonb) x ON CONFLICT(id) DO UPDATE SET text=excluded.text${unedited}`,
         data.questions
     );
     await insert(
         `INSERT INTO question_options SELECT x->>'id',o->>'id',pos,o->'label',(o->>'allowsFreeText')::boolean
         FROM jsonb_array_elements($1::jsonb) x CROSS JOIN LATERAL jsonb_array_elements(x->'options') WITH ORDINALITY AS options(o,pos)
-        ON CONFLICT(question_id,id) DO UPDATE SET label=excluded.label,position=excluded.position`,
+        ON CONFLICT(question_id,id) DO UPDATE SET label=excluded.label,position=excluded.position${
+            keepEdits
+                ? ' WHERE NOT EXISTS (SELECT FROM questions q WHERE q.id = question_options.question_id AND q.edited_at IS NOT NULL)'
+                : ''
+        }`,
         data.questions
     );
 }

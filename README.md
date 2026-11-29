@@ -139,7 +139,7 @@ HTTP rate-limit buckets are local to each process. The signed ingress configurat
 
 Recipients can report a message from their inbox. Signed-in visitors can also report a public Q&A once per reply, with categories for personal information and impersonation. Moderators can review, dismiss, or restrict reported public Q&A. A restricted question remains in its owner’s inbox and cannot be republished. Report snapshots and decision events survive deletion. Define a retention period and deletion procedure before collecting reports from the public.
 
-The moderator queue lives at `/en/app/moderation` and `/ar/app/moderation`. Access requires an authenticated account explicitly provisioned by a database operator. See the [operator procedure](BACK-END/README.md#moderator-provisioning).
+The report queue lives in the admin console at `/en/admin/reports` and `/ar/admin/reports`, next to users, the question library, the team, the audit log and system health. The first owner is granted with `npm run admin:grant` from `BACK-END`, and staff use an authenticator app. See [admin console and staff provisioning](BACK-END/README.md#admin-console-and-staff-provisioning).
 
 ### Profile covers and inbox search
 

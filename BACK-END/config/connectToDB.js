@@ -51,7 +51,8 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             '20261129000300-notifications.js',
             '20261129000350-auth-hotfix.js',
             '20261129000360-optional-email-verification.js',
-            '20261129000370-threads-and-sender-safety.js'
+            '20261129000370-threads-and-sender-safety.js',
+            '20261129000400-admin-console.js'
         ];
         const migrations = await sequelize.query(
             'SELECT name FROM "SequelizeMeta" WHERE name = ANY($1::text[])',
@@ -162,6 +163,13 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             cleanupTimer.unref();
         }
         return {
+            admin: {
+                security: require('../services/admin/security')(sequelize, config.secret),
+                data: require('../services/admin/console')(sequelize, {
+                    channels: { email: senders.email, push: senders.push },
+                    env
+                })
+            },
             duo: require('../services/duo')(sequelize, events, notifications),
             events,
             studio,

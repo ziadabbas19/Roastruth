@@ -1,52 +1,9 @@
 const assert = require('node:assert/strict');
-const { createHmac, randomBytes, randomInt } = require('node:crypto');
 const start = require('../server');
 const { queries } = require('../services/product-db');
+const { client, expectStatus, proxySecret } = require('./http-client');
 
 const password = 'Thread fixture password 7!';
-
-const proxySecret = randomBytes(32);
-
-// Every request arrives from a different network address through the trusted frontend,
-// which keeps rate limits per request and shows that verification never relies on the IP.
-function edge(method, path) {
-    const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
-    const stamp = String(Date.now());
-    const proof = createHmac('sha256', proxySecret)
-        .update([method, path.split('?')[0], ip, stamp].join('\n'))
-        .digest('base64url');
-    return { 'X-Roastruth-Edge-IP': ip, 'X-Roastruth-Edge-Time': stamp, 'X-Roastruth-Edge-Proof': proof };
-}
-
-function client(base) {
-    const jar = new Map();
-    return {
-        jar,
-        async call(path, { method = 'GET', body } = {}) {
-            const response = await fetch(base + path, {
-                method,
-                headers: {
-                    cookie: [...jar.values()].join('; '),
-                    'Content-Type': 'application/json',
-                    'X-Roastruth-Request': '1',
-                    ...edge(method, path)
-                },
-                body: body === undefined ? undefined : JSON.stringify(body)
-            });
-            for (const raw of response.headers.getSetCookie()) {
-                const [pair] = raw.split(';');
-                jar.set(pair.split('=')[0], pair);
-            }
-            return response;
-        }
-    };
-}
-
-async function expectStatus(operation, code) {
-    const response = await operation;
-    assert.equal(response.status, code, await response.clone().text());
-    return response;
-}
 
 module.exports = async function threads(t, db, env) {
     const server = await start({
