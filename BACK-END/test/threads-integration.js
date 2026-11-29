@@ -278,6 +278,50 @@ module.exports = async function threads(t, db, env) {
             }
         );
 
+        await t.test('the owner reads their feed and stats while hidden; visitors cannot', async () => {
+            const { profile: current } = await json(owner.call('/api/me/profile'));
+            await expectStatus(
+                send(fresh, '/api/messages/' + current.publicLinkId, 'A second root question'),
+                201
+            );
+            await publish('A second root question');
+            const { stats } = await json(owner.call('/api/me/profile/stats'));
+            const counts = await one(
+                `SELECT count(*)::integer AS received, count(r.id)::integer AS answered,
+                    count(*) FILTER (WHERE r.visibility = 'public')::integer AS published
+                 FROM messages m JOIN users u ON u.id = m.recipient_id LEFT JOIN replies r ON r.message_id = m.id
+                 WHERE u.username = 'ThreadOwner'`
+            );
+            assert.deepEqual(stats, counts);
+            assert.ok(stats.published > 0 && stats.received > stats.published);
+            const feedPath = '/api/replies/profile/' + current.publicLinkId;
+            const visible = await json(stranger.call(feedPath));
+            const own = await json(owner.call('/api/me/profile/feed'));
+            assert.deepEqual(own, visible);
+            const visitorCursor = (await json(stranger.call(feedPath + '?limit=1'))).nextCursor;
+            const visitorProfile = await json(stranger.call('/api/users/' + current.publicLinkId));
+            for (const leak of ['profilePublic', 'publicLinkId', 'blockedWords', 'email', 'received'])
+                assert.equal(leak in visitorProfile.profile, false, leak);
+
+            await expectStatus(
+                owner.call('/api/me/profile', { method: 'PATCH', body: { profilePublic: false } }),
+                200
+            );
+            await expectStatus(stranger.call(feedPath), 404);
+            await expectStatus(stranger.call('/api/users/' + current.publicLinkId), 404);
+            assert.deepEqual(await json(owner.call('/api/me/profile/feed')), own);
+            const first = await json(owner.call('/api/me/profile/feed?limit=1'));
+            const second = await json(owner.call('/api/me/profile/feed?limit=1&cursor=' + first.nextCursor));
+            assert.deepEqual([...first.replies, ...second.replies], own.replies.slice(0, 2));
+            await expectStatus(owner.call('/api/me/profile/feed?cursor=' + visitorCursor), 400);
+            for (const path of ['/api/me/profile/stats', '/api/me/profile/feed'])
+                await expectStatus(stranger.call(path), 401);
+            await expectStatus(
+                owner.call('/api/me/profile', { method: 'PATCH', body: { profilePublic: true } }),
+                200
+            );
+        });
+
         await t.test('deleting the root unpublishes its follow-ups and closes the thread', async () => {
             const followUp = await find('Asker follow-up with badge');
             await expectStatus(owner.call('/api/me/messages/' + root.id, { method: 'DELETE' }), 204);

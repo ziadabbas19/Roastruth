@@ -848,6 +848,46 @@ select option {
     font-size: 2rem;
     line-height: 1.05;
 }
+.my-profile-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 12px;
+}
+.owner-panel {
+    display: grid;
+    gap: 14px;
+    padding: 19px;
+}
+.owner-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+}
+.owner-stats div {
+    display: grid;
+    gap: 4px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+}
+.owner-stats dt {
+    color: var(--muted);
+    font-size: 0.86rem;
+}
+.owner-stats dd {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+.owner-empty {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+}
 .truncated {
     text-align: start;
     overflow: hidden;

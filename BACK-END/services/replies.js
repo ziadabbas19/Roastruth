@@ -137,7 +137,8 @@ function replyService(sequelize) {
             );
             return row;
         },
-        async feed(linkId, { limit, cursor }) {
+        /** Public profile feed by link id, or the owner's own feed by account id even while hidden. */
+        async feed(linkId, { limit, cursor }, owner = false) {
             const position = cursor && feedPosition(cursor, linkId);
             if (cursor && !position) return { invalid: true };
             const [time, id] = position || [];
@@ -154,7 +155,7 @@ function replyService(sequelize) {
                         ORDER BY r.published_at DESC, r.public_reply_id DESC LIMIT $2
                     ) page
                 ), '[]'::jsonb) AS replies
-                FROM users u WHERE u.public_link_id = $1 AND u.profile_public`,
+                FROM users u WHERE ${owner ? 'u.id = $1' : 'u.public_link_id = $1 AND u.profile_public'}`,
                 [linkId, limit + 1, time ?? null, id ?? null]
             );
             if (!profile) return null;

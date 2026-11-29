@@ -81,6 +81,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
         ['/studio', 'studio', Layers],
         ['/explore', 'explore', Compass],
         ['/duo', 'duo', Users],
+        ['/profile', 'myProfile', UserRound],
         ['/share', 'share', Link2],
         ['/settings', 'settings', Settings2]
     ] as const;
@@ -112,16 +113,6 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                 )}
                 <nav aria-label={t('menu')}>
                     {nav}
-                    {account.data.profilePublic && (
-                        <Link
-                            className="app-nav-link"
-                            href={`/${encodeURIComponent(account.data.publicHandle)}`}
-                            prefetch={false}
-                        >
-                            <UserRound size={20} aria-hidden="true" />
-                            <span className="app-nav-label">{t('profile')}</span>
-                        </Link>
-                    )}
                     {access.data?.canModerate && (
                         <Link
                             className="app-nav-link"
@@ -172,6 +163,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                             <strong className="account-popover-name">
                                 <bdi>{account.data.username}</bdi>
                             </strong>
+                            <Link href={base + '/app/profile'}>{t('myProfile')}</Link>
                             <Link href={base + '/app/settings'}>{t('settings')}</Link>
                             {access.data?.canModerate && (
                                 <Link className="mobile-moderation" href={base + '/app/moderation'}>

@@ -383,6 +383,17 @@ export const getPublicFeed = async (id: string, cursor: string | null, signal: A
         })
     ).data;
 
+export interface ProfileStats {
+    received: number;
+    answered: number;
+    published: number;
+}
+export const getProfileStats = async (signal?: AbortSignal) =>
+    (await api.get<{ stats: ProfileStats }>('/me/profile/stats', { signal })).data.stats;
+/** The owner's published Q&As, available even while the profile is hidden. */
+export const getOwnerFeed = async (cursor: string | null, signal: AbortSignal) =>
+    (await api.get<PublicFeed>('/me/profile/feed', { params: { cursor }, signal })).data;
+
 export const checkUsername = async (username: string, signal?: AbortSignal) =>
     (await api.get<{ available: boolean }>('/me/profile/username', { params: { username }, signal })).data
         .available;

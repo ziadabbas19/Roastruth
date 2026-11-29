@@ -363,6 +363,17 @@ module.exports = function messagingService(
             return User.findOne({ attributes: profileFields, where: { publicLinkId, profilePublic: true } });
         },
 
+        /** Owner-only totals for the profile page. */
+        ownerStats(id) {
+            return select(
+                `SELECT count(*)::integer AS received, count(r.id)::integer AS answered,
+                    count(*) FILTER (WHERE r.visibility = 'public')::integer AS published
+                 FROM messages m LEFT JOIN replies r ON r.message_id = m.id WHERE m.recipient_id = $1`,
+                [id],
+                true
+            );
+        },
+
         async profile(id) {
             return profileResponse(await User.findByPk(id, { attributes: privateProfileFields }));
         },

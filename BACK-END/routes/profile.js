@@ -4,7 +4,7 @@ const validate = require('../middleware/validator');
 const createLimiter = require('../middleware/rateLimiter');
 const { profileSchema, username } = require('../validations/profile');
 const { linkParams } = require('../validations/messageValidation');
-const { replyId } = require('../validations/replies');
+const { replyId, feed } = require('../validations/replies');
 const { maxBytes, coverMaxBytes, formats } = require('../services/avatars');
 
 const { coverChoice } = require('../validations/cover');
@@ -18,9 +18,17 @@ function sendImage(res, data) {
     return res.type('image/webp').send(data);
 }
 
-function ownerProfile(router, messaging, { limits, usernames, avatars, covers }) {
+function ownerProfile(router, messaging, { limits, usernames, avatars, covers, replies }) {
     router.get('/profile', async (req, res) => {
         res.json({ profile: await messaging.profile(res.locals.userId) });
+    });
+    router.get('/profile/stats', async (req, res) => {
+        res.json({ stats: await messaging.ownerStats(res.locals.userId) });
+    });
+    router.get('/profile/feed', validate(feed, 'query'), async (req, res) => {
+        const result = await replies.feed(res.locals.userId, res.locals.input, true);
+        if (result.invalid) return res.status(400).json({ error: 'Invalid cursor.' });
+        return res.json(result);
     });
     router.patch('/profile', validate(profileSchema(limits)), async (req, res) => {
         res.json({ profile: await messaging.updateProfile(res.locals.userId, req.body) });

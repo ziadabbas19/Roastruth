@@ -127,7 +127,8 @@
         "expandSidebar": "Expand sidebar",
         "studio": "Studio",
         "duo": "Duo",
-        "explore": "Explore"
+        "explore": "Explore",
+        "myProfile": "My profile"
     },
     "theme": {
         "label": "Appearance",
@@ -692,5 +693,25 @@
         "senders": "{count, plural, =0 {No blocked senders.} one {# blocked sender.} other {# blocked senders.}}",
         "unblockAll": "Unblock all senders",
         "save": "Save filters"
+    },
+    "myProfile": {
+        "title": "My profile",
+        "intro": "This is your profile exactly as visitors see it, with tools only you can use.",
+        "visitorIntro": "You’re previewing your profile as a visitor sees it.",
+        "preview": "Preview as visitor",
+        "hidden": "Your profile is hidden. Visitors get a “not found” page and only you can see it here.",
+        "ownerTitle": "Your profile tools",
+        "ownerOnly": "Only you can see these numbers and tools.",
+        "received": "Messages received",
+        "answered": "Answered",
+        "published": "Published",
+        "receive": "Accept anonymous messages",
+        "public": "Show public profile",
+        "edit": "Edit profile",
+        "openPublic": "Open public page",
+        "emptyFeed": "Nothing published yet. Answer a message in your inbox and choose Publish to show it here.",
+        "emptyNoMessages": "No questions yet. Share your link to get your first one.",
+        "openInbox": "Open inbox",
+        "shareLink": "Share your link"
     }
 }

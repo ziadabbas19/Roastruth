@@ -5250,6 +5250,134 @@
                     }
                 }
             }
+        },
+        "/api/me/profile/feed": {
+            "get": {
+                "summary": "List the current account's published Q&As, including while the profile is hidden",
+                "description": "Cache-Control: no-store. Same page shape as the public feed. Cursors from the public feed are rejected.",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50,
+                            "default": 15
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 240
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Public page, newest publication first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["replies", "nextCursor"],
+                                    "properties": {
+                                        "replies": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PublicAnswer"
+                                            }
+                                        },
+                                        "nextCursor": {
+                                            "type": ["string", "null"]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed or session expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ]
+            }
+        },
+        "/api/me/profile/stats": {
+            "get": {
+                "summary": "Owner-only message totals for the profile page",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["stats"],
+                                    "properties": {
+                                        "stats": {
+                                            "type": "object",
+                                            "required": ["received", "answered", "published"],
+                                            "properties": {
+                                                "received": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                },
+                                                "answered": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                },
+                                                "published": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed or session expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
