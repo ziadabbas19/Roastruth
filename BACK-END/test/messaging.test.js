@@ -97,6 +97,17 @@ test('parsing and content type errors use client error status codes', async t =>
     assert.equal((await post(path, { username: 'x'.repeat(33 * 1024) })).status, 413);
 });
 
+test('anonymous submissions require the CSRF header', async t => {
+    const { request, messages } = await serve(t);
+    const res = await request('/api/messages/f00dcafe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: 'hello' })
+    });
+    assert.equal(res.status, 403);
+    assert.equal(messages.length, 0);
+});
+
 test('submission aliases share a single rate limit', async t => {
     const { post, messages } = await serve(t);
     for (let i = 0; i < 5; i++) {
