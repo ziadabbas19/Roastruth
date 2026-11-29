@@ -55,6 +55,7 @@ test('notifications appear in the bell, recover missed events, and open the exac
     const guest = await browser.newContext();
     try {
         const first = await guest.request.post('/api/messages/' + profile.publicLinkId, {
+            headers: { 'X-Roastruth-Request': '1' },
             data: { content: 'First local notification message' }
         });
         expect(first.status()).toBe(201);
@@ -64,6 +65,7 @@ test('notifications appear in the bell, recover missed events, and open the exac
         await capture(page, info.outputPath('notification-popover-desktop.png'));
         await page.context().setOffline(true);
         const second = await guest.request.post('/api/messages/' + profile.publicLinkId, {
+            headers: { 'X-Roastruth-Request': '1' },
             data: { content: 'Second local notification message' }
         });
         expect(second.status()).toBe(201);

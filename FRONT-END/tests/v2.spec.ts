@@ -139,7 +139,12 @@ test('Studio, public answers, realtime rooms, Duo reveal and revocation through 
             '/api/messages/' +
             (await (await page.request.get('/api/me/profile')).json()).profile.publicLinkId;
         expect(
-            (await visitor.request.post(endpoint, { data: { content: 'Anonymous delivery check' } })).status()
+            (
+                await visitor.request.post(endpoint, {
+                    headers,
+                    data: { content: 'Anonymous delivery check' }
+                })
+            ).status()
         ).toBe(201);
         expect(await messageEvent).toEqual({ kind: 'message' });
         await expect(page.getByText('Anonymous delivery check', { exact: true })).toBeVisible();
