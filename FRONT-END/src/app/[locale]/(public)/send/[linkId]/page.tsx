@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
                   description: t.intro,
                   type: 'website',
                   url: alternates.canonical,
-                  images: [brandSocialImage]
+                  images: [brandSocialImage(locale)]
               }
             : null
     };

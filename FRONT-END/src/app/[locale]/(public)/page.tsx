@@ -19,7 +19,6 @@ import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { ProfileCover } from '@/components/profile-cover';
 import { CategoryShelf } from '@/features/library/category-shelf';
 import { ConversationArt } from '@/features/landing/conversation-art';
-import { brandSocialImage } from '@/lib/brand-assets';
 import { localizedAlternates } from '@/lib/site';
 import { isLocale } from '@/i18n/locales';
 import en from '@/i18n/en.json';
@@ -33,7 +32,7 @@ export async function generateMetadata(
     const alternates = localizedAlternates(locale);
     return {
         alternates,
-        openGraph: { ...(await parent).openGraph, url: alternates.canonical, images: [brandSocialImage] }
+        openGraph: { ...(await parent).openGraph, url: alternates.canonical }
     };
 }
 

@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: Props) {
                       alt: description
                   }
               })
-            : { openGraph: { url, images: [brandSocialImage] } }),
+            : { openGraph: { url, images: [brandSocialImage(locale)] } }),
         alternates: { canonical: url },
         robots
     };

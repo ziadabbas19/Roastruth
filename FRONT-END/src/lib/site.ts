@@ -10,5 +10,8 @@ export function publicOrigin() {
 }
 
 export function localizedAlternates(locale: string, path = '') {
-    return { canonical: `/${locale}${path}`, languages: { en: `/en${path}`, ar: `/ar${path}` } };
+    return {
+        canonical: `/${locale}${path}`,
+        languages: { en: `/en${path}`, ar: `/ar${path}`, 'x-default': `/en${path}` }
+    };
 }

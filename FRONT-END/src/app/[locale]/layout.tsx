@@ -11,7 +11,7 @@ import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
 import { isLocale } from '@/i18n/locales';
 import Providers from '@/components/providers';
-import { brandIcons } from '@/lib/brand-assets';
+import { brandIcons, brandSocialImage } from '@/lib/brand-assets';
 import { publicOrigin } from '@/lib/site';
 
 export async function generateMetadata({
@@ -34,7 +34,8 @@ export async function generateMetadata({
             title: 'Roastruth',
             description: t.home.intro,
             locale: locale === 'ar' ? 'ar' : 'en_US',
-            type: 'website'
+            type: 'website',
+            images: [brandSocialImage(locale)]
         }
     };
 }

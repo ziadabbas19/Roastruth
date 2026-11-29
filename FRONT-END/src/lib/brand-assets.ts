@@ -22,4 +22,9 @@ export const brandIcons = {
     apple: '/apple-touch-icon.png'
 } as const;
 
-export const brandSocialImage = { url: brandIcons.large, width: 512, height: 512, alt: 'Roastruth' };
+export const brandSocialImage = (locale: string) => ({
+    url: `/og-${locale === 'ar' ? 'ar' : 'en'}.png`,
+    width: 1200,
+    height: 630,
+    alt: 'Roastruth'
+});

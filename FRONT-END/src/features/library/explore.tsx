@@ -22,7 +22,15 @@ import { Failure, Loading } from '@/components/feedback';
 import { PackIcon, packOrder } from './pack-art';
 import { label, type Category, type Question, type Collection } from './types';
 
-export default function Explore({ privateView = false }: { privateView?: boolean }) {
+type QuestionPage = { questions: Question[]; total: number };
+
+export default function Explore({
+    privateView = false,
+    initial
+}: {
+    privateView?: boolean;
+    initial?: { categories: Category[]; questions: QuestionPage };
+}) {
     const locale = useLocale(),
         ar = locale === 'ar',
         args = useSearchParams(),
@@ -39,8 +47,16 @@ export default function Explore({ privateView = false }: { privateView?: boolean
     const cat = useQuery({
         queryKey: ['categories'],
         queryFn: async () =>
-            (await publicApi.get<{ categories: Category[] }>('/library/categories')).data.categories
+            (await publicApi.get<{ categories: Category[] }>('/library/categories')).data.categories,
+        initialData: initial?.categories
     });
+    const firstPage =
+        !search &&
+        page === 1 &&
+        !angle &&
+        !scenario &&
+        !onlySaved &&
+        category === (args.get('category') || '');
     const presets = useQuery({
         queryKey: ['presets'],
         queryFn: async () => (await publicApi.get<Question[]>('/studio/presets')).data
@@ -67,14 +83,13 @@ export default function Explore({ privateView = false }: { privateView?: boolean
         queryFn: async () => {
             if (onlySaved && collection) {
                 return (
-                    await productApi.get<{ questions: Question[]; total: number }>(
-                        `/library/collections/${collection}/questions`,
-                        { params: { page } }
-                    )
+                    await productApi.get<QuestionPage>(`/library/collections/${collection}/questions`, {
+                        params: { page }
+                    })
                 ).data;
             }
             return (
-                await publicApi.get<{ questions: Question[]; total: number }>('/library/questions', {
+                await publicApi.get<QuestionPage>('/library/questions', {
                     params: {
                         category: category || undefined,
                         search: search || undefined,
@@ -85,7 +100,8 @@ export default function Explore({ privateView = false }: { privateView?: boolean
                     }
                 })
             ).data;
-        }
+        },
+        initialData: firstPage ? initial?.questions : undefined
     });
     const random = useMutation({
         mutationFn: async () =>

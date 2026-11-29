@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         alternates,
         robots: { index: false, follow: false },
         openGraph: alternates
-            ? { title, type: 'website', url: alternates.canonical, images: [brandSocialImage] }
+            ? { title, type: 'website', url: alternates.canonical, images: [brandSocialImage(locale)] }
             : null
     };
 }

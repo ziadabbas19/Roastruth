@@ -31,6 +31,13 @@ export const publicCategories = cache(() =>
     )
 );
 
+export const publicQuestions = cache((category?: string) =>
+    publicGet<{ questions: import('@/features/library/types').Question[]; total: number }>(
+        'library/questions?' +
+            new URLSearchParams({ page: '1', discover: 'true', ...(category && { category }) })
+    )
+);
+
 export const publicAddress = cache((handle: string) =>
     handle.length <= 128
         ? publicGet<{
