@@ -42,7 +42,6 @@ export function ShareActions({
     image,
     url,
     caption,
-    question,
     messagingUrl,
     onPublish,
     reply,
@@ -54,7 +53,6 @@ export function ShareActions({
     image?: ShareImage;
     url?: string;
     caption: string;
-    question?: string;
     messagingUrl?: string;
     onPublish?: () => void;
     reply?: boolean;
@@ -64,14 +62,11 @@ export function ShareActions({
     const t = useTranslations('socialSharing');
     const legacy = useTranslations('replySharing');
     const common = useTranslations('common');
-    const [includeQuestion, setIncludeQuestion] = useState(false);
-    const [note, setNote] = useState('');
     const [confirm, setConfirm] = useState(false);
     const [status, setStatus] = useState<'unsupported' | 'cancelled' | 'failed'>();
     const [manualCopy, setManualCopy] = useState('');
     const sharing = useRef(false);
-    // Keep the reply first so truncation never prioritizes the question over the answer.
-    const text = [caption, includeQuestion ? question : undefined, note.trim()].filter(Boolean).join('\n\n');
+    const text = caption.trim();
     const post = xCaption(text);
     const withUrl = (value: string) => (url ? value + '\n' + url : value);
     const privateReply = reply && !url;
@@ -159,16 +154,6 @@ export function ShareActions({
             {mode === 'x' && !url && !reply && <p className="fine-print">{t('publishForX')}</p>}
             {mode === 'x' && url && !xPending && (
                 <>
-                    {question && (
-                        <label className="check-field">
-                            <input
-                                type="checkbox"
-                                checked={includeQuestion}
-                                onChange={(event) => setIncludeQuestion(event.target.checked)}
-                            />
-                            {t('includeQuestion')}
-                        </label>
-                    )}
                     <a
                         className="button primary"
                         href={xIntent(post, url)}
@@ -291,17 +276,6 @@ export function ShareActions({
                         </button>
                     )}
                 </div>
-                {mode === 'x' && url && question && (
-                    <label className="field studio-section-body">
-                        {t('addNote')}
-                        <input
-                            dir="auto"
-                            maxLength={256}
-                            value={note}
-                            onChange={(event) => setNote(event.target.value)}
-                        />
-                    </label>
-                )}
             </details>
             {reply && <p className="fine-print">{t('externalReply')}</p>}
             {confirm && (

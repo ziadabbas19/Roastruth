@@ -6,6 +6,8 @@ import { isLocale } from '@/i18n/locales';
 import { PublicIdentity } from '@/features/replies/public-identity';
 import { PublicAnswerCard } from '@/features/replies/public-answer';
 import { socialMetadata } from '@/features/share/social-metadata';
+import { authorName, clip, qaImagePath, qaQuestion, qaRoute } from '@/features/share/qa-share';
+import { qaImageVersion } from '@/features/share/qa-image';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
 
@@ -17,21 +19,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const t = (locale === 'ar' ? ar : en).reply;
     const data = isLocale(locale) && (await publicReply(id));
     if (!data) return { title: t.unavailable, robots, openGraph: null, twitter: null, description: null };
-    const author = data.reply.profile;
-    const title = `${author.displayName || author.username} · ${t.publishedTitle}`;
-    const description = Array.from(data.reply.answer.replace(/\s+/gu, ' ')).slice(0, 170).join('');
-    const alternates = localizedAlternates(locale, `/reply/${id}`);
+    const { reply } = data;
+    const question = qaQuestion(reply, locale);
+    const title = clip(question, 80);
+    const author = authorName(reply.profile);
+    const description = clip(reply.answer, 150) + ' — ' + author;
+    const alternates = localizedAlternates(locale, qaRoute(id));
     return {
         ...socialMetadata({
             title,
             description,
             url: alternates.canonical,
-            article: data.reply.publishedAt,
+            article: reply.publishedAt,
             image: {
-                url: alternates.canonical + '/image',
+                url: qaImagePath(locale, id) + '?v=' + qaImageVersion(reply, locale),
                 width: 1200,
                 height: 630,
-                alt: title + ' · ' + description
+                alt: t.imageAlt.replace('{name}', author).replace('{question}', clip(question, 200))
             }
         }),
         alternates,

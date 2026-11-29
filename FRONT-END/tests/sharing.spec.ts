@@ -286,9 +286,8 @@ test('Studio and structured replies use the published template and exact public 
         await expect(intent).toBeVisible();
         const replyUrl = new URL((await intent.getAttribute('href'))!).searchParams.get('url')!;
         expect(new URL(replyUrl).pathname).toMatch(/^\/en\/reply\/[0-9a-f-]{36}$/);
-        await xComposer(share, answer, replyUrl);
-        await share.getByLabel('Include the original question').check();
-        await xComposer(share, answer + '\n\n' + question.en, replyUrl);
+        // The post carries only the question and the link; the answer lives on the linked page.
+        await xComposer(share, question.en, replyUrl);
         await page.evaluate(() => {
             window.shareTest.mode = 'supported';
         });
@@ -299,17 +298,32 @@ test('Studio and structured replies use the published template and exact public 
                 type: 'image/png',
                 width: 1080,
                 height: 1080,
-                text: answer + '\n\n' + question.en + '\n' + replyUrl
+                text: question.en + '\n' + replyUrl
             });
         await visitor.goto(replyUrl);
-        await expect(visitor.locator('meta[name="twitter:description"]')).toHaveAttribute('content', answer);
-        await expect(visitor.locator('meta[name="twitter:image"]')).toHaveAttribute(
+        await expect(visitor.locator('meta[name="twitter:title"]')).toHaveAttribute('content', question.en);
+        await expect(visitor.locator('meta[property="og:title"]')).toHaveAttribute('content', question.en);
+        await expect(visitor.locator('meta[name="twitter:description"]')).toHaveAttribute(
             'content',
-            replyUrl + '/image'
+            answer + ' — @StructuredSocial'
         );
-        const replyImage = await guest.request.get(replyUrl + '/image');
-        expect(replyImage.headers()['cache-control']).toContain('no-store');
+        await expect(visitor.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+            'content',
+            'Anonymous question for @StructuredSocial: ' + question.en
+        );
+        const imageUrl = await visitor.locator('meta[name="twitter:image"]').getAttribute('content');
+        expect(imageUrl).toMatch(new RegExp('^' + replyUrl + '/image\\?v=[\\w-]{12}$'));
+        const replyImage = await guest.request.get(imageUrl!);
+        expect(replyImage.headers()['cache-control']).toBe('public, no-cache');
         expectPng(await replyImage.body(), 1200, 630);
+        const etag = replyImage.headers()['etag'];
+        const revalidated = await guest.request.get(imageUrl!, { headers: { 'If-None-Match': etag } });
+        expect(revalidated.status()).toBe(304);
+        expectPng(await (await guest.request.get(replyUrl + '/image?format=story')).body(), 1080, 1920);
+        await expect(visitor.getByRole('link', { name: 'Download story image' })).toHaveAttribute(
+            'href',
+            new URL(replyUrl).pathname + '/image?format=story'
+        );
         await share.getByRole('button', { name: 'Close' }).click();
 
         const arabic = 'بصراحة كنت متوقع الموضوع يبقى أسهل، بس التفاصيل دي فرقت معايا جدًا. '
@@ -337,10 +351,13 @@ test('Studio and structured replies use the published template and exact public 
         await rtlShare.getByRole('button', { name: 'انشر على X' }).click();
         const arIntent = rtlShare.getByRole('link', { name: 'افتح كتابة بوست على X' });
         const post = new URL((await arIntent.getAttribute('href'))!).searchParams;
-        expect(post.get('text')).toBe(xCaption(arabic));
-        expect(post.get('text')).toMatch(/…$/);
+        expect(post.get('text')).toBe(question.ar);
         expect(post.get('url')).toBe(replyUrl.replace('/en/reply/', '/ar/reply/'));
         await rtlShare.getByRole('button', { name: 'إغلاق', exact: true }).click();
+        await visitor.goto(replyUrl);
+        expect(await visitor.locator('meta[name="twitter:image"]').getAttribute('content')).not.toBe(
+            imageUrl
+        );
 
         expect(
             (

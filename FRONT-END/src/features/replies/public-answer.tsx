@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { Flag, Reply, Share2 } from 'lucide-react';
+import { Download, Flag, Reply, Share2 } from 'lucide-react';
 import { avatarPath, type PublicAnswer, type PublicAuthor } from '@/lib/api';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { ReportDialog } from '@/features/moderation/report-dialog';
 import { ShareReply } from './share-reply';
-import { label } from '@/features/library/types';
+import { qaImagePath, qaPath, qaQuestion } from '@/features/share/qa-share';
 
 export function PublicAnswerCard({
     answer,
@@ -56,7 +56,7 @@ export function PublicAnswerCard({
                     {!standalone && (
                         <Link
                             className="quiet-button"
-                            href={`/${locale}/reply/${answer.publicReplyId}`}
+                            href={qaPath(locale, answer.publicReplyId)}
                             prefetch={false}
                         >
                             {t('open')}
@@ -66,6 +66,14 @@ export function PublicAnswerCard({
                         <Share2 size={17} />
                         {t('share')}
                     </button>
+                    <a
+                        className="quiet-button"
+                        href={qaImagePath(locale, answer.publicReplyId, 'story')}
+                        download={`roastruth-${answer.publicReplyId.slice(0, 8)}.png`}
+                    >
+                        <Download size={17} aria-hidden="true" />
+                        {t('downloadImage')}
+                    </a>
                     <button className="quiet-button" type="button" onClick={() => setReport(true)}>
                         <Flag size={16} />
                         {moderation('reportPublic')}
@@ -74,7 +82,7 @@ export function PublicAnswerCard({
             </footer>
             {share && (
                 <ShareReply
-                    question={answer.promptQuestion ? label(answer.promptQuestion, locale) : answer.question}
+                    question={qaQuestion(answer, locale)}
                     structured={Boolean(answer.promptQuestion)}
                     answer={answer.answer}
                     profile={profile}

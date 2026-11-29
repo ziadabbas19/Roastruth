@@ -34,3 +34,31 @@ export async function pngResponse(svg: string) {
     const png = await sharp(Buffer.from(svg)).png().toBuffer();
     return new Response(new Uint8Array(png), { headers: { ...imageHeaders, 'Content-Type': 'image/png' } });
 }
+
+const rendered = new Map<string, Uint8Array<ArrayBuffer>>();
+
+/**
+ * Serves a rendered PNG keyed by a content version. Caches must revalidate every use, so content
+ * that is unpublished or deleted stops being served immediately; unchanged content answers 304.
+ */
+export async function versionedPng(request: Request, version: string, svg: () => Promise<string>) {
+    const etag = `"${version}"`;
+    const headers = {
+        'Cache-Control': 'public, no-cache',
+        'X-Robots-Tag': 'noindex',
+        'Content-Type': 'image/png',
+        ETag: etag
+    };
+    if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+    let png = rendered.get(version);
+    if (png) rendered.delete(version);
+    else
+        png = new Uint8Array(
+            await sharp(Buffer.from(await svg()))
+                .png()
+                .toBuffer()
+        );
+    rendered.set(version, png);
+    if (rendered.size > 64) rendered.delete(rendered.keys().next().value!);
+    return new Response(png, { headers });
+}

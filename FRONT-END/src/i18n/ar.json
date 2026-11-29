@@ -467,7 +467,10 @@
         "emptyFeed": "لسه مفيش ردود منشورة.",
         "more": "عرض ردود أكثر",
         "open": "فتح الرد",
-        "savePublic": "نشر الرد"
+        "savePublic": "نشر الرد",
+        "answeredBy": "رد {name}",
+        "imageAlt": "سؤال مجهول لـ{name}: {question}",
+        "downloadImage": "تنزيل صورة للستوري"
     },
     "socialSharing": {
         "finishBeforePublish": "كمّل السؤال واختياراته في الاستوديو قبل النشر.",
@@ -497,8 +500,6 @@
         "copyLink": "انسخ اللينك",
         "copyCaption": "انسخ الكابشن",
         "manualCopy": "حدّد النص ده وانسخه",
-        "includeQuestion": "ضيف السؤال الأصلي",
-        "addNote": "ضيف تعليق للبوست على X",
         "more": "اختيارات مشاركة أكتر",
         "cancelled": "المشاركة من الجهاز اتلغت.",
         "privateLink": "عشان تاخد لينك عام للرد، لازم الرد يكون منشور والبروفايل ظاهر.",

@@ -467,7 +467,10 @@
         "emptyFeed": "No published replies yet.",
         "more": "Load more replies",
         "open": "Open reply",
-        "savePublic": "Publish reply"
+        "savePublic": "Publish reply",
+        "answeredBy": "{name} answered",
+        "imageAlt": "Anonymous question for {name}: {question}",
+        "downloadImage": "Download story image"
     },
     "socialSharing": {
         "finishBeforePublish": "Finish the question and its choices in Studio before publishing.",
@@ -497,8 +500,6 @@
         "copyLink": "Copy link",
         "copyCaption": "Copy caption",
         "manualCopy": "Select and copy this text",
-        "includeQuestion": "Include the original question",
-        "addNote": "Add a note to your X post",
         "more": "More sharing options",
         "cancelled": "Device sharing was canceled.",
         "privateLink": "A public reply link needs a published reply on a visible profile.",

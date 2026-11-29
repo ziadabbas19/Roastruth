@@ -6,6 +6,7 @@ import { ChevronDown, Maximize2, X } from 'lucide-react';
 import { Modal } from '@/components/modal';
 import { Loading } from '@/components/feedback';
 import { usePublicOrigin } from '@/components/providers';
+import { qaPath } from '@/features/share/qa-share';
 import { ShareActions, type ShareMode } from '@/features/share/share-actions';
 import { renderCard, type ImageOptions } from './card-image';
 import {
@@ -69,7 +70,7 @@ export function ShareReply({
         url?: string;
     }>();
     const messagingUrl = `${origin}/${encodeURIComponent(profile.publicHandle)}`;
-    const publicUrl = publicId ? `${origin}/${locale}/reply/${publicId}` : null;
+    const publicUrl = publicId ? origin + qaPath(locale, publicId) : null;
     const activePalette = palette ?? templates[template].palette;
     const { background, accent, ink } = { ...palettes[activePalette], ...custom };
     const questionLabel = structured ? t('structuredQuestion') : reply('question');
@@ -249,8 +250,7 @@ export function ShareReply({
                             onMode={chooseMode}
                             image={file && ready.url ? { file, url: ready.url } : undefined}
                             url={publicUrl ?? undefined}
-                            caption={answer}
-                            question={question}
+                            caption={question}
                             messagingUrl={messagingUrl}
                             onPublish={onPublish}
                             reply
