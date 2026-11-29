@@ -289,16 +289,8 @@ export async function signOut(all: boolean) {
     });
 }
 
-export const requestRegistrationCode = (email: string, locale: string, challenge?: string) =>
-    direct.post(
-        '/auth/register/email',
-        { email, locale },
-        {
-            headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {}
-        }
-    );
 export async function register(
-    value: Registration & { confirmPassword: string; code?: string },
+    value: Registration & { confirmPassword: string },
     locale: string,
     challenge?: string
 ) {

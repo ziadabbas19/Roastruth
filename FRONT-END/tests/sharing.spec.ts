@@ -6,7 +6,7 @@ const headers = { 'X-Roastruth-Request': '1' };
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 async function signIn(page: Page, username: string) {
-    const password = 'Local sharing fixture password';
+    const password = 'Local sharing fixture password 7!';
     const signup = await page.request.post('/api/auth/register', {
         headers,
         data: {

@@ -54,15 +54,15 @@ test('Studio, public answers, realtime rooms, Duo reveal and revocation through 
         data: {
             username: name,
             email: 'studio@example.test',
-            password: 'Local test account password',
-            confirmPassword: 'Local test account password'
+            password: 'Local test account password 7!',
+            confirmPassword: 'Local test account password 7!'
         }
     });
     expect(
         (
             await page.request.post('/api/auth/login', {
                 headers,
-                data: { username: name, password: 'Local test account password' }
+                data: { username: name, password: 'Local test account password 7!' }
             })
         ).status()
     ).toBe(200);

@@ -1,6 +1,6 @@
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-const password = 'Portable fixture password';
+const password = 'Portable fixture password 7!';
 const csrf = { 'X-Roastruth-Request': '1' };
 
 async function createAccount(page: Page, username: string) {
@@ -8,7 +8,7 @@ async function createAccount(page: Page, username: string) {
     await page.getByLabel('Username', { exact: true }).fill(username);
     await expect(page.getByText('Username is available.')).toBeVisible();
     await page.getByLabel('Email address').fill(username.toUpperCase() + '@example.test');
-    await expect(page.getByText('Email format looks valid.')).toBeVisible();
+    await expect(page.getByText(/Use your username to sign in until/)).toBeVisible();
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -40,7 +40,7 @@ test('registration validates live input, signs in automatically and supports oth
         userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile Safari/604.1'
     });
     try {
-        await signIn(other, 'HOTFIXREGISTER@example.test');
+        await signIn(other, 'HOTFIXREGISTER');
         await page.goto('/en/app/settings#security');
         await expect(page.getByRole('heading', { name: 'Active Sessions' })).toBeVisible();
         await expect(page.getByText('Current device', { exact: true })).toBeVisible();
@@ -51,11 +51,17 @@ test('registration validates live input, signs in automatically and supports oth
         const denied = await other.request.get('/api/me/profile');
         expect(denied.status()).toBe(401);
         await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+        await page.getByLabel('Requested username').fill('Next Name');
+        await expect(
+            page.getByText('Use 3 to 64 English letters, numbers or underscores only.')
+        ).toBeVisible();
+        await page.getByLabel('Requested username', { exact: true }).fill('Next_Name');
+        await expect(page.getByText('Username is available.')).toBeVisible();
         const second = await other.newPage();
         await second.goto('/en/register');
         await second.getByLabel('Username', { exact: true }).fill('hotfixregister');
         await expect(second.getByText('That username is unavailable.')).toBeVisible();
-        const options = second.getByRole('button', { name: /^hotfixregister-\d{4}$/ });
+        const options = second.getByRole('button', { name: /^hotfixregister_\d{4}$/ });
         await expect(options.first()).toBeVisible();
         await options.first().click();
         await expect(second.getByText('Username is available.')).toBeVisible();
@@ -120,7 +126,6 @@ test('Google appears on both entry pages and the verification banner can be used
         route.fulfill({
             json: {
                 email: true,
-                registrationVerification: false,
                 providers: ['google'],
                 captchaSiteKey: null
             }
@@ -139,6 +144,40 @@ test('Google appears on both entry pages and the verification banner can be used
     await expect(banner.getByLabel('8-digit code')).toBeVisible();
     await banner.getByRole('button', { name: 'Dismiss' }).click();
     await expect(banner).toHaveCount(0);
+});
+
+test('English username feedback and password checks update live', async ({ page }) => {
+    await page.goto('/en/register');
+    const name = page.getByLabel('Username', { exact: true });
+    const secret = page.getByLabel('Password', { exact: true });
+    const confirmation = page.getByLabel('Confirm password', { exact: true });
+    const requirements = page.getByRole('list', { name: 'Password requirements' });
+    const submit = page.getByRole('button', { name: 'Create account' });
+    await expect(requirements.locator('[data-met=true]')).toHaveCount(0);
+    await name.fill('اسم_جديد');
+    await expect(page.getByText('Use 3 to 64 English letters, numbers or underscores only.')).toBeVisible();
+    await name.fill('Name_7');
+    await expect(page.getByText('Username is available.')).toBeVisible();
+    await page.getByLabel('Email address').fill('name7@example.test');
+    await secret.fill('No special 1234');
+    await confirmation.fill('No special 1234');
+    await expect(
+        requirements.getByRole('listitem').filter({ hasText: 'One special character' })
+    ).toHaveAttribute('data-met', 'false');
+    await expect(submit).toBeDisabled();
+    await secret.fill(password);
+    await expect(requirements.locator('[data-met=true]')).toHaveCount(6);
+    await expect(submit).toBeDisabled();
+    await confirmation.fill(password);
+    await expect(submit).toBeEnabled();
+
+    await page.route('**/api/auth/onboarding', (route) =>
+        route.fulfill({ json: { provider: 'google', needsEmail: false } })
+    );
+    await page.goto('/en/login?oauth=onboarding');
+    await page.getByLabel('Choose a username').fill('Name With Space');
+    await expect(page.getByText('Use 3 to 64 English letters, numbers or underscores only.')).toBeVisible();
+    await expect(page.locator('form').getByRole('button', { name: 'Create account' })).toBeDisabled();
 });
 
 test('password input layout, confirmation and visibility work across mobile widths and themes', async ({

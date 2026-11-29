@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Check, LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,7 +16,6 @@ import { authOptions } from '@/lib/account-api';
 import { profileQuery } from '@/lib/queries';
 import { EmailFlow, OAuthResult, ProviderButtons } from './account-flows';
 import { UsernameStatus, validUsername, useUsernameAvailability } from './username-availability';
-import { useCodeCooldown } from './cooldown';
 import {
     announceSessionChange,
     apiCode,
@@ -24,7 +23,6 @@ import {
     errorKey,
     httpStatus,
     register as registerAccount,
-    requestRegistrationCode,
     signIn
 } from '@/lib/api';
 
@@ -60,11 +58,10 @@ const password = z
     );
 const registration = z
     .object({
-        username: z.string().trim().refine(validUsername, 'badUsername'),
+        username: z.string().refine(validUsername, 'badUsername'),
         email,
-        password: password.refine(validNewPassword, 'badPassword'),
-        confirmPassword: z.string(),
-        code: z.string()
+        password: password.refine(validNewPassword, 'passwordPolicy'),
+        confirmPassword: z.string()
     })
     .refine((value) => value.password === value.confirmPassword, {
         path: ['confirmPassword'],
@@ -74,7 +71,8 @@ const login = z.object({
     identifier: z.string().trim().min(1, 'required').max(254, 'identifierInvalid'),
     password
 });
-type ErrorMessage = 'badUsername' | 'badEmail' | 'badPassword' | 'required' | 'identifierInvalid';
+type ErrorMessage =
+    'badUsername' | 'badEmail' | 'badPassword' | 'passwordPolicy' | 'required' | 'identifierInvalid';
 
 function useReturnPath(locale: string) {
     const next = useSearchParams().get('next') || '';
@@ -122,14 +120,10 @@ export function RegisterForm() {
     const [attempt, setAttempt] = useState(0);
     const locale = useLocale();
     const [feedback, setFeedback] = useState<string>();
-    const [conflict, setConflict] = useState(false);
     const [taken, setTaken] = useState<string>();
-    const [confirmedEmail, setConfirmedEmail] = useState<string>();
-    const [resending, setResending] = useState(false);
-    const cooldown = useCodeCooldown();
     const form = useForm<z.input<typeof registration>, unknown, z.output<typeof registration>>({
         resolver: zodResolver(registration),
-        defaultValues: { username: '', email: '', password: '', confirmPassword: '', code: '' }
+        defaultValues: { username: '', email: '', password: '', confirmPassword: '' }
     });
     const {
         register,
@@ -143,48 +137,20 @@ export function RegisterForm() {
         name: ['username', 'email', 'password', 'confirmPassword']
     });
     const availability = useUsernameAvailability(name);
-    const nameUnavailable = availability?.status === 'unavailable' || taken === name.trim();
+    const nameUnavailable = availability?.status === 'unavailable' || taken === name;
     const emailResult = email.safeParse(address);
     const emailValid = emailResult.success;
-    const awaitingCode = Boolean(confirmedEmail && emailValid && emailResult.data === confirmedEmail);
-    const needCode = Boolean(options?.registrationVerification);
-    const challengeNeeded = Boolean(options?.captchaSiteKey && (!awaitingCode || resending));
+    const challengeNeeded = Boolean(options?.captchaSiteKey);
     const confirmMatches = confirmation ? confirmation === newPassword : undefined;
-    const cooldownLabel = security('cooldown', { seconds: cooldown.seconds });
 
-    async function submit(values: z.output<typeof registration>, resend = false) {
+    async function submit(values: z.output<typeof registration>) {
         setFeedback(undefined);
-        setConflict(false);
         try {
-            if (needCode && (!awaitingCode || resend)) {
-                await requestRegistrationCode(values.email, locale, challenge);
-                setConfirmedEmail(values.email);
-                setValue('code', '');
-                cooldown.start();
-                setResending(false);
-                return;
-            }
-            if (needCode && !/^\d{8}$/.test(values.code)) {
-                setFeedback(security('invalidCode'));
-                return;
-            }
-            await registerAccount({ ...values, code: needCode ? values.code : undefined }, locale, challenge);
+            await registerAccount(values, locale, challenge);
             window.location.replace(`/${locale}/app/inbox`);
         } catch (error) {
-            switch (apiCode(error)) {
-                case 'REGISTRATION_CONFLICT':
-                    setConflict(true);
-                    setFeedback(t('emailConflict'));
-                    break;
-                case 'USERNAME_UNAVAILABLE':
-                    setTaken(values.username);
-                    break;
-                case 'REGISTRATION_CODE_INVALID':
-                    setFeedback(security('invalidCode'));
-                    break;
-                default:
-                    setFeedback(common(errorKey(error)));
-            }
+            if (apiCode(error) === 'USERNAME_UNAVAILABLE') setTaken(values.username);
+            else setFeedback(common(errorKey(error)));
         } finally {
             setChallenge(undefined);
             setAttempt((n) => n + 1);
@@ -194,11 +160,7 @@ export function RegisterForm() {
         <Shell signup>
             <ProviderButtons />
             {optionsError && !options && <Failure error={optionsError} retry={() => void refetchOptions()} />}
-            <form
-                className="form-stack"
-                noValidate
-                onSubmit={handleSubmit((values) => submit(values, resending))}
-            >
+            <form className="form-stack" noValidate onSubmit={handleSubmit(submit)}>
                 <div className="field">
                     <label htmlFor="username">{t('username')}</label>
                     <input
@@ -206,13 +168,15 @@ export function RegisterForm() {
                         autoComplete="username"
                         dir="auto"
                         {...register('username')}
-                        aria-invalid={Boolean(errors.username) || nameUnavailable}
+                        aria-invalid={
+                            Boolean(errors.username) || nameUnavailable || availability?.status === 'invalid'
+                        }
                         aria-describedby="signup-username-status"
                     />
                     <UsernameStatus
                         id="signup-username-status"
                         result={
-                            taken === name.trim() && availability?.status !== 'unavailable'
+                            taken === name && availability?.status !== 'unavailable'
                                 ? { status: 'unavailable' }
                                 : (availability ?? (errors.username ? { status: 'invalid' } : undefined))
                         }
@@ -237,22 +201,13 @@ export function RegisterForm() {
                     <small
                         id="signup-email-status"
                         role="status"
-                        className={
-                            address && emailValid
-                                ? 'username-status available'
-                                : address || errors.email
-                                  ? 'field-error'
-                                  : undefined
-                        }
+                        className={(address || errors.email) && !emailValid ? 'field-error' : undefined}
                     >
-                        {address && emailValid && <Check size={15} aria-hidden="true" />}
-                        {address && emailValid
-                            ? t('emailValid')
-                            : address || errors.email
-                              ? t('badEmail')
-                              : options?.email
-                                ? security('verificationNote')
-                                : t('emailNote')}
+                        {(address || errors.email) && !emailValid
+                            ? t('badEmail')
+                            : options?.email
+                              ? security('verificationNote')
+                              : t('emailNote')}
                     </small>
                 </div>
                 <PasswordInput
@@ -269,74 +224,28 @@ export function RegisterForm() {
                     matches={confirmMatches}
                     error={!confirmation && errors.confirmPassword ? t('required') : undefined}
                 />
-                {awaitingCode && (
-                    <>
-                        <p className="fine-print" role="status">
-                            {t('registrationCodeSent')}
-                        </p>
-                        <label className="field">
-                            {security('code')}
-                            <input
-                                autoComplete="one-time-code"
-                                inputMode="numeric"
-                                maxLength={8}
-                                dir="ltr"
-                                {...register('code')}
-                            />
-                        </label>
-                    </>
-                )}
                 {feedback && (
                     <p className="notice error-notice" role="alert">
                         {feedback}
                     </p>
                 )}
-                {conflict && (
-                    <div className="button-row">
-                        <Link className="text-link" href={`/${locale}/login`}>
-                            {t('login')}
-                        </Link>
-                        <Link className="text-link" href={`/${locale}/login?flow=reset`}>
-                            {security('forgot')}
-                        </Link>
-                    </div>
-                )}
-                {(!awaitingCode || resending) && (
-                    <Challenge action="register" attempt={attempt} onToken={setChallenge} />
-                )}
+                <Challenge action="register" attempt={attempt} onToken={setChallenge} />
                 <div className="button-row">
                     <button
                         className="button primary"
                         disabled={
                             !options ||
                             isSubmitting ||
-                            Boolean(newPassword && confirmation && confirmMatches === false) ||
+                            !validUsername(name) ||
+                            !emailValid ||
+                            !validNewPassword(newPassword) ||
+                            newPassword !== confirmation ||
                             nameUnavailable ||
                             (challengeNeeded && !challenge)
                         }
                     >
-                        {isSubmitting
-                            ? common('loading')
-                            : resending
-                              ? security('resend')
-                              : needCode && !awaitingCode
-                                ? security('sendCode')
-                                : t('register')}
+                        {isSubmitting ? common('loading') : t('register')}
                     </button>
-                    {awaitingCode && !resending && (
-                        <button
-                            type="button"
-                            className="button secondary"
-                            disabled={isSubmitting || cooldown.seconds > 0}
-                            onClick={() =>
-                                options?.captchaSiteKey
-                                    ? setResending(true)
-                                    : void handleSubmit((values) => submit(values, true))()
-                            }
-                        >
-                            {cooldown.seconds ? cooldownLabel : security('resend')}
-                        </button>
-                    )}
                 </div>
             </form>
         </Shell>

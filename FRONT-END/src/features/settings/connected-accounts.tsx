@@ -133,7 +133,7 @@ export function ConnectedAccounts() {
                                     <button
                                         className="button secondary small"
                                         type="button"
-                                        disabled={!data.recent}
+                                        disabled={!data.recent || (!linked && !data.verified)}
                                         onClick={() => {
                                             providerAction.reset();
                                             setTarget({ provider, link: !linked });

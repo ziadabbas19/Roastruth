@@ -119,6 +119,10 @@ module.exports = function oauthService(db, { User }, auth, email, config, securi
                 403,
                 'Recent authentication required.'
             );
+            if (link) {
+                const user = await User.findByPk(actor.userId, { attributes: ['emailVerifiedAt'] });
+                requireValue(user?.emailVerifiedAt, 403, 'Verified email required.');
+            }
             const state = random(),
                 browser = random(),
                 verifier = random(),
@@ -289,7 +293,7 @@ module.exports = function oauthService(db, { User }, auth, email, config, securi
             return {
                 providers,
                 password: Boolean(user?.passwordHash),
-                email: user?.email,
+                email: user?.email || user?.pendingEmail || null,
                 verified: Boolean(user?.emailVerifiedAt),
                 recent: Boolean(email.recent(actor.authenticatedAt))
             };

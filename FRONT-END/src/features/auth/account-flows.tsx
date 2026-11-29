@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Failure, Loading } from '@/components/feedback';
 import { PasswordInput, validNewPassword } from '@/components/password-input';
-import { UsernameStatus, useUsernameAvailability } from './username-availability';
+import { UsernameStatus, validUsername, useUsernameAvailability } from './username-availability';
 import { useCodeCooldown } from './cooldown';
 import { Challenge } from '@/components/challenge';
 import { SocialIcon } from '@/components/social-icon';
@@ -19,7 +19,7 @@ import {
     type EmailPurpose,
     type Provider
 } from '@/lib/account-api';
-import { announceSessionChange, productApi, clearBrowserPush, httpStatus } from '@/lib/api';
+import { announceSessionChange, apiCode, productApi, clearBrowserPush, httpStatus } from '@/lib/api';
 
 export const providerName = { google: 'Google', x: 'X' } as const;
 export function ProviderIcon({ provider }: { provider: Provider }) {
@@ -134,7 +134,7 @@ export function EmailFlow({
                 >
                     {cooldown.seconds
                         ? t('cooldown', { seconds: cooldown.seconds })
-                        : t(sent ? 'resend' : 'sendCode')}
+                        : t(purpose === 'verify' ? 'resendVerification' : sent ? 'resend' : 'sendCode')}
                 </button>
                 {send.isError && <Failure error={send.error} />}
             </form>
@@ -193,7 +193,11 @@ export function EmailFlow({
                         </>
                     )}
                     {complete.isError &&
-                        (httpStatus(complete.error) === 400 ? (
+                        (apiCode(complete.error) === 'EMAIL_UNAVAILABLE' ? (
+                            <p className="notice error-notice" role="alert">
+                                {t('emailAlreadyUsed')}
+                            </p>
+                        ) : httpStatus(complete.error) === 400 ? (
                             <p className="notice error-notice" role="alert">
                                 {t('invalidCode')}
                             </p>
@@ -314,7 +318,7 @@ export function OAuthOnboarding() {
                     if (
                         !finish.isPending &&
                         availability?.status !== 'unavailable' &&
-                        availability?.status !== 'invalid'
+                        validUsername(username)
                     )
                         finish.mutate();
                 }}
@@ -354,7 +358,7 @@ export function OAuthOnboarding() {
                     disabled={
                         finish.isPending ||
                         availability?.status === 'unavailable' ||
-                        availability?.status === 'invalid' ||
+                        !validUsername(username) ||
                         Boolean(pending.data?.needsEmail && !sent)
                     }
                 >

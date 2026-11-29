@@ -14,24 +14,26 @@ export function VerificationBanner() {
     const client = useQueryClient();
     const [dismissed, dismiss] = useState(false);
     const [expanded, expand] = useState(false);
-    if (dismissed || !options.data?.email) return null;
+    if (dismissed) return null;
     return (
         <aside className="notice verification-banner">
             <div className="button-row">
                 <strong>{t('verificationBanner')}</strong>
-                <button
-                    type="button"
-                    className="quiet-button"
-                    aria-expanded={expanded}
-                    onClick={() => expand(!expanded)}
-                >
-                    {t('verify')}
-                </button>
+                {options.data?.email && (
+                    <button
+                        type="button"
+                        className="quiet-button"
+                        aria-expanded={expanded}
+                        onClick={() => expand(!expanded)}
+                    >
+                        {t('verify')}
+                    </button>
+                )}
                 <button type="button" className="quiet-button" onClick={() => dismiss(true)}>
                     {common('dismiss')}
                 </button>
             </div>
-            {expanded && (
+            {expanded && options.data?.email && (
                 <EmailFlow
                     purpose="verify"
                     initialCode

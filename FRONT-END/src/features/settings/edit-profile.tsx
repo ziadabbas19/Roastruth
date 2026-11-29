@@ -12,16 +12,14 @@ import { Confirm } from '@/components/confirm';
 import { Failure } from '@/components/feedback';
 import { Modal } from '@/components/modal';
 import { platforms, SocialIcon } from '@/components/social-icon';
+import {
+    UsernameStatus,
+    useUsernameAvailability,
+    validUsername
+} from '@/features/auth/username-availability';
 import { PublicIdentity } from '@/features/replies/public-identity';
 import { profileKey } from '@/lib/queries';
-import {
-    changeUsername,
-    checkUsername,
-    httpStatus,
-    socialFields,
-    updateProfile,
-    type Profile
-} from '@/lib/api';
+import { changeUsername, httpStatus, socialFields, updateProfile, type Profile } from '@/lib/api';
 import { AvatarSettings } from './avatar-settings';
 
 export function useUnsavedChanges(dirty: boolean, prompt: string) {
@@ -54,17 +52,7 @@ export function useUnsavedChanges(dirty: boolean, prompt: string) {
     }, [dirty, prompt]);
 }
 
-const usernameSchema = z.object({
-    username: z
-        .string()
-        .trim()
-        .refine(
-            (value) =>
-                value.length >= 3 &&
-                Array.from(value).length <= 64 &&
-                !/[\uD800-\uDFFF\p{Cc}\p{Bidi_Control}]/u.test(value)
-        )
-});
+const usernameSchema = z.object({ username: z.string().refine(validUsername) });
 const profileText = (limit: number) =>
     z
         .string()
@@ -101,30 +89,27 @@ function UsernameSettings({ profile }: { profile: Profile }) {
         resolver: zodResolver(usernameSchema),
         defaultValues: { username: profile.username }
     });
-    const requested = useWatch({ control: form.control, name: 'username' }).trim();
+    const requested = useWatch({ control: form.control, name: 'username' });
+    const invalidUsername = requested !== profile.username && !validUsername(requested);
     const cooldown =
         profile.usernameChangeAvailableAt && new Date(profile.usernameChangeAvailableAt) > new Date()
             ? new Date(profile.usernameChangeAvailableAt)
             : null;
-    const availability = useMutation({
-        mutationFn: async (username: string) => ({ username, available: await checkUsername(username) })
-    });
+    const availability = useUsernameAvailability(
+        cooldown || requested === profile.username ? '' : requested,
+        true
+    );
     const change = useMutation({
         mutationFn: changeUsername,
         onSuccess(result) {
             client.setQueryData(profileKey, result);
             form.reset({ username: result.username });
-            availability.reset();
             setConfirmed(undefined);
             toast.success(common('done'));
         }
     });
     useUnsavedChanges(form.formState.isDirty, t('unsaved'));
-    const canSave =
-        !cooldown &&
-        requested !== profile.username &&
-        availability.data?.username === requested &&
-        availability.data.available;
+    const canSave = !cooldown && availability?.status === 'available';
     return (
         <div className="profile-subsection">
             <h3>{t('username')}</h3>
@@ -149,7 +134,7 @@ function UsernameSettings({ profile }: { profile: Profile }) {
                     if (canSave) {
                         change.reset();
                         setConfirmed(username);
-                    } else if (username !== profile.username && !cooldown) availability.mutate(username);
+                    }
                 })}
             >
                 <label className="field">
@@ -157,43 +142,17 @@ function UsernameSettings({ profile }: { profile: Profile }) {
                     <input
                         dir="auto"
                         autoComplete="off"
-                        aria-invalid={Boolean(form.formState.errors.username)}
+                        aria-invalid={invalidUsername}
                         disabled={Boolean(cooldown) || change.isPending}
-                        {...form.register('username', {
-                            onChange: () => availability.reset()
-                        })}
+                        aria-describedby="change-username-status"
+                        {...form.register('username')}
                     />
-                    {form.formState.errors.username && (
-                        <small className="field-error">{t('usernameInvalid')}</small>
-                    )}
                 </label>
-                {availability.isError &&
-                    (httpStatus(availability.error) === 400 ? (
-                        <p className="notice error-notice" role="alert">
-                            {t('usernameReserved')}
-                        </p>
-                    ) : (
-                        <Failure error={availability.error} />
-                    ))}
-                {availability.data?.username === requested && (
-                    <p className="notice" role="status">
-                        {t(availability.data.available ? 'available' : 'taken')}
-                    </p>
-                )}
+                <UsernameStatus
+                    id="change-username-status"
+                    result={invalidUsername ? { status: 'invalid' } : availability}
+                />
                 <div className="button-row">
-                    <button
-                        type="button"
-                        className="button secondary"
-                        disabled={
-                            Boolean(cooldown) ||
-                            requested === profile.username ||
-                            availability.isPending ||
-                            change.isPending
-                        }
-                        onClick={form.handleSubmit(({ username }) => availability.mutate(username))}
-                    >
-                        {availability.isPending ? common('loading') : t('check')}
-                    </button>
                     <button className="button primary" disabled={!canSave || change.isPending}>
                         {t('saveUsername')}
                     </button>
@@ -201,10 +160,7 @@ function UsernameSettings({ profile }: { profile: Profile }) {
                         type="button"
                         className="quiet-button"
                         disabled={!form.formState.isDirty || change.isPending}
-                        onClick={() => {
-                            form.reset();
-                            availability.reset();
-                        }}
+                        onClick={() => form.reset()}
                     >
                         {common('cancel')}
                     </button>

@@ -36,7 +36,7 @@ test('account screens render configured providers, OTP, recovery and email verif
     const panel = page.locator('#connected-accounts');
     await expect(panel.getByRole('button', { name: 'Verify email' })).toBeVisible();
     await panel.getByRole('button', { name: 'Verify email' }).click();
-    await panel.getByRole('button', { name: 'Resend code' }).click();
+    await panel.getByRole('button', { name: 'Resend verification' }).click();
     await expect(panel.getByLabel('8-digit code')).toBeVisible();
     await panel.screenshot({
         path: info.outputPath('connected-accounts-mobile.png'),
@@ -93,7 +93,7 @@ test('notifications appear in the bell, recover missed events, and open the exac
 });
 
 async function signIn(page: Page, username: string) {
-    const password = 'Browser fixture long test password';
+    const password = 'Browser fixture long test password 7!';
     const result = await page.request.post('/api/auth/register', {
         headers,
         data: {

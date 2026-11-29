@@ -1,10 +1,6 @@
 const copy = {
     en: {
         welcome: ['Welcome to Roastruth', 'Your account is ready.'],
-        registration: [
-            'Roastruth registration code',
-            'Enter this code on the Create Account page to continue.'
-        ],
         verify: ['Verify your email', 'Enter this code in Roastruth to verify your email.'],
         reset: ['Reset your password', 'Enter this code in Roastruth to choose a new password.'],
         otp: ['Sign-in code', 'Enter this code to sign in to Roastruth.'],
@@ -19,7 +15,6 @@ const copy = {
     },
     ar: {
         welcome: ['أهلًا بيك في روستروث', 'حسابك جاهز.'],
-        registration: ['كود إنشاء حساب روستروث', 'اكتب الكود ده في صفحة إنشاء الحساب عشان تكمل.'],
         verify: ['أكد إيميلك', 'اكتب الكود ده في روستروث عشان تأكد الإيميل.'],
         reset: ['غيّر كلمة السر', 'اكتب الكود ده في روستروث عشان تختار كلمة سر جديدة.'],
         otp: ['كود تسجيل الدخول', 'اكتب الكود ده عشان تدخل روستروث.'],

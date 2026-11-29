@@ -177,12 +177,11 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
                 );
             });
         },
-        async register({ username, email, password, locale }, after, verify, userAgent) {
+        async register({ username, email, password, locale }, after, userAgent) {
             const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
             return sequelize.transaction(sessionTransaction, async transaction => {
-                if (verify && !(await verify(transaction))) return null;
                 const user = await User.create(
-                    { username, email, passwordHash, emailVerifiedAt: null },
+                    { username, pendingEmail: email, passwordHash },
                     { transaction }
                 );
                 await after?.(user, transaction);
@@ -207,7 +206,7 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
                       : null;
             const verified = async user => {
                 const matches = await bcrypt.compare(password, user?.passwordHash || (await dummyHash));
-                return matches && user?.passwordHash && user.email ? user : null;
+                return matches && user?.passwordHash && (user.email || user.pendingEmail) ? user : null;
             };
             const emailMatch = email || (identifier && !address.error) ? await verified(byEmail) : null;
             const nameMatch = email

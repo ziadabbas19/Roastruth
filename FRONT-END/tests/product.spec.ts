@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-const password = 'Test-only long password';
+const password = 'Test-only long password 7!';
 
 async function registerAndSignIn(page: Page, username: string) {
     await page.goto('/en/register');
@@ -261,7 +261,7 @@ test('expired access restores once across browser tabs and logout clears both vi
     page,
     context
 }) => {
-    const username = 'SessionMember-' + Date.now().toString(36);
+    const username = 'SessionMember_' + Date.now().toString(36);
     await registerAndSignIn(page, username);
     await context.clearCookies({ name: 'rt_access' });
     let rotations = 0;
@@ -390,8 +390,7 @@ test('private and published replies, sharing, avatar and profile customization w
         await page.getByRole('button', { name: 'Save profile' }).click();
         await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
         await page.getByLabel('Requested username').fill('UpdatedQA');
-        await page.getByRole('button', { name: 'Check availability' }).click();
-        await expect(page.getByText('Username available.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Username is available.', { exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'Change username' }).click();
         await dialog.getByRole('button', { name: 'Change username' }).click();
         await expect(page.getByText(/You can change your username again/)).toBeVisible();

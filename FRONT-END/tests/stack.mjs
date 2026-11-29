@@ -98,7 +98,7 @@ try {
             requireBackend.resolve('sequelize-cli/lib/sequelize'),
             'db:migrate',
             '--to',
-            '20261129000350-auth-hotfix.js'
+            '20261129000360-optional-email-verification.js'
         ],
         {
             cwd: backend,
@@ -116,7 +116,10 @@ try {
         PORT: '4318',
         HOST: '127.0.0.1'
     });
-    const moderator = { username: 'ModeratorFixture', password: randomBytes(24).toString('base64url') };
+    const moderator = {
+        username: 'ModeratorFixture',
+        password: randomBytes(24).toString('base64url') + 'Aa7!'
+    };
     const stamp = String(Date.now());
     const path = '/api/auth/register';
     const proof = createHmac('sha256', proxySecret)

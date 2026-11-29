@@ -8,7 +8,6 @@ export const authOptions = {
         (
             await productApi.get<{
                 email: boolean;
-                registrationVerification: boolean;
                 providers: Provider[];
                 captchaSiteKey: string | null;
             }>('/auth/options')

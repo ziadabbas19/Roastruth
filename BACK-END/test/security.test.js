@@ -119,3 +119,31 @@ test('email templates provide a branded HTML and plain-text body in both languag
         assert.equal(mail.text.includes('<p>'), false);
     }
 });
+
+test('new password rules leave legacy sign-in and username validation compatible', () => {
+    const { login, newPassword, registration } = require('../validations/auth');
+    for (const value of [
+        'A1!short',
+        'LOWERCASE 123!',
+        'no uppercase 12!',
+        'No number here!',
+        'No special 1234',
+        'Aa1!' + 'x'.repeat(69)
+    ]) {
+        assert.ok(newPassword.validate(value).error);
+        assert.equal(
+            login.validate({ username: 'Legacy Café', password: value }).error?.details[0].type,
+            value.length > 72 ? 'password.invalid' : undefined
+        );
+    }
+    assert.equal(newPassword.validate('Éléphant bleu ٣!').error, undefined);
+    assert.equal(
+        registration.validate({
+            username: 'Member_3',
+            email: 'member@example.test',
+            password: 'Éléphant bleu ٣!',
+            confirmPassword: 'Éléphant bleu ٣!'
+        }).error,
+        undefined
+    );
+});

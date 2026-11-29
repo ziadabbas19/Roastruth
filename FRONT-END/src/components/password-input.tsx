@@ -8,7 +8,10 @@ export function passwordRules(value: string) {
     return {
         length: Array.from(value).length >= 12,
         bytes: new TextEncoder().encode(value).length <= 72 && !/[\uD800-\uDFFF]/u.test(value),
-        nonSpace: Boolean(value.trim())
+        lowercase: /\p{Ll}/u.test(value),
+        uppercase: /\p{Lu}/u.test(value),
+        number: /\p{Nd}/u.test(value),
+        special: /[\p{P}\p{S}]/u.test(value)
     };
 }
 export const validNewPassword = (value: string) => Object.values(passwordRules(value)).every(Boolean);
@@ -61,17 +64,27 @@ export function PasswordInput({
             </div>
             {(error || rules || matches !== undefined) && (
                 <div id={description}>
-                    {error && <small className="field-error">{error}</small>}
                     {rules && (
                         <ul className="password-requirements" aria-label={t('passwordRequirements')}>
-                            {(['length', 'bytes', 'nonSpace'] as const).map((key) => (
+                            {(
+                                ['lowercase', 'uppercase', 'number', 'special', 'length', 'bytes'] as const
+                            ).map((key) => (
                                 <li key={key} data-met={rules[key] && Boolean(requirements)}>
                                     {rules[key] && requirements && <Check size={13} aria-hidden="true" />}
                                     {t(key)}
+                                    <span className="sr-only">
+                                        {' '}
+                                        {t(
+                                            rules[key] && requirements
+                                                ? 'requirementMet'
+                                                : 'requirementPending'
+                                        )}
+                                    </span>
                                 </li>
                             ))}
                         </ul>
                     )}
+                    {error && <small className="field-error">{error}</small>}
                     {matches !== undefined && (
                         <small className={matches ? undefined : 'field-error'} role="status">
                             {t(matches ? 'passwordsMatch' : 'passwordMismatch')}

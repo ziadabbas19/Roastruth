@@ -9,7 +9,7 @@
         "/api/auth/register": {
             "post": {
                 "summary": "Create an account and start a session",
-                "description": "Creates the account and session in one transaction. When email delivery is configured, request a registration code first. Successful password registration starts with an unverified email status.",
+                "description": "Creates the account and session in one transaction. An entered email is pending until the user confirms mailbox ownership. The user can sign in with their username and password while verification is pending.",
                 "parameters": [
                     {
                         "name": "X-Roastruth-Request",
@@ -62,7 +62,7 @@
                         }
                     },
                     "409": {
-                        "description": "Username unavailable or verified mailbox cannot be used"
+                        "description": "Username unavailable"
                     },
                     "413": {
                         "description": "Body exceeds 32 KiB",
@@ -111,9 +111,6 @@
                                 }
                             }
                         }
-                    },
-                    "503": {
-                        "description": "Registration email delivery is unavailable"
                     }
                 }
             }
@@ -5172,23 +5169,6 @@
                 }
             }
         },
-        "/api/auth/register/email": {
-            "post": {
-                "summary": "Request an email registration code",
-                "description": "Returns the same acceptance response for new and existing email addresses. Requires the CSRF header and Turnstile when configured.",
-                "responses": {
-                    "202": {
-                        "description": "Request accepted"
-                    },
-                    "429": {
-                        "description": "Too many requests"
-                    },
-                    "503": {
-                        "description": "Registration email delivery is unavailable"
-                    }
-                }
-            }
-        },
         "/api/auth/username": {
             "get": {
                 "summary": "Check a username and receive available suggestions",
@@ -5319,7 +5299,9 @@
                 "properties": {
                     "username": {
                         "type": "string",
-                        "maxLength": 64
+                        "minLength": 3,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9_]+$"
                     },
                     "email": {
                         "type": "string",
@@ -5329,17 +5311,12 @@
                     "password": {
                         "type": "string",
                         "format": "password",
-                        "description": "At least 12 Unicode characters and one non-space character. At most 72 UTF-8 bytes."
+                        "description": "At least 12 Unicode characters and at most 72 UTF-8 bytes. Include a lowercase letter, an uppercase letter, a decimal digit and a punctuation character or symbol."
                     },
                     "confirmPassword": {
                         "type": "string",
                         "format": "password",
                         "description": "Must match password."
-                    },
-                    "code": {
-                        "type": "string",
-                        "pattern": "^[0-9]{8}$",
-                        "description": "Required when email registration is configured."
                     },
                     "locale": {
                         "enum": ["en", "ar"]

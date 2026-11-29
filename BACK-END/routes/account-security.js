@@ -13,7 +13,6 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
     router.get('/options', (req, res) =>
         res.json({
             email: Boolean(config.integrations?.mail),
-            registrationVerification: Boolean(config.integrations?.mail),
             providers: Object.keys(config.integrations?.providers || {}),
             captchaSiteKey: turnstile?.key || null
         })
@@ -30,6 +29,10 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
     const start = body => ({ ...body, locale: body.locale || 'en' });
     const completed = (res, result) => {
         if (!result) return invalid(res);
+        if (result.emailUnavailable)
+            return res
+                .status(409)
+                .json({ code: 'EMAIL_UNAVAILABLE', error: 'This address is already in use.' });
         if (result.access) security.setCookies(res, result);
         return res.sendStatus(204);
     };

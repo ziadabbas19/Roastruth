@@ -14,7 +14,6 @@ module.exports = function authRoutes(auth, security, features = {}) {
     });
     require('./account-security')(router, security, { config: {}, ...features });
 
-    const registrationVerification = Boolean(features.config?.integrations?.mail);
     router.get('/username', createLimiter(60), async (req, res) => {
         const result = schema.username.validate(req.query);
         if (result.error && result.error.details[0].type !== 'username.reserved')
@@ -32,43 +31,23 @@ module.exports = function authRoutes(auth, security, features = {}) {
     });
 
     router.post(
-        '/register/email',
-        createLimiter(12),
-        validate(schema.requestCode),
-        createLimiter(5, req => createHash('sha256').update(req.body.email).digest('hex')),
-        ...(turnstile ? [turnstile.guard('register')] : []),
-        async (req, res) => {
-            if (!registrationVerification) return res.sendStatus(503);
-            await accounts.requestRegistration(req.body.email, req.body.locale);
-            return res.sendStatus(202);
-        }
-    );
-    router.post(
         '/register',
         createLimiter(12),
         validate(schema.registration),
-        ...(turnstile && !registrationVerification ? [turnstile.guard('register')] : []),
+        ...(turnstile ? [turnstile.guard('register')] : []),
         async (req, res, next) => {
-            if (registrationVerification && !req.body.code)
-                return res.status(400).json({ code: 'REGISTRATION_CODE_REQUIRED' });
-            if (!registrationVerification && features.config?.production) return res.sendStatus(503);
             try {
                 const session = await auth.register(
                     req.body,
                     accounts && ((user, transaction) => accounts.welcome(user, req.body.locale, transaction)),
-                    registrationVerification &&
-                        (transaction =>
-                            accounts.consumeRegistration(req.body.email, req.body.code, transaction)),
                     req.get('user-agent')
                 );
-                if (!session) return res.status(400).json({ code: 'REGISTRATION_CODE_INVALID' });
                 security.setCookies(res, session);
                 return res.status(201).json({ user: session.profile });
             } catch (error) {
                 if (error.name !== 'SequelizeUniqueConstraintError') return next(error);
-                const conflict = error.parent?.constraint;
                 return res.status(409).json({
-                    code: conflict === 'users_email_key' ? 'REGISTRATION_CONFLICT' : 'USERNAME_UNAVAILABLE',
+                    code: 'USERNAME_UNAVAILABLE',
                     error: 'Account could not be created.'
                 });
             }

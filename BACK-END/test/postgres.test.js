@@ -10,6 +10,7 @@ const { once } = require('node:events');
 const { Client } = require('pg');
 const { Sequelize } = require('sequelize');
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 const sharp = require('sharp');
 const databaseConfig = require('../config/database');
 const connectToDB = require('../config/connectToDB');
@@ -156,7 +157,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         JWT_SECRET: secret.toString('base64url')
     };
     const run = (command, args) => exec(command, args, { cwd: root, env, timeout: 60000 });
-    const hotfixMigration = '20261129000350-auth-hotfix.js';
+    const hotfixMigration = '20261129000360-optional-email-verification.js';
     const cli = (...args) =>
         run(process.execPath, [
             require.resolve('sequelize-cli/lib/sequelize'),
@@ -240,6 +241,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         `,
             { bind: [legacyFamily, expiredFamily, randomBytes(32), randomBytes(32), randomBytes(32)] }
         );
+        await cli('db:migrate', '--to', '20261129000350-auth-hotfix.js');
+        await assert.rejects(connectToDB(env), /Required migrations are pending/);
         await cli('db:migrate');
         const [legacyRows] = await db.query(
             `
@@ -282,7 +285,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
     let member;
     let ownerAccount;
     let secondAccount;
-    const password = 'A long test password';
+    const password = 'A long test password 7!';
     await t.test(
         'registration, login and public submission preserve privacy and recipient isolation',
         async () => {
@@ -328,7 +331,32 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 .map(item => item.split(';')[0])
                 .join('; ');
             assert.equal((await request('/api/me/profile', { cookies })).status, 200);
-            assert.equal(await User.count({ where: { email: 'member@example.test' } }), 1);
+            assert.equal(await User.count({ where: { email: 'member@example.test' } }), 0);
+            assert.equal(await User.count({ where: { pendingEmail: 'member@example.test' } }), 1);
+            for (const username of ['اسم_قديم', 'Bad Name', ' Name', 'Name ', 'Name-7', 'Name😀']) {
+                const check = await request('/api/auth/username?username=' + encodeURIComponent(username));
+                assert.equal((await check.json()).status, 'invalid');
+            }
+
+            assert.equal(
+                (await post('/api/auth/register', { ...registration, username: 'اسم_قديم' })).status,
+                400
+            );
+            const legacyPassword = 'old simple password';
+            const legacy = await User.create({
+                username: 'Legacy Café',
+                email: 'legacy-username@example.test',
+                passwordHash: await bcrypt.hash(legacyPassword, 4),
+                profilePublic: true
+            });
+            const legacyLogin = await backend.auth.login({
+                identifier: 'Legacy Café',
+                password: legacyPassword
+            });
+            assert.equal(legacyLogin.profile.id, legacy.id);
+            const oldLink = await request('/api/addresses/' + encodeURIComponent(legacy.username));
+            assert.equal(oldLink.status, 200);
+
             assert.equal(
                 (
                     await post('/api/auth/register', {
@@ -393,7 +421,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 (await post('/api/auth/register', { ...registration, password: 'x'.repeat(73) })).status,
                 400
             );
-            member = await login({ email: 'member@example.test' });
+            assert.equal((await request('/api/auth/logout', { method: 'POST', cookies })).status, 204);
+            member = await login({ username: 'Member' });
             assert.equal(member.link, '/Member');
             const publicId = member.publicLinkId;
             const other = await User.create({ username: 'Other Member' });
@@ -543,7 +572,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         async () => {
             await running.stop();
             running = await startServer({ ...env, HOST: '127.0.0.1', PORT: '0' });
-            const desktop = await login({ identifier: 'MEMBER@example.test' });
+            const desktop = await login({ identifier: 'MEMBER' });
             const phoneResponse = await request('/api/auth/login', {
                 method: 'POST',
                 body: { identifier: 'member', password },
@@ -667,14 +696,14 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             const otherRegistration = await request('/api/auth/register', {
                 method: 'POST',
                 body: {
-                    username: 'Second Account',
+                    username: 'Second_Account',
                     email: 'second@example.test',
                     password,
                     confirmPassword: password
                 }
             });
             assert.equal(otherRegistration.status, 201);
-            const other = await login({ username: 'Second Account' });
+            const other = await login({ username: 'Second_Account' });
             secondAccount = other;
             const inbox = '/api/me/messages';
             const as = async (client, url, status, options = {}) => {
@@ -1113,7 +1142,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
     );
 
     await t.test(
-        'profile links, Unicode username uniqueness, cooldown and stable link ownership',
+        'profile links, case-insensitive username uniqueness, cooldown and stable link ownership',
         async () => {
             const profileResponse = await as(ownerAccount, me, 'PATCH', {
                 displayName: 'اسم العرض 😀',
@@ -1156,18 +1185,18 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 (await as(ownerAccount, usernamePath, 'PATCH', { username: 'Support' })).status,
                 400
             );
-            assert.equal((await (await availability('second account')).json()).available, false);
-            assert.equal((await (await availability('Straße')).json()).available, true);
+            assert.equal((await (await availability('second_account')).json()).available, false);
+            assert.equal((await (await availability('Case_Fold')).json()).available, true);
             const changes = await Promise.all([
-                as(ownerAccount, usernamePath, 'PATCH', { username: 'Straße' }),
-                as(secondAccount, usernamePath, 'PATCH', { username: 'STRASSE' })
+                as(ownerAccount, usernamePath, 'PATCH', { username: 'Case_Fold' }),
+                as(secondAccount, usernamePath, 'PATCH', { username: 'CASE_FOLD' })
             ]);
             assert.deepEqual(changes.map(response => response.status).sort(), [200, 409]);
             const winner = changes[0].status === 200 ? ownerAccount : secondAccount;
             const winnerResponse = changes.find(response => response.status === 200);
             const { profile: renamed } = await winnerResponse.json();
             assert.ok(renamed.usernameChangeAvailableAt);
-            const cooldown = await as(winner, usernamePath, 'PATCH', { username: 'Another handle' });
+            const cooldown = await as(winner, usernamePath, 'PATCH', { username: 'Another_handle' });
             assert.equal(cooldown.status, 409);
             assert.ok((await cooldown.json()).nextEligibleAt);
             assert.equal(
@@ -1175,7 +1204,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 profile.publicLinkId
             );
             assert.equal((await as(winner, inbox)).status, 200);
-            const reauth = await backend.auth.login({ username: 'strasse', password });
+            const reauth = await backend.auth.login({ username: 'case_fold', password });
             assert.equal(reauth.profile.id, winner.id);
             assert.equal(await backend.auth.login({ username: winner.username, password }), null);
         }

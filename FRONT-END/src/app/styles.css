@@ -569,21 +569,24 @@ select option {
 }
 .password-wrap {
     position: relative;
+    --password-toggle-size: 44px;
+    --password-toggle-inset: 3px;
 }
 .password-wrap input {
     inline-size: 100%;
-    padding-inline-end: 56px;
+    min-block-size: calc(var(--password-toggle-size) + 2 * var(--password-toggle-inset));
+    padding-inline-end: calc(var(--password-toggle-size) + var(--password-toggle-inset) + 9px);
 }
 .password-wrap input::-ms-reveal {
     display: none;
 }
 .password-wrap button {
     position: absolute;
-    inset-inline-end: 3px;
+    inset-inline-end: var(--password-toggle-inset);
     inset-block-start: 50%;
     transform: translateY(-50%);
-    inline-size: 44px;
-    block-size: 44px;
+    inline-size: var(--password-toggle-size);
+    block-size: var(--password-toggle-size);
 }
 .password-requirements {
     display: flex;
@@ -601,7 +604,7 @@ select option {
     gap: 4px;
 }
 .password-requirements [data-met='true'] {
-    color: var(--ink);
+    color: var(--success);
 }
 .session-list {
     display: grid;

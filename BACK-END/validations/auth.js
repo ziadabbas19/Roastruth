@@ -27,9 +27,21 @@ const login = Joi.object({
     .required();
 
 const newPassword = password
-    .custom((value, helpers) =>
-        Array.from(value).length < 12 || !value.trim() ? helpers.error('string.min', { limit: 12 }) : value
-    )
+    .custom((value, helpers) => {
+        if (Array.from(value).length < 12) return helpers.error('string.min', { limit: 12 });
+        if (
+            !/\p{Ll}/u.test(value) ||
+            !/\p{Lu}/u.test(value) ||
+            !/\p{Nd}/u.test(value) ||
+            !/[\p{P}\p{S}]/u.test(value)
+        )
+            return helpers.error('password.requirements');
+        return value;
+    })
+    .messages({
+        'password.requirements':
+            'Password must include a lowercase letter, an uppercase letter, a number and a special character.'
+    })
     .required();
 const locale = Joi.string().valid('en', 'ar').default('en');
 const code = Joi.string()
@@ -42,8 +54,7 @@ const registration = username.keys({
     email: email.required(),
     locale,
     password: newPassword,
-    confirmPassword,
-    code: code.optional()
+    confirmPassword
 });
 const requestCode = Joi.object({ locale, email: email.required() }).required();
 const publicCompletion = Joi.object({ locale, email: email.required(), code }).required();

@@ -29,6 +29,9 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
         );
     }
 
+    const destinationFor = (user, purpose) =>
+        purpose === 'verify' ? user.pendingEmail || user.email : user.email;
+
     async function createChallenge(user, purpose, destination, locale, transaction) {
         if (!mail || !destination) return;
         const { one } = queries(db, transaction);
@@ -37,6 +40,18 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
             purpose
         ]);
         if (old && Date.now() - +old.issued_at < REMAIL_MS) return;
+        if (purpose === 'verify' && user.pendingEmail) {
+            await one('SELECT pg_advisory_xact_lock(hashtextextended($1, 30941))', [destination]);
+            if (
+                await one(
+                    `SELECT 1 FROM auth_challenges
+                WHERE purpose='verify' AND destination=$1 AND issued_at > now() - interval '1 minute' LIMIT 1`,
+                    [destination]
+                )
+            )
+                return;
+        }
+
         const code = newCode();
         const expires = new Date(Date.now() + 10 * 60000);
         await one(
@@ -56,7 +71,11 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
             AND expires_at>now() AND attempts<$3 FOR UPDATE`,
             [user.id, purpose, MAX_ATTEMPTS]
         ).then(async challenge => {
-            if (!challenge || (purpose !== 'change' && challenge.destination !== user.email)) return null;
+            if (
+                !challenge ||
+                (purpose !== 'change' && challenge.destination !== destinationFor(user, purpose))
+            )
+                return null;
             const valid = matches(challenge.digest, digest(purpose, user.id, challenge.destination, code));
             await one(
                 `UPDATE auth_challenges SET attempts=attempts+1,
@@ -73,39 +92,12 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
         matches,
         newCode,
         deliver,
-        async sweep() {
-            await queries(db).rows('DELETE FROM registration_challenges WHERE expires_at < now()');
-        },
         async welcome(user, locale, transaction) {
-            await deliver('welcome', user.id, user.email, locale, undefined, undefined, transaction);
-            if (!user.emailVerifiedAt) await createChallenge(user, 'verify', user.email, locale, transaction);
-        },
-        async requestRegistration(address, locale) {
-            if (!mail) return;
-            await db.transaction(transactionOptions, async transaction => {
-                const { one } = queries(db, transaction);
-                const code = newCode();
-                const expires = new Date(Date.now() + 10 * 60000);
-                const row = await one(
-                    `INSERT INTO registration_challenges(email,digest,expires_at) VALUES($1,$2,$3)
-                    ON CONFLICT(email) DO UPDATE SET digest=EXCLUDED.digest, expires_at=EXCLUDED.expires_at,
-                        issued_at=now(), attempts=0
-                    WHERE registration_challenges.issued_at <= now() - interval '1 minute' RETURNING email`,
-                    [address, digest('registration', null, address, code), expires]
-                );
-                if (row) await deliver('registration', null, address, locale, code, expires, transaction);
-            });
-        },
-        async consumeRegistration(address, code, transaction) {
-            const { one } = queries(db, transaction);
-            const row = await one(
-                `UPDATE registration_challenges SET attempts=attempts+1
-                WHERE email=$1 AND attempts<$2 AND expires_at>now() RETURNING digest`,
-                [address, MAX_ATTEMPTS]
-            );
-            if (!row || !matches(row.digest, digest('registration', null, address, code))) return false;
-            await one('DELETE FROM registration_challenges WHERE email=$1 RETURNING email', [address]);
-            return true;
+            if (user.emailVerifiedAt) {
+                await deliver('welcome', user.id, user.email, locale, undefined, undefined, transaction);
+            } else {
+                await createChallenge(user, 'verify', destinationFor(user, 'verify'), locale, transaction);
+            }
         },
         async request(purpose, { email, locale, actor }) {
             if (!mail) return;
@@ -126,7 +118,7 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
                 await createChallenge(
                     user,
                     purpose,
-                    purpose === 'change' ? email : user.email,
+                    purpose === 'change' ? email : destinationFor(user, purpose),
                     locale,
                     transaction
                 );
@@ -151,11 +143,14 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
                     if (purpose === 'otp') return auth.issueFor(user, transaction, locale, userAgent);
                     if (purpose === 'reauth') await auth.updateRecent(actor.familyId, user.id, transaction);
                     if (purpose === 'verify')
-                        await user.update({ emailVerifiedAt: new Date() }, { transaction });
+                        await user.update(
+                            { email: challenge.destination, pendingEmail: null, emailVerifiedAt: new Date() },
+                            { transaction }
+                        );
                     if (purpose === 'change') {
                         const previous = user.emailVerifiedAt ? user.email : null;
                         await user.update(
-                            { email: challenge.destination, emailVerifiedAt: new Date() },
+                            { email: challenge.destination, pendingEmail: null, emailVerifiedAt: new Date() },
                             { transaction }
                         );
                         await deliver('email', user.id, previous, locale, undefined, undefined, transaction);
@@ -175,7 +170,8 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
                     return { ok: true };
                 });
             } catch (error) {
-                if (error.name === 'SequelizeUniqueConstraintError') return null;
+                if (error.name === 'SequelizeUniqueConstraintError')
+                    return purpose === 'verify' ? { emailUnavailable: true } : null;
                 throw error;
             }
         },

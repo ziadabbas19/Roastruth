@@ -16,6 +16,7 @@ module.exports = sequelize =>
             },
             passwordHash: { type: DataTypes.TEXT },
             email: { type: DataTypes.STRING(254), unique: true },
+            pendingEmail: { type: DataTypes.STRING(254) },
             emailVerifiedAt: { type: DataTypes.DATE },
             receiveMessages: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
             profilePublic: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
@@ -38,6 +39,6 @@ module.exports = sequelize =>
             tableName: 'users',
             timestamps: false,
             underscored: true,
-            defaultScope: { attributes: { exclude: ['passwordHash'] } }
+            defaultScope: { attributes: { exclude: ['passwordHash', 'pendingEmail'] } }
         }
     );

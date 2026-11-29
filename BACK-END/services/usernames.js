@@ -43,8 +43,8 @@ module.exports = function usernameService(sequelize, { User }, limits) {
         }
     }
     async function suggestions(username) {
-        const base = Array.from(username).slice(0, 59).join('').trimEnd();
-        const candidates = Array.from({ length: 6 }, () => base + '-' + randomInt(1000, 10000));
+        const base = username.slice(0, 59);
+        const candidates = Array.from({ length: 6 }, () => base + '_' + randomInt(1000, 10000));
         const results = await Promise.all(
             [...new Set(candidates)].map(async candidate =>
                 (await available(null, candidate)) ? candidate : null

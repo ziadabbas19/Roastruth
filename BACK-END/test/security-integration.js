@@ -4,8 +4,8 @@ const jwt = require('jsonwebtoken');
 const start = require('../server');
 const { queries } = require('../services/product-db');
 
-const password = 'Fixture only initial password';
-const updated = 'Fixture only updated password';
+const password = 'Fixture only initial password 7!';
+const updated = 'Fixture only updated password 8!';
 const origin = 'https://roastruth.test';
 
 function cookieClient(base) {
@@ -48,6 +48,7 @@ module.exports = async function verify(t, db, env) {
     const vapid = createECDH('prime256v1');
     vapid.generateKeys();
     const deliveries = [];
+    let failDelivery = false;
     const ids = new Map();
     const pushRequests = [];
     async function request(url, options) {
@@ -63,6 +64,7 @@ module.exports = async function verify(t, db, env) {
             });
         }
         if (target === 'https://api.brevo.com/v3/smtp/email') {
+            if (failDelivery) return new Response(null, { status: 503 });
             const message = JSON.parse(options.body);
             deliveries.push(message);
             assert.ok(message.headers.IdempotencyKey);
@@ -177,40 +179,43 @@ module.exports = async function verify(t, db, env) {
                     password,
                     confirmPassword: password
                 };
-                await status(post(owner, '/api/auth/register/email', { email: address }), 403);
+                await status(post(owner, '/api/auth/register', registration), 403);
                 const challenge = 'register:' + randomUUID();
-                await status(
-                    owner.call('/api/auth/register/email', {
+                const created = await status(
+                    owner.call('/api/auth/register', {
                         method: 'POST',
-                        body: { email: address },
+                        body: registration,
                         challenge
                     }),
-                    202
+                    201
                 );
+                const ownerId = (await created.json()).user.id;
                 await status(
-                    owner.call('/api/auth/register/email', {
+                    owner.call('/api/auth/register', {
                         method: 'POST',
-                        body: { email: address },
+                        body: { ...registration, username: 'CaptchaReplay' },
                         challenge
                     }),
                     403
                 );
-                const registrationCode = await codeFor(address, 'Roastruth registration code');
-                await status(
-                    post(owner, '/api/auth/register', { ...registration, code: registrationCode }),
-                    201
+                failDelivery = true;
+                try {
+                    await server.drain();
+                    await status(owner.call('/api/me/profile'), 200);
+                    await status(post(owner, '/api/auth/logout', {}), 204);
+                    await status(
+                        post(owner, '/api/auth/login', { username: registration.username, password }),
+                        200
+                    );
+                } finally {
+                    failDelivery = false;
+                }
+                await queries(db).rows(
+                    'UPDATE delivery_jobs SET next_at=now() WHERE user_id=$1 AND finished_at IS NULL',
+                    [ownerId]
                 );
-                const conflict = { ...registration, username: 'MailboxConflict' };
-                await status(post(stranger, '/api/auth/register', conflict), 400);
-                await status(post(stranger, '/api/auth/register', { ...conflict, code: '00000000' }), 400);
-                await status(post(stranger, '/api/auth/register/email', { email: address }, 'register'), 202);
-                const conflictCode = await codeFor(address, 'Roastruth registration code');
-                const duplicate = await status(
-                    post(stranger, '/api/auth/register', { ...conflict, code: conflictCode }),
-                    409
-                );
-                assert.equal((await duplicate.json()).code, 'REGISTRATION_CONFLICT');
-                assert.equal(duplicate.headers.getSetCookie().length, 0);
+                await status(post(owner, '/api/auth/google/start', { link: true }), 403);
+                await status(post(stranger, '/api/auth/email/reset', { email: address }, 'reset'), 202);
                 const before = await (await owner.call('/api/me/profile')).json();
                 assert.equal(before.profile.emailVerified, false);
                 await status(post(stranger, '/api/auth/email/otp', { email: address }, 'otp'), 202);
@@ -222,6 +227,55 @@ module.exports = async function verify(t, db, env) {
                 const verifyCode = await codeFor(address, 'Verify your email');
                 await status(post(owner, '/api/auth/email/verify/complete', { code: verifyCode }), 204);
                 await status(post(owner, '/api/auth/email/verify/complete', { code: verifyCode }), 400);
+                const impostor = cookieClient(base);
+                const attemptedPassword = 'Pending duplicate 8!';
+                await queries(db).rows(
+                    "UPDATE auth_challenges SET issued_at=now()-interval '2 minutes' WHERE user_id=$1 AND purpose='verify'",
+                    [ownerId]
+                );
+                const duplicate = await status(
+                    post(
+                        impostor,
+                        '/api/auth/register',
+                        {
+                            username: 'MailboxConflict',
+                            email: address,
+                            password: attemptedPassword,
+                            confirmPassword: attemptedPassword
+                        },
+                        'register'
+                    ),
+                    201
+                );
+                const pendingId = (await duplicate.json()).user.id;
+                assert.notEqual(pendingId, ownerId);
+                assert.equal(
+                    (await (await impostor.call('/api/me/profile')).json()).profile.emailVerified,
+                    false
+                );
+                assert.equal(
+                    await queries(db).one('SELECT id FROM users WHERE email=$1 AND id=$2', [
+                        address,
+                        pendingId
+                    ]),
+                    undefined
+                );
+                const conflictCode = await codeFor(address, 'Verify your email');
+                const incorrectCode = String((Number(conflictCode) + 1) % 100000000).padStart(8, '0');
+                await status(post(impostor, '/api/auth/email/verify/complete', { code: incorrectCode }), 400);
+                const denied = await status(
+                    post(impostor, '/api/auth/email/verify/complete', { code: conflictCode }),
+                    409
+                );
+                assert.equal((await denied.json()).code, 'EMAIL_UNAVAILABLE');
+                await status(
+                    post(impostor, '/api/auth/login', { email: address, password: attemptedPassword }),
+                    401
+                );
+                assert.equal(
+                    (await queries(db).one('SELECT id FROM users WHERE email=$1', [address])).id,
+                    ownerId
+                );
                 await status(post(stranger, '/api/auth/email/otp', { email: address }, 'otp'), 202);
                 const otp = await codeFor(address, 'Sign-in code');
                 await status(
@@ -235,6 +289,16 @@ module.exports = async function verify(t, db, env) {
                 assert.equal((await stranger.call('/api/me/profile')).status, 200);
                 await status(post(owner, '/api/auth/email/reset', { email: address }, 'reset'), 202);
                 const recovery = await codeFor(address, 'Reset your password');
+                await status(
+                    post(owner, '/api/auth/email/reset/complete', {
+                        email: address,
+                        code: recovery,
+                        password: 'Weak password 7',
+                        confirmPassword: 'Weak password 7'
+                    }),
+                    400
+                );
+
                 await status(
                     post(owner, '/api/auth/email/reset/complete', {
                         email: address,
@@ -289,6 +353,7 @@ module.exports = async function verify(t, db, env) {
                     (await status(google.call(newGoogle), 303)).headers.get('location'),
                     /oauth=onboarding$/
                 );
+                await status(post(google, '/api/auth/onboarding/complete', { username: 'اسم_جديد' }), 400);
                 await status(
                     post(google, '/api/auth/onboarding/complete', { username: 'NewGoogleFixture' }),
                     204

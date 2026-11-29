@@ -1,6 +1,5 @@
 const Joi = require('joi');
 const textBetween = require('./text');
-const { userSchema } = require('./userValidation');
 
 const visibility = Joi.string().valid('public', 'private');
 const formats = {
@@ -63,21 +62,19 @@ const reservedUsernames = new Set([
 ]);
 const isReservedUsername = value => reservedUsernames.has(value.normalize('NFKC').toLowerCase());
 const username = Joi.object({
-    username: userSchema
-        .extract('username')
+    username: Joi.string()
+        .min(3)
+        .max(64)
         .custom((value, helpers) => {
+            if (/[^A-Za-z0-9_]/.test(value)) return helpers.error('username.invalid');
             if (isReservedUsername(value)) return helpers.error('username.reserved');
-            if (
-                !/^[\p{L}\p{N}_-][\p{L}\p{N}\p{M} _-]*$/u.test(value) ||
-                /[\p{Cc}\p{Bidi_Control}]/u.test(value)
-            )
-                return helpers.error('username.invalid');
             return value;
         })
         .messages({
             'username.reserved': 'That username is reserved.',
-            'username.invalid': 'Username contains invalid control characters.'
+            'username.invalid': 'Username may only contain English letters, numbers and underscores.'
         })
+        .required()
 }).required();
 
 function externalLink(field) {
