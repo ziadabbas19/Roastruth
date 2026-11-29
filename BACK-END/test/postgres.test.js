@@ -157,7 +157,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         JWT_SECRET: secret.toString('base64url')
     };
     const run = (command, args) => exec(command, args, { cwd: root, env, timeout: 60000 });
-    const hotfixMigration = '20261129000360-optional-email-verification.js';
+    const hotfixMigration = '20261129000370-threads-and-sender-safety.js';
     const cli = (...args) =>
         run(process.execPath, [
             require.resolve('sequelize-cli/lib/sequelize'),
@@ -436,7 +436,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             );
             assert.equal(await Message.count({ where: { recipientId: other.id } }), 0);
             assert.equal((await fetch(base + '/api/messages/' + publicId)).status, 404);
-            assert.equal(await backend.messaging.deliverMessage(randomUUID(), content), false);
+            assert.equal(await backend.messaging.deliverMessage(randomUUID(), content), 'missing');
             assert.equal(await Message.count(), 1);
         }
     );
@@ -646,7 +646,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.match(index.indexdef, /recipient_id, created_at DESC, id DESC/);
         const singleEmoji = String.fromCodePoint(0x1f642);
         const legacy = await User.create({ username: 'A' + singleEmoji, publicLinkId: 'abcd1234' });
-        assert.equal(await backend.messaging.deliverMessage(legacy.publicLinkId, singleEmoji), true);
+        assert.equal(await backend.messaging.deliverMessage(legacy.publicLinkId, singleEmoji), 'sent');
         assert.equal(await Message.count({ where: { recipientId: legacy.id } }), 1);
     });
 
@@ -733,6 +733,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 );
                 assert.deepEqual(Object.keys(page.messages[0]).sort(), [
                     'archivedAt',
+                    'canBlock',
                     'content',
                     'createdAt',
                     'id',
@@ -1547,4 +1548,5 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
     );
     await require('./product-integration')(t, db, backend, User);
     await require('./security-integration')(t, db, env);
+    await require('./threads-integration')(t, db, env);
 });

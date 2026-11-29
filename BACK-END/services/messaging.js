@@ -1,8 +1,10 @@
 const { randomUUID, createHash } = require('node:crypto');
-const { QueryTypes } = require('sequelize');
-const { replyView } = require('./replies');
+const { QueryTypes, Transaction } = require('sequelize');
+const { replyView, accessible, fromPublic, publicKey } = require('./replies');
+const { queries } = require('./product-db');
 const { linkFields } = require('../validations/profile');
 
+const readCommitted = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 const cursorTime = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const messageFields =
@@ -24,6 +26,7 @@ const privateProfileFields = [
     'publicLinkId',
     'defaultReplyVisibility',
     'shareDesign',
+    'blockedWords',
     'usernameChangedAt',
     'emailVerifiedAt'
 ];
@@ -90,7 +93,14 @@ function readCursor(value, query) {
     }
 }
 
-module.exports = function messagingService(sequelize, { User, Message }, limits, events, notifications) {
+module.exports = function messagingService(
+    sequelize,
+    { User, Message },
+    limits,
+    events,
+    notifications,
+    safety
+) {
     const select = (sql, bind, plain = false) =>
         sequelize.query(sql, { bind, type: QueryTypes.SELECT, plain });
     const privateProfileColumns = privateProfileFields.map(field => User.getAttributes()[field].field);
@@ -105,27 +115,70 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
                 : null
         };
     };
-    return {
-        async deliverMessage(linkId, content) {
-            const row = await sequelize.transaction(async transaction => {
-                const { one } = require('./product-db').queries(sequelize, transaction);
-                const result = await one(
-                    `
-                    WITH recipient AS (SELECT id FROM users WHERE public_link_id=$1 AND receive_messages FOR SHARE)
-                    INSERT INTO messages(recipient_id,content) SELECT id,$2 FROM recipient RETURNING id,recipient_id
-                `,
-                    [linkId, content]
-                );
-                if (result)
-                    await notifications?.recordSafely(result.recipient_id, 'message', {
-                        transaction,
-                        target: result.id,
-                        dedupe: 'message:' + result.id
-                    });
-                return result;
+    async function deliver(resolve, content, { token, badge = true }) {
+        const result = await sequelize.transaction(readCommitted, async transaction => {
+            const { one } = queries(sequelize, transaction);
+            const recipient = await resolve(one);
+            if (!recipient?.id) return recipient || { status: 'missing' };
+            const senderKey = safety.senderKey(recipient.id, token);
+            if (await safety.dropped(one, recipient, senderKey, content)) return { status: 'sent' };
+            const id = randomUUID();
+            const { thread } = recipient;
+            await one(
+                `INSERT INTO messages(id, recipient_id, content, thread_id, asker_key, original_asker, sender_key)
+                 VALUES($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+                [
+                    id,
+                    recipient.id,
+                    content,
+                    thread?.id ?? null,
+                    !thread && badge ? safety.askerKey(id, token) : null,
+                    Boolean(thread && badge && safety.sameAsker(thread.askerKey, thread.id, token)),
+                    senderKey
+                ]
+            );
+            await notifications?.recordSafely(recipient.id, 'message', {
+                transaction,
+                target: id,
+                dedupe: 'message:' + id
             });
-            if (row) events?.emit('inbox', row.recipient_id, 'message');
-            return Boolean(row);
+            return { status: 'sent', recipient: recipient.id };
+        });
+        if (result.recipient) events?.emit('inbox', result.recipient, 'message');
+        return result.status;
+    }
+
+    return {
+        deliverMessage(linkId, content, sender = {}) {
+            return deliver(
+                one =>
+                    one(
+                        `SELECT id, blocked_words AS "blockedWords" FROM users
+                         WHERE public_link_id=$1 AND receive_messages FOR SHARE`,
+                        [linkId]
+                    ),
+                content,
+                sender
+            );
+        },
+
+        /** Follow-ups always join the thread of the root question, even when asked from a follow-up page. */
+        deliverFollowUp(key, content, sender = {}) {
+            return deliver(
+                async one => {
+                    const row = await one(
+                        `SELECT u.id, u.blocked_words AS "blockedWords", u.receive_messages AS open,
+                            t.id AS "threadId", t.asker_key AS "askerKey"
+                         ${fromPublic} JOIN messages t ON t.id = COALESCE(m.thread_id, m.id)
+                         WHERE ${publicKey(key)} AND ${accessible} FOR SHARE OF u`,
+                        [key]
+                    );
+                    if (!row || !row.open) return row && { status: 'paused' };
+                    return { ...row, thread: { id: row.threadId, askerKey: row.askerKey } };
+                },
+                content,
+                sender
+            );
         },
 
         async inbox(userId, query) {
@@ -139,10 +192,10 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
                 private: "r.visibility = 'private'"
             };
             if (replyFilters[query.reply]) conditions.push(replyFilters[query.reply]);
-            if (query.folder === 'inbox') conditions.push('archived_at IS NULL');
-            if (query.folder === 'archive') conditions.push('archived_at IS NOT NULL');
-            if (query.status === 'read') conditions.push('read_at IS NOT NULL');
-            if (query.status === 'unread') conditions.push('read_at IS NULL');
+            if (query.folder === 'inbox') conditions.push('m.archived_at IS NULL');
+            if (query.folder === 'archive') conditions.push('m.archived_at IS NOT NULL');
+            if (query.status === 'read') conditions.push('m.read_at IS NOT NULL');
+            if (query.status === 'unread') conditions.push('m.read_at IS NULL');
             const descending = query.sort === 'newest';
             if (query.cursor) {
                 const cursor = readCursor(query.cursor, query);
@@ -169,9 +222,13 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
                     CASE WHEN qr.message_id IS NOT NULL THEN jsonb_build_object('prompt',p.id,'question',p.snapshot->'question','category',p.snapshot->'category',
                     'optionId',qr.option_id,'options',p.snapshot->'options','freeText',qr.free_text) END AS response,
                     m.public_restricted_at IS NOT NULL AS "publicationRestricted",
+                    m.original_asker AND m.thread_id IS NOT NULL AS "originalAsker", m.sender_key IS NOT NULL AS "canBlock",
+                    CASE WHEN m.thread_id IS NOT NULL THEN jsonb_build_object('question', tm.content,
+                        'slug', CASE WHEN tr.visibility = 'public' THEN tr.slug END) END AS thread,
                     CASE WHEN r.id IS NOT NULL THEN ${replyView('r')} END AS reply,
                     to_char(m.created_at AT TIME ZONE 'UTC', '${cursorTime}') AS "cursorTime"
                 FROM messages m LEFT JOIN replies r ON r.message_id = m.id LEFT JOIN question_responses qr ON qr.message_id=m.id LEFT JOIN prompt_links p ON p.id=qr.prompt_id
+                LEFT JOIN messages tm ON tm.id = m.thread_id LEFT JOIN replies tr ON tr.message_id = tm.id
                 WHERE ${conditions.join(' AND ')}
                 ORDER BY m.created_at ${order}, m.id ${order} LIMIT $2
             `,
@@ -188,7 +245,10 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
                         archivedAt,
                         reply,
                         response,
-                        publicationRestricted
+                        publicationRestricted,
+                        originalAsker,
+                        canBlock,
+                        thread
                     }) => ({
                         id,
                         content,
@@ -197,7 +257,9 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
                         archivedAt,
                         reply,
                         ...(response ? { response } : {}),
-                        publicationRestricted
+                        ...(thread ? { thread, originalAsker } : {}),
+                        publicationRestricted,
+                        canBlock
                     })
                 ),
                 nextCursor: rows.length > query.limit ? cursorFor(page.at(-1), query) : null
@@ -243,8 +305,46 @@ module.exports = function messagingService(sequelize, { User, Message }, limits,
             );
         },
 
+        // Follow-ups lose their thread with the root, so they leave public view but stay in the inbox.
         deleteMessage(recipientId, id) {
-            return Message.destroy({ where: { recipientId, id } });
+            return sequelize.transaction(readCommitted, async transaction => {
+                await sequelize.query(
+                    `UPDATE replies SET visibility = 'private', published_at = NULL,
+                        updated_at = GREATEST(updated_at, clock_timestamp())
+                     WHERE visibility = 'public' AND message_id IN
+                        (SELECT id FROM messages WHERE thread_id = $1 AND recipient_id = $2)`,
+                    { bind: [id, recipientId], transaction }
+                );
+                return Message.destroy({ where: { recipientId, id }, transaction });
+            });
+        },
+
+        /** Blocks the sender of one message. Messages sent before sender keys existed cannot be blocked. */
+        blockSender(owner, id) {
+            return select(
+                `WITH source AS (SELECT sender_key FROM messages WHERE id = $1 AND recipient_id = $2),
+                added AS (
+                    INSERT INTO sender_blocks (owner_id, sender_key) SELECT $2, sender_key FROM source
+                    WHERE sender_key IS NOT NULL ON CONFLICT DO NOTHING RETURNING owner_id
+                )
+                SELECT EXISTS (SELECT FROM source) AS found,
+                    EXISTS (SELECT FROM source WHERE sender_key IS NOT NULL) AS blockable`,
+                [id, owner],
+                true
+            );
+        },
+
+        async blockedSenders(owner) {
+            const row = await select(
+                'SELECT count(*)::integer AS count FROM sender_blocks WHERE owner_id = $1',
+                [owner],
+                true
+            );
+            return row.count;
+        },
+
+        async unblockAll(owner) {
+            await select('DELETE FROM sender_blocks WHERE owner_id = $1 RETURNING owner_id', [owner]);
         },
 
         resolveAddress(handle) {

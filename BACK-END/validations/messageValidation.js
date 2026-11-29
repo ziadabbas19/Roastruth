@@ -8,6 +8,10 @@ const linkParams = Joi.object({
         .required()
 }).required();
 
-const messageSchema = Joi.object({ content: textBetween(2, 2000) }).required();
+// badge: whether a later follow-up from this browser may show the "Original asker" badge.
+const messageSchema = Joi.object({
+    content: textBetween(2, 2000),
+    badge: Joi.boolean().default(true)
+}).required();
 
 module.exports = { linkParams, messageSchema };

@@ -2,7 +2,8 @@ const express = require('express');
 const createLimiter = require('../middleware/rateLimiter');
 const validate = require('../middleware/validator');
 const { linkParams } = require('../validations/messageValidation');
-const { replyParams, feed } = require('../validations/replies');
+const { replyParams, publicReplyParams, feed } = require('../validations/replies');
+const { messageSchema } = require('../validations/messageValidation');
 const { publicReportBody } = require('../validations/moderation');
 
 function ownerReplies(router, replies, schemas) {
@@ -27,7 +28,7 @@ function ownerReplies(router, replies, schemas) {
     router.delete(path, params, handle('delete'));
 }
 
-function publicReplies(replies, moderation, security) {
+function publicReplies(replies, moderation, security, { messaging, turnstile } = {}) {
     const router = express.Router();
     const missing = res => res.status(404).json({ error: 'Public reply not found.' });
     router.use(security.noStore);
@@ -57,7 +58,26 @@ function publicReplies(replies, moderation, security) {
             return res.status(201).json({ report: { id: result.id, status: 'pending' } });
         }
     );
-    router.get('/:id', validate(replyParams, 'params'), async (req, res) => {
+    router.post(
+        '/:id/follow-ups',
+        security.csrf,
+        createLimiter(5),
+        validate(publicReplyParams, 'params'),
+        createLimiter(30, req => req.params.id),
+        validate(messageSchema),
+        ...(turnstile ? [turnstile.guard('anonymous')] : []),
+        async (req, res) => {
+            const status = await messaging.deliverFollowUp(req.params.id, req.body.content, {
+                token: security.sender(req, res),
+                badge: req.body.badge
+            });
+            if (status === 'missing') return missing(res);
+            if (status === 'paused')
+                return res.status(409).json({ code: 'paused', error: 'This inbox is paused.' });
+            return res.status(201).json({ message: 'Follow-up sent anonymously' });
+        }
+    );
+    router.get('/:id', validate(publicReplyParams, 'params'), async (req, res) => {
         const reply = await replies.publicReply(req.params.id);
         return reply ? res.json({ reply }) : missing(res);
     });

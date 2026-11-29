@@ -65,7 +65,7 @@ function createApp({
         return data ? res.json(data) : res.status(404).json({ error: 'Address unavailable.' });
     });
     app.use('/api/users', userRoutes(messaging, avatars, covers, security));
-    app.use('/api/replies', publicReplies(replies, moderation, security));
+    app.use('/api/replies', publicReplies(replies, moderation, security, { messaging, turnstile }));
     app.use(['/api/messaged', '/api/messages'], messageRoutes(security, turnstile));
     app.use((req, res) => res.status(404).json({ error: 'Route not found.' }));
     app.use(errorHandler);

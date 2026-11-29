@@ -148,6 +148,10 @@ function profileSchema(limits) {
         }),
         displayName: textBetween(1, limits.displayName).optional().allow(null, ''),
         bio: textBetween(1, limits.bio).optional().allow(null, ''),
+        blockedWords: Joi.array()
+            .items(textBetween(1, 40))
+            .max(50)
+            .unique((a, b) => a.toLowerCase() === b.toLowerCase()),
         ...Object.fromEntries(linkFields.map(field => [field, externalLink(field)]))
     })
         .min(1)

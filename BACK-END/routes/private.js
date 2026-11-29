@@ -57,6 +57,25 @@ module.exports = function privateRoutes(messaging, moderation, security, feature
             return res.status(201).json({ report: { id: result.id, status: 'pending' } });
         }
     );
+    router.post(
+        '/messages/:id/block',
+        createLimiter(20, (req, res) => res.locals.userId),
+        validate(messageId, 'params'),
+        async (req, res) => {
+            const result = await messaging.blockSender(res.locals.userId, req.params.id);
+            if (!result.found) return missing(res);
+            if (!result.blockable)
+                return res.status(409).json({ code: 'unblockable', error: 'This sender cannot be blocked.' });
+            return res.sendStatus(204);
+        }
+    );
+    router.get('/blocks', async (req, res) => {
+        res.json({ count: await messaging.blockedSenders(res.locals.userId) });
+    });
+    router.delete('/blocks', async (req, res) => {
+        await messaging.unblockAll(res.locals.userId);
+        res.sendStatus(204);
+    });
     ownerReplies(router, features.replies, replySchemas(features.limits.reply));
     ownerProfile(router, messaging, features);
     return router;

@@ -17,7 +17,7 @@ function validateAnswer(snapshot, { optionId, text, locale }) {
     requireValue(option && (option.allowsFreeText ? !!text : !text), 400, 'Invalid choice or answer text.');
     return text || option.label[locale] || option.label.en || option.label.ar;
 }
-module.exports = function studio(db, storage, events, notifications) {
+module.exports = function studio(db, storage, events, notifications, safety) {
     const { rows, one } = queries(db);
     const designDefaults = {
         palette: 'wine',
@@ -135,19 +135,30 @@ module.exports = function studio(db, storage, events, notifications) {
         delete p.owner;
         return p;
     }
-    async function answer(handle, path, input) {
+    // Prompt responses can be blocked like any anonymous message, but never carry an asker badge.
+    async function answer(handle, path, input, token) {
         const owner = await db.transaction(async t => {
             const { one } = queries(db, t);
-            const p = await one(resolveSQL + ' FOR SHARE OF p,u', [handle, path]);
+            const p = await one(
+                resolveSQL.replace(
+                    'p.owner_id AS owner',
+                    'p.owner_id AS owner,u.blocked_words AS "blockedWords"'
+                ) + ' FOR SHARE OF p,u',
+                [handle, path]
+            );
             requireValue(p, 404, 'Question unavailable.');
             const content = validateAnswer(p.snapshot, input);
+            const senderKey = safety.senderKey(p.owner, token);
+            if (await safety.dropped(one, { id: p.owner, blockedWords: p.blockedWords }, senderKey, content))
+                return null;
             const { id } = await one(
-                'INSERT INTO messages(recipient_id,content) VALUES($1,$2) RETURNING id',
+                'INSERT INTO messages(recipient_id,content,sender_key) VALUES($1,$2,$3) RETURNING id',
                 [
                     p.owner,
                     content.length === 1
                         ? (input.locale === 'ar' ? 'إجابة · ' : 'Answer · ') + content
-                        : content
+                        : content,
+                    senderKey
                 ]
             );
             await one('INSERT INTO question_responses VALUES($1,$2,$3,$4,$5,$6) RETURNING message_id', [
@@ -165,7 +176,7 @@ module.exports = function studio(db, storage, events, notifications) {
             });
             return p.owner;
         });
-        events.emit('inbox', owner, 'response');
+        if (owner) events.emit('inbox', owner, 'response');
     }
     async function upload(owner, body, type) {
         const bytes = await optimize(body, type, {

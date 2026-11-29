@@ -98,7 +98,7 @@ try {
             requireBackend.resolve('sequelize-cli/lib/sequelize'),
             'db:migrate',
             '--to',
-            '20261129000360-optional-email-verification.js'
+            '20261129000370-threads-and-sender-safety.js'
         ],
         {
             cwd: backend,

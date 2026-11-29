@@ -7,9 +7,9 @@ async function serve(t, overrides = {}) {
     const messages = [];
     const messaging = {
         async deliverMessage(link, content) {
-            if (link !== 'f00dcafe') return false;
+            if (link !== 'f00dcafe') return 'missing';
             messages.push({ link, content });
-            return true;
+            return 'sent';
         }
     };
     const auth = { authenticate: async () => null, ...overrides };
@@ -106,6 +106,26 @@ test('anonymous submissions require the CSRF header', async t => {
     });
     assert.equal(res.status, 403);
     assert.equal(messages.length, 0);
+});
+
+test('anonymous senders get a secure, HTTP-only, lax sender cookie once', async t => {
+    const { request, post } = await serve(t);
+    const first = await post('/api/messages/f00dcafe', { content: 'hello' });
+    const [cookie] = first.headers.getSetCookie();
+    assert.match(cookie, /^__Host-rt_sender=[A-Za-z0-9_-]{43};/);
+    for (const flag of [/; HttpOnly/i, /; Secure/i, /; SameSite=Lax/i, /; Path=\//])
+        assert.match(cookie, flag);
+    const again = await request('/api/messages/f00dcafe', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Roastruth-Request': '1',
+            cookie: cookie.split(';')[0]
+        },
+        body: JSON.stringify({ content: 'hello again' })
+    });
+    assert.equal(again.status, 201);
+    assert.deepEqual(again.headers.getSetCookie(), []);
 });
 
 test('submission aliases share a single rate limit', async t => {

@@ -71,7 +71,7 @@ module.exports = function studioRoutes(studio, security, turnstile) {
         validate(answerSchema),
         ...(turnstile ? [turnstile.guard('question')] : []),
         async (req, res) => {
-            await studio.answer(req.params.handle, path(req), req.body);
+            await studio.answer(req.params.handle, path(req), req.body, security.sender(req, res));
             res.sendStatus(201);
         }
     );

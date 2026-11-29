@@ -4,6 +4,9 @@ const { visibility } = require('./profile');
 
 const replyId = Joi.string().guid({ version: 'uuidv4' }).required();
 const replyParams = Joi.object({ id: replyId }).required();
+const publicReplyParams = Joi.object({
+    id: Joi.alternatives(replyId, Joi.string().pattern(/^[0-9a-f]{12}$/)).required()
+}).required();
 const feed = Joi.object({
     limit: Joi.number().integer().min(1).max(50).default(15),
     cursor: Joi.string()
@@ -19,4 +22,4 @@ function replySchemas(limit) {
     };
 }
 
-module.exports = { replyId, replyParams, feed, replySchemas };
+module.exports = { replyId, replyParams, publicReplyParams, feed, replySchemas };

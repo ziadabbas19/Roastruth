@@ -20,6 +20,7 @@ const { sendEmail } = require('../services/email');
 const createAccountSecurity = require('../services/account-security');
 const createOAuth = require('../services/oauth');
 const createTurnstile = require('../services/turnstile');
+const senderSafety = require('../services/sender-safety');
 
 module.exports = async function connectToDB(env = process.env, { request = fetch, pushTransport } = {}) {
     const settings = storageConfig(env);
@@ -49,7 +50,8 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             '20261129000200-account-security.js',
             '20261129000300-notifications.js',
             '20261129000350-auth-hotfix.js',
-            '20261129000360-optional-email-verification.js'
+            '20261129000360-optional-email-verification.js',
+            '20261129000370-threads-and-sender-safety.js'
         ];
         const migrations = await sequelize.query(
             'SELECT name FROM "SequelizeMeta" WHERE name = ANY($1::text[])',
@@ -128,7 +130,14 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             deliveryTimer = setInterval(drain, 5000);
             deliveryTimer.unref();
         }
-        const studio = require('../services/studio')(sequelize, storage.background, events, notifications);
+        const safety = senderSafety(config.secret);
+        const studio = require('../services/studio')(
+            sequelize,
+            storage.background,
+            events,
+            notifications,
+            safety
+        );
         if (env.NODE_ENV !== 'test') {
             const sweep = () => {
                 cleanup ??= Promise.all([
@@ -162,7 +171,7 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             covers,
             replies: replyService(sequelize),
             usernames: usernameService(sequelize, models, limits),
-            messaging: messagingService(sequelize, models, limits, events, notifications),
+            messaging: messagingService(sequelize, models, limits, events, notifications, safety),
             moderation: moderationService(sequelize),
             auth,
             accounts,

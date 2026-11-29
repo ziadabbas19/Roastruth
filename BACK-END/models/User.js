@@ -24,6 +24,7 @@ module.exports = sequelize =>
             bio: { type: DataTypes.STRING(500) },
             defaultReplyVisibility: { type: DataTypes.TEXT, allowNull: false, defaultValue: 'private' },
             shareDesign: { type: DataTypes.JSONB },
+            blockedWords: { type: DataTypes.ARRAY(DataTypes.TEXT), allowNull: false, defaultValue: [] },
             usernameChangedAt: { type: DataTypes.DATE },
             avatarKey: { type: DataTypes.UUID },
             coverKey: { type: DataTypes.UUID },
