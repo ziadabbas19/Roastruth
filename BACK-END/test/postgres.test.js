@@ -156,7 +156,13 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         JWT_SECRET: secret.toString('base64url')
     };
     const run = (command, args) => exec(command, args, { cwd: root, env, timeout: 60000 });
-    const cli = (...args) => run(process.execPath, [require.resolve('sequelize-cli/lib/sequelize'), ...args]);
+    const hotfixMigration = '20261129000350-auth-hotfix.js';
+    const cli = (...args) =>
+        run(process.execPath, [
+            require.resolve('sequelize-cli/lib/sequelize'),
+            ...args,
+            ...(args.length === 1 && args[0] === 'db:migrate' ? ['--to', hotfixMigration] : [])
+        ]);
     let started = false;
     let db;
     let backend;
@@ -221,9 +227,32 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         );
         assert.equal(collisionRows.count, 2);
         await db.query("DELETE FROM users WHERE lower(username) = 'collision a'");
-        await cli('db:migrate', '--to', '20261128000400-duo.js');
+        await cli('db:migrate', '--to', '20261129000300-notifications.js');
         await assert.rejects(connectToDB(env), /Required migrations are pending/);
+        const legacyFamily = randomUUID();
+        const expiredFamily = randomUUID();
+        await db.query(
+            `
+            INSERT INTO refresh_sessions (family_id,user_id,token_hash,created_at,expires_at,revoked_at)
+            SELECT $1::uuid,id,$3::bytea,now()-interval '12 days',now()+interval '18 days',now()-interval '3 days' FROM users
+            UNION ALL SELECT $1::uuid,id,$4::bytea,now()-interval '3 days',now()+interval '18 days',NULL FROM users
+            UNION ALL SELECT $2::uuid,id,$5::bytea,now()-interval '35 days',now()-interval '5 days',NULL FROM users
+        `,
+            { bind: [legacyFamily, expiredFamily, randomBytes(32), randomBytes(32), randomBytes(32)] }
+        );
         await cli('db:migrate');
+        const [legacyRows] = await db.query(
+            `
+            SELECT bool_and(extract(epoch FROM expires_at - started_at) = 60 * 86400) AS live_backfill,
+                (SELECT expires_at < now() FROM refresh_sessions WHERE family_id = $2) AS ended_still_expired
+            FROM refresh_sessions WHERE family_id = $1
+        `,
+            { bind: [legacyFamily, expiredFamily] }
+        );
+        assert.deepEqual(legacyRows[0], { live_backfill: true, ended_still_expired: true });
+        await db.query('DELETE FROM refresh_sessions WHERE family_id IN ($1,$2)', {
+            bind: [legacyFamily, expiredFamily]
+        });
         backend = await connectToDB(env);
         await cli('db:seed:all');
         await cli('db:seed:all');
@@ -259,12 +288,13 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         async () => {
             running = await startServer({ ...env, HOST: '127.0.0.1', PORT: '0' });
             const base = `http://127.0.0.1:${running.server.address().port}`;
-            request = (route, { method = 'GET', body, cookies = '', contentType } = {}) =>
-                fetch(base + route, {
+            request = (route, { method = 'GET', body, cookies = '', contentType, agent } = {}) =>
+                fetch(`http://127.0.0.1:${running.server.address().port}` + route, {
                     method,
                     headers: {
                         'X-Roastruth-Request': '1',
                         cookie: cookies,
+                        ...(agent && { 'User-Agent': agent }),
                         ...(body !== undefined && { 'Content-Type': contentType || 'application/json' })
                     },
                     body: contentType ? body : JSON.stringify(body)
@@ -281,18 +311,61 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                         .join('; ')
                 };
             };
-            const registration = { username: 'Member', email: 'MEMBER@example.test', password };
+            const registration = {
+                username: 'Member',
+                email: 'MEMBER@example.test',
+                password,
+                confirmPassword: password
+            };
             const registrations = await Promise.all([
                 post('/api/auth/register', registration),
                 post('/api/auth/register', registration)
             ]);
-            assert.deepEqual(
-                registrations.map(r => r.status),
-                [202, 202]
-            );
-            assert.deepEqual(await registrations[0].json(), await registrations[1].json());
-            assert.equal(registrations[0].headers.getSetCookie().length, 0);
+            assert.deepEqual(registrations.map(r => r.status).sort(), [201, 409]);
+            const created = registrations.find(r => r.status === 201);
+            const cookies = created.headers
+                .getSetCookie()
+                .map(item => item.split(';')[0])
+                .join('; ');
+            assert.equal((await request('/api/me/profile', { cookies })).status, 200);
             assert.equal(await User.count({ where: { email: 'member@example.test' } }), 1);
+            assert.equal(
+                (
+                    await post('/api/auth/register', {
+                        ...registration,
+                        username: 'member',
+                        email: 'new-member@example.test'
+                    })
+                ).status,
+                409
+            );
+            assert.equal(
+                (await post('/api/auth/register', { ...registration, username: 'admin' })).status,
+                400
+            );
+            assert.equal(
+                (
+                    await post('/api/auth/register', {
+                        ...registration,
+                        username: 'MismatchUser',
+                        confirmPassword: 'another password'
+                    })
+                ).status,
+                400
+            );
+            const unavailable = await (await request('/api/auth/username?username=member')).json();
+            assert.equal(unavailable.status, 'unavailable');
+            assert.ok(unavailable.suggestions.length > 0);
+            for (const name of unavailable.suggestions)
+                assert.equal(
+                    (await (await request('/api/auth/username?username=' + encodeURIComponent(name))).json())
+                        .status,
+                    'available'
+                );
+            assert.equal(
+                (await (await request('/api/auth/username?username=admin')).json()).status,
+                'unavailable'
+            );
             const account = await User.unscoped().findOne({ where: { username: 'Member' } });
             assert.match(account.passwordHash, /^\$2[aby]\$12\$/);
             assert.equal(account.emailVerifiedAt, null);
@@ -350,35 +423,93 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             .map(item => item.split(';')[0])
             .join('; ');
         assert.equal((await inbox(newCookies)).status, 200);
-        assert.equal((await refresh(member.cookies)).status, 401);
+        assert.equal((await refresh(member.cookies)).status, 204);
+        assert.equal((await refresh(member.cookies.match(/rt_refresh=[^;]+/)[0])).status, 401);
         assert.equal((await inbox(newCookies)).status, 401);
         assert.equal((await refresh(newCookies)).status, 401);
 
         const parallel = await login({ username: 'Member' });
         const results = await Promise.all([refresh(parallel.cookies), refresh(parallel.cookies)]);
-        assert.deepEqual(results.map(r => r.status).sort(), [204, 401]);
+        assert.deepEqual(results.map(r => r.status).sort(), [204, 204]);
+        const field = (r, name) => r.headers.getSetCookie().find(cookie => cookie.startsWith(name + '='));
+        assert.ok(field(results[0], 'rt_refresh') === field(results[1], 'rt_refresh'));
         const rotatedAgain = results
             .find(r => r.status === 204)
             .headers.getSetCookie()
             .map(item => item.split(';')[0])
             .join('; ');
+        // A lost response remains recoverable even beyond the race window and after a restart.
+        const originalCookies = parallel.cookies;
+        const oldToken = originalCookies.match(/rt_refresh=([^;]+)/)[1];
+        const oldHash = createHash('sha256').update(oldToken).digest();
+        await RefreshSession.update(
+            { revokedAt: new Date(Date.now() - 120_000), createdAt: new Date(Date.now() - 180_000) },
+            { where: { tokenHash: oldHash } }
+        );
+        const secondProcess = await startServer({ ...env, HOST: '127.0.0.1', PORT: '0' });
+        try {
+            const recovered = await fetch(
+                `http://127.0.0.1:${secondProcess.server.address().port}/api/auth/refresh`,
+                {
+                    method: 'POST',
+                    headers: { cookie: originalCookies, 'X-Roastruth-Request': '1' }
+                }
+            );
+            assert.equal(recovered.status, 204);
+            assert.ok(field(recovered, 'rt_refresh') === field(results[0], 'rt_refresh'));
+        } finally {
+            await secondProcess.stop();
+        }
+        assert.equal((await inbox(rotatedAgain)).status, 200);
+        const activeToken = rotatedAgain.match(/rt_refresh=([^;]+)/)[1];
+        await RefreshSession.update(
+            { acknowledgedAt: new Date(Date.now() - 120_000) },
+            {
+                where: { tokenHash: createHash('sha256').update(activeToken).digest() }
+            }
+        );
+        assert.equal((await refresh(originalCookies)).status, 401);
         assert.equal((await inbox(rotatedAgain)).status, 401);
 
         const expiring = await login({ username: 'Member' });
-        const token = expiring.cookies.match(/rt_refresh=([^;]+)/)[1];
-        const tokenHash = createHash('sha256').update(token).digest();
+        const cookie = expiring.cookies.match(/rt_access=([^;]+)/)[1];
+        const claims = jwt.decode(cookie);
+        assert.equal(claims.exp - claims.iat, 900);
+        const { sessions } = await (
+            await request('/api/auth/sessions', { cookies: expiring.cookies })
+        ).json();
+        const current = sessions.find(session => session.current);
+        assert.equal(Date.parse(current.expiresAt) - Date.parse(current.createdAt), 60 * 86400_000);
+        const refreshResponse = await refresh(expiring.cookies);
+        assert.equal(refreshResponse.status, 204);
+        assert.equal(
+            new Date(/Expires=([^;]+)/.exec(field(refreshResponse, 'rt_refresh'))[1]).toUTCString(),
+            new Date(current.expiresAt).toUTCString()
+        );
+        const latestToken = field(refreshResponse, 'rt_refresh').match(/rt_refresh=([^;]+)/)[1];
+        const latestHash = createHash('sha256').update(latestToken).digest();
         const expired = new Date(Date.now() - 60000);
         const earlier = new Date(Date.now() - 120000);
         assert.equal(
             (
                 await RefreshSession.update(
                     { createdAt: earlier, expiresAt: expired },
-                    { where: { tokenHash } }
+                    { where: { tokenHash: latestHash } }
                 )
             )[0],
             1
         );
-        assert.equal((await refresh(expiring.cookies)).status, 401);
+        assert.equal(
+            (
+                await refresh(
+                    refreshResponse.headers
+                        .getSetCookie()
+                        .map(item => item.split(';')[0])
+                        .join('; ')
+                )
+            ).status,
+            401
+        );
         assert.equal((await inbox(expiring.cookies)).status, 401);
 
         const first = await login({ username: 'Member' });
@@ -406,6 +537,65 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.equal((await inbox(third.cookies)).status, 401);
         assert.equal((await refresh(third.cookies)).status, 401);
     });
+
+    await t.test(
+        'device sessions are owned by the user and support individual and other-device revocation',
+        async () => {
+            await running.stop();
+            running = await startServer({ ...env, HOST: '127.0.0.1', PORT: '0' });
+            const desktop = await login({ identifier: 'MEMBER@example.test' });
+            const phoneResponse = await request('/api/auth/login', {
+                method: 'POST',
+                body: { identifier: 'member', password },
+                agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile Safari/604.1'
+            });
+            assert.equal(phoneResponse.status, 200);
+            const phone = phoneResponse.headers
+                .getSetCookie()
+                .map(item => item.split(';')[0])
+                .join('; ');
+            const list = '/api/auth/sessions';
+            const sessions = (await (await request(list, { cookies: desktop.cookies })).json()).sessions;
+            assert.equal(sessions.length, 2);
+            assert.deepEqual(sessions.find(s => !s.current).device, {
+                type: 'phone',
+                browser: 'Safari',
+                os: 'iOS'
+            });
+            const other = sessions.find(s => !s.current).id;
+            assert.equal((await request(list + '/' + other, { method: 'DELETE' })).status, 401);
+            const strangerResponse = await request('/api/auth/register', {
+                method: 'POST',
+                body: {
+                    username: 'SessionOwnerCheck',
+                    email: 'session-owner-check@example.test',
+                    password,
+                    confirmPassword: password
+                }
+            });
+            assert.equal(strangerResponse.status, 201);
+            const stranger = strangerResponse.headers
+                .getSetCookie()
+                .map(item => item.split(';')[0])
+                .join('; ');
+            assert.equal(
+                (await request(list + '/' + other, { method: 'DELETE', cookies: stranger })).status,
+                404
+            );
+            assert.equal(
+                (await request(list + '/' + other, { method: 'DELETE', cookies: desktop.cookies })).status,
+                204
+            );
+            assert.equal((await request(list, { cookies: phone })).status, 401);
+            const tablet = await login({ username: 'Member' });
+            assert.equal(
+                (await request(list + '/others', { method: 'DELETE', cookies: desktop.cookies })).status,
+                204
+            );
+            assert.equal((await request(list, { cookies: tablet.cookies })).status, 401);
+            assert.equal((await request(list, { cookies: desktop.cookies })).status, 200);
+        }
+    );
 
     await t.test('PostgreSQL enforces ownership, public identifiers and content limits', async () => {
         const owner = await User.findOne({ where: { username: 'Member' } });
@@ -476,9 +666,14 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             ownerAccount = account;
             const otherRegistration = await request('/api/auth/register', {
                 method: 'POST',
-                body: { username: 'Second Account', email: 'second@example.test', password }
+                body: {
+                    username: 'Second Account',
+                    email: 'second@example.test',
+                    password,
+                    confirmPassword: password
+                }
             });
-            assert.equal(otherRegistration.status, 202);
+            assert.equal(otherRegistration.status, 201);
             const other = await login({ username: 'Second Account' });
             secondAccount = other;
             const inbox = '/api/me/messages';

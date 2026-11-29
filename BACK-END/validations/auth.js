@@ -16,26 +16,14 @@ const password = Joi.string()
     })
     .messages({ 'password.invalid': 'Password must use at most 72 UTF-8 bytes and valid Unicode.' });
 
-const registration = username.keys({
-    email: email.required(),
-    locale: Joi.string().valid('en', 'ar').default('en'),
-    password: password
-        .custom((value, helpers) =>
-            Array.from(value).length < 12 || !value.trim() ? helpers.error('password.tooShort') : value
-        )
-        .messages({
-            'password.tooShort': 'Password must contain at least 12 characters and a non-space character.'
-        })
-        .required()
-});
-
 const login = Joi.object({
     email,
     username: userSchema.extract('username').optional(),
+    identifier: Joi.string().trim().max(254).optional(),
     locale: Joi.string().valid('en', 'ar').default('en'),
     password: password.required()
 })
-    .xor('email', 'username')
+    .xor('email', 'username', 'identifier')
     .required();
 
 const newPassword = password
@@ -47,6 +35,16 @@ const locale = Joi.string().valid('en', 'ar').default('en');
 const code = Joi.string()
     .pattern(/^\d{8}$/)
     .required();
+const confirmPassword = Joi.string().valid(Joi.ref('password')).strict().required().messages({
+    'any.only': 'Passwords must match.'
+});
+const registration = username.keys({
+    email: email.required(),
+    locale,
+    password: newPassword,
+    confirmPassword,
+    code: code.optional()
+});
 const requestCode = Joi.object({ locale, email: email.required() }).required();
 const publicCompletion = Joi.object({ locale, email: email.required(), code }).required();
 const ownerCompletion = Joi.object({ locale, code }).required();
@@ -57,6 +55,10 @@ module.exports = {
     login,
     emailAddress: email.required(),
     newPassword,
+    confirmPassword,
+    username,
+    loginEmail: email,
+    legacyUsername: userSchema.extract('username'),
     locale,
     code,
     requestCode,

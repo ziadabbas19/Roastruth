@@ -568,15 +568,74 @@ select option {
     margin-inline-end: auto;
 }
 .password-wrap {
-    display: flex;
-    align-items: center;
+    position: relative;
 }
 .password-wrap input {
-    padding-inline-end: 48px;
+    inline-size: 100%;
+    padding-inline-end: 56px;
+}
+.password-wrap input::-ms-reveal {
+    display: none;
 }
 .password-wrap button {
-    margin-inline-start: -46px;
-    position: relative;
+    position: absolute;
+    inset-inline-end: 3px;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    inline-size: 44px;
+    block-size: 44px;
+}
+.password-requirements {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.password-requirements li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.password-requirements [data-met='true'] {
+    color: var(--ink);
+}
+.session-list {
+    display: grid;
+    gap: 12px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+.session-item {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+.session-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+}
+.session-item dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 4px 12px;
+    margin: 0;
+    font-size: 0.9rem;
+}
+.session-item dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.session-item button {
+    justify-self: start;
 }
 .form-footer {
     margin-block-start: 20px;
@@ -2906,4 +2965,24 @@ input[type='checkbox'] {
 .sidebar-footer .appearance-list {
     bottom: 100%;
     inset-inline-start: 0;
+}
+
+.username-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.username-status.available {
+    color: var(--positive, #287044);
+}
+.username-status.unavailable,
+.username-status.invalid {
+    color: var(--danger, #a92929);
+}
+[data-theme='dark'] .username-status.available,
+[data-theme='black'] .username-status.available {
+    color: #8ed5a4;
+}
+.verification-banner {
+    margin: 12px;
 }

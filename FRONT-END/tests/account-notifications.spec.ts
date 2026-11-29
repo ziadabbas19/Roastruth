@@ -1,19 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const headers = { 'X-Roastruth-Request': '1' };
-const options = { email: true, providers: ['google', 'x'], captchaSiteKey: null };
+const options = { email: true, providers: ['google'], captchaSiteKey: null };
 
 test('account screens render configured providers, OTP, recovery and email verification in Chromium', async ({
     page
 }, info) => {
     await page.route('**/api/auth/options', (route) => route.fulfill({ json: options }));
     await page.route('**/api/auth/onboarding', (route) =>
-        route.fulfill({ json: { provider: 'x', needsEmail: true } })
+        route.fulfill({ json: { provider: 'google', needsEmail: true } })
     );
     await page.route('**/api/auth/email/*', (route) => route.fulfill({ status: 202 }));
     await page.goto('/en/login');
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continue with X' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue with X' })).toHaveCount(0);
     await capture(page, info.outputPath('sign-in-desktop.png'));
     await page.getByRole('link', { name: 'Sign in with an email code' }).click();
     await page.getByLabel('Email address').fill('browser-fixture@example.test');
@@ -23,7 +23,7 @@ test('account screens render configured providers, OTP, recovery and email verif
     await page.goto('/en/login?flow=reset');
     await page.getByLabel('Email address').fill('browser-fixture@example.test');
     await page.getByRole('button', { name: 'Send code' }).click();
-    await expect(page.getByLabel('New password')).toBeVisible();
+    await expect(page.getByLabel('New password', { exact: true })).toBeVisible();
     await capture(page, info.outputPath('password-recovery-desktop.png'));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/ar/login?oauth=onboarding');
@@ -36,7 +36,7 @@ test('account screens render configured providers, OTP, recovery and email verif
     const panel = page.locator('#connected-accounts');
     await expect(panel.getByRole('button', { name: 'Verify email' })).toBeVisible();
     await panel.getByRole('button', { name: 'Verify email' }).click();
-    await panel.getByRole('button', { name: 'Send code' }).click();
+    await panel.getByRole('button', { name: 'Resend code' }).click();
     await expect(panel.getByLabel('8-digit code')).toBeVisible();
     await panel.screenshot({
         path: info.outputPath('connected-accounts-mobile.png'),
@@ -96,9 +96,14 @@ async function signIn(page: Page, username: string) {
     const password = 'Browser fixture long test password';
     const result = await page.request.post('/api/auth/register', {
         headers,
-        data: { username, email: username.toLowerCase() + '@example.test', password }
+        data: {
+            username,
+            email: username.toLowerCase() + '@example.test',
+            password,
+            confirmPassword: password
+        }
     });
-    expect(result.status()).toBe(202);
+    expect(result.status()).toBe(201);
     expect((await page.request.post('/api/auth/login', { headers, data: { username, password } })).ok()).toBe(
         true
     );

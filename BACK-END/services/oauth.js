@@ -150,7 +150,7 @@ module.exports = function oauthService(db, { User }, auth, email, config, securi
             });
             return { url: destination.href, browser };
         },
-        async complete(provider, { state, code }, browser) {
+        async complete(provider, { state, code }, browser, userAgent) {
             if (!config.providers[provider] || !token.test(state || '') || !token.test(browser || ''))
                 return { locale: 'en', status: 'error' };
             const attempt = await queries(db).one(
@@ -170,7 +170,7 @@ module.exports = function oauthService(db, { User }, auth, email, config, securi
                 if (actor) {
                     const user = await findUser(actor.userId, transaction);
                     if (
-                        !user ||
+                        !user?.emailVerifiedAt ||
                         !email.recent((await auth.activeFamily(actor, transaction))?.authenticatedAt)
                     )
                         return { locale, status: 'recent' };
@@ -191,11 +191,8 @@ module.exports = function oauthService(db, { User }, auth, email, config, securi
                 if (existing) {
                     const user = await findUser(existing.user_id, transaction);
                     if (!user) return { locale, status: 'error' };
-                    return {
-                        locale,
-                        status: 'success',
-                        session: await auth.issueFor(user, transaction, locale)
-                    };
+                    const session = await auth.issueFor(user, transaction, locale, userAgent);
+                    return { locale, status: session ? 'success' : 'error', session };
                 }
                 const ticket = random();
                 await lookup.one(
@@ -235,7 +232,7 @@ module.exports = function oauthService(db, { User }, auth, email, config, securi
                 await email.deliver('verify', null, address, locale, code, pending.expires_at, transaction);
             });
         },
-        async finish(ticket, data) {
+        async finish(ticket, data, userAgent) {
             if (!token.test(ticket || '')) return null;
             // Commit failed attempts separately from username availability checks.
             try {
@@ -276,7 +273,7 @@ module.exports = function oauthService(db, { User }, auth, email, config, securi
                         hash(ticket)
                     ]);
                     await email.welcome(user, data.locale, transaction);
-                    return auth.issueFor(user, transaction, data.locale);
+                    return auth.issueFor(user, transaction, data.locale, userAgent);
                 });
             } catch (error) {
                 if (error.name === 'SequelizeUniqueConstraintError') return { conflict: true };

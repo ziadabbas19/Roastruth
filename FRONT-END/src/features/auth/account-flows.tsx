@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Failure, Loading } from '@/components/feedback';
+import { PasswordInput, validNewPassword } from '@/components/password-input';
+import { UsernameStatus, useUsernameAvailability } from './username-availability';
+import { useCodeCooldown } from './cooldown';
 import { Challenge } from '@/components/challenge';
 import { SocialIcon } from '@/components/social-icon';
 import {
@@ -16,7 +19,7 @@ import {
     type EmailPurpose,
     type Provider
 } from '@/lib/account-api';
-import { productApi, clearBrowserPush } from '@/lib/api';
+import { announceSessionChange, productApi, clearBrowserPush, httpStatus } from '@/lib/api';
 
 export const providerName = { google: 'Google', x: 'X' } as const;
 export function ProviderIcon({ provider }: { provider: Provider }) {
@@ -52,21 +55,35 @@ export function ProviderButtons() {
     );
 }
 
-export function EmailFlow({ purpose, onComplete }: { purpose: EmailPurpose; onComplete: () => void }) {
+export function EmailFlow({
+    purpose,
+    onComplete,
+    initialCode = false
+}: {
+    purpose: EmailPurpose;
+    onComplete: () => void;
+    initialCode?: boolean;
+}) {
     const t = useTranslations('accountSecurity');
     const locale = useLocale();
     const { data } = useQuery(authOptions);
     const [email, setEmail] = useState('');
     const [code, setCode] = useState('');
     const [password, setPassword] = useState('');
+    const [confirmation, confirmPassword] = useState('');
+    const passwordLabels = useTranslations('auth');
     const [challenge, setChallenge] = useState<string>();
     const [attempt, setAttempt] = useState(0);
-    const [sent, setSent] = useState(false);
+    const [sent, setSent] = useState(initialCode);
+    const cooldown = useCodeCooldown();
     const publicFlow = purpose === 'otp' || purpose === 'reset';
     const needsEmail = publicFlow || purpose === 'change';
     const send = useMutation({
         mutationFn: () => requestCode(purpose, { locale, ...(needsEmail ? { email } : {}) }, challenge),
-        onSuccess: () => setSent(true),
+        onSuccess: () => {
+            setSent(true);
+            cooldown.start();
+        },
         onSettled: () => {
             setChallenge(undefined);
             setAttempt((n) => n + 1);
@@ -78,7 +95,7 @@ export function EmailFlow({ purpose, onComplete }: { purpose: EmailPurpose; onCo
                 locale,
                 code,
                 ...(publicFlow ? { email } : {}),
-                ...(purpose === 'reset' ? { password } : {})
+                ...(purpose === 'reset' ? { password, confirmPassword: confirmation } : {})
             }),
         onSuccess: onComplete
     });
@@ -88,7 +105,7 @@ export function EmailFlow({ purpose, onComplete }: { purpose: EmailPurpose; onCo
                 className="form-stack"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    send.mutate();
+                    if (!cooldown.seconds && !send.isPending) send.mutate();
                 }}
             >
                 {needsEmail && (
@@ -111,9 +128,13 @@ export function EmailFlow({ purpose, onComplete }: { purpose: EmailPurpose; onCo
                 <Challenge action={purpose} attempt={attempt} onToken={setChallenge} />
                 <button
                     className="button secondary"
-                    disabled={send.isPending || Boolean(data?.captchaSiteKey && !challenge)}
+                    disabled={
+                        send.isPending || cooldown.seconds > 0 || Boolean(data?.captchaSiteKey && !challenge)
+                    }
                 >
-                    {t(sent ? 'resend' : 'sendCode')}
+                    {cooldown.seconds
+                        ? t('cooldown', { seconds: cooldown.seconds })
+                        : t(sent ? 'resend' : 'sendCode')}
                 </button>
                 {send.isError && <Failure error={send.error} />}
             </form>
@@ -122,7 +143,11 @@ export function EmailFlow({ purpose, onComplete }: { purpose: EmailPurpose; onCo
                     className="form-stack"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        complete.mutate();
+                        if (
+                            !complete.isPending &&
+                            (purpose !== 'reset' || (validNewPassword(password) && password === confirmation))
+                        )
+                            complete.mutate();
                     }}
                 >
                     <p role="status" className="fine-print">
@@ -142,24 +167,47 @@ export function EmailFlow({ purpose, onComplete }: { purpose: EmailPurpose; onCo
                         />
                     </label>
                     {purpose === 'reset' && (
-                        <label className="field">
-                            {t('newPassword')}
-                            <input
-                                type="password"
-                                autoComplete="new-password"
-                                required
-                                minLength={12}
-                                value={password}
-                                onChange={(event) => setPassword(event.target.value)}
+                        <>
+                            <PasswordInput
+                                label={t('newPassword')}
+                                mode="new-password"
+                                requirements={password}
+                                input={{
+                                    required: true,
+                                    name: 'password',
+                                    value: password,
+                                    onChange: (event) => setPassword(event.target.value)
+                                }}
                             />
-                        </label>
+                            <PasswordInput
+                                label={passwordLabels('confirmPassword')}
+                                mode="new-password"
+                                matches={confirmation ? confirmation === password : undefined}
+                                input={{
+                                    required: true,
+                                    name: 'confirmPassword',
+                                    value: confirmation,
+                                    onChange: (event) => confirmPassword(event.target.value)
+                                }}
+                            />
+                        </>
                     )}
-                    {complete.isError && (
-                        <p className="notice error-notice" role="alert">
-                            {t('invalidCode')}
-                        </p>
-                    )}
-                    <button className="button primary" disabled={complete.isPending}>
+                    {complete.isError &&
+                        (httpStatus(complete.error) === 400 ? (
+                            <p className="notice error-notice" role="alert">
+                                {t('invalidCode')}
+                            </p>
+                        ) : (
+                            <Failure error={complete.error} />
+                        ))}
+                    <button
+                        className="button primary"
+                        disabled={
+                            complete.isPending ||
+                            (purpose === 'reset' &&
+                                (!validNewPassword(password) || password !== confirmation))
+                        }
+                    >
                         {t('confirmCode')}
                     </button>
                 </form>
@@ -179,6 +227,8 @@ export function OAuthOnboarding() {
         retry: false
     });
     const [username, setUsername] = useState('');
+    const availability = useUsernameAvailability(username);
+    const cooldown = useCodeCooldown();
     const [email, setEmail] = useState('');
     const [code, setCode] = useState('');
     const [sent, setSent] = useState(false);
@@ -191,7 +241,10 @@ export function OAuthOnboarding() {
                 { email, locale },
                 { headers: challengeHeader(challenge) }
             ),
-        onSuccess: () => setSent(true),
+        onSuccess: () => {
+            setSent(true);
+            cooldown.start();
+        },
         onSettled: () => {
             setChallenge(undefined);
             setAttempt((n) => n + 1);
@@ -206,7 +259,8 @@ export function OAuthOnboarding() {
             }),
         onSuccess: async () => {
             await clearBrowserPush();
-            window.location.replace('/' + locale + '/app');
+            announceSessionChange();
+            window.location.replace('/' + locale + '/app/inbox');
         }
     });
     if (pending.isPending) return <Loading />;
@@ -240,9 +294,15 @@ export function OAuthOnboarding() {
                     <button
                         type="submit"
                         className="button secondary"
-                        disabled={send.isPending || Boolean(options?.captchaSiteKey && !challenge)}
+                        disabled={
+                            send.isPending ||
+                            cooldown.seconds > 0 ||
+                            Boolean(options?.captchaSiteKey && !challenge)
+                        }
                     >
-                        {t(sent ? 'resend' : 'sendCode')}
+                        {cooldown.seconds
+                            ? t('cooldown', { seconds: cooldown.seconds })
+                            : t(sent ? 'resend' : 'sendCode')}
                     </button>
                     {send.isError && <Failure error={send.error} />}
                 </form>
@@ -251,7 +311,12 @@ export function OAuthOnboarding() {
                 className="form-stack"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    finish.mutate();
+                    if (
+                        !finish.isPending &&
+                        availability?.status !== 'unavailable' &&
+                        availability?.status !== 'invalid'
+                    )
+                        finish.mutate();
                 }}
             >
                 <label className="field">
@@ -259,13 +324,17 @@ export function OAuthOnboarding() {
                     <input
                         autoComplete="username"
                         minLength={3}
-                        maxLength={64}
+                        aria-describedby="oauth-username-status"
+                        aria-invalid={
+                            availability?.status === 'unavailable' || availability?.status === 'invalid'
+                        }
                         required
                         dir="auto"
                         value={username}
                         onChange={(event) => setUsername(event.target.value)}
                     />
                 </label>
+                <UsernameStatus id="oauth-username-status" result={availability} onChoose={setUsername} />
                 {pending.data?.needsEmail && sent && (
                     <label className="field">
                         {t('code')}
@@ -282,7 +351,12 @@ export function OAuthOnboarding() {
                 )}
                 <button
                     className="button primary"
-                    disabled={finish.isPending || Boolean(pending.data?.needsEmail && !sent)}
+                    disabled={
+                        finish.isPending ||
+                        availability?.status === 'unavailable' ||
+                        availability?.status === 'invalid' ||
+                        Boolean(pending.data?.needsEmail && !sent)
+                    }
                 >
                     {t('finish')}
                 </button>
@@ -297,7 +371,10 @@ export function OAuthResult({ status }: { status: string }) {
     const locale = useLocale();
     useEffect(() => {
         if (status === 'success')
-            void clearBrowserPush().finally(() => window.location.replace('/' + locale + '/app'));
+            void clearBrowserPush().finally(() => {
+                announceSessionChange();
+                window.location.replace('/' + locale + '/app/inbox');
+            });
         if (status === 'linked') window.location.replace('/' + locale + '/app/settings#connected-accounts');
     }, [locale, status]);
     if (status === 'success' || status === 'linked') return <Loading />;

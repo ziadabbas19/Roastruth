@@ -51,7 +51,7 @@ function createApp({
     if (duo) app.use('/api/duo', require('./routes/duo')(duo, security));
     if (studio) app.use('/api/studio', require('./routes/studio')(studio, security, turnstile));
     if (db) app.use('/api/library', require('./routes/library')(db, security));
-    app.use('/api/auth', authRoutes(auth, security, { accounts, oauth, turnstile, config }));
+    app.use('/api/auth', authRoutes(auth, security, { accounts, oauth, turnstile, config, usernames }));
     if (notifications)
         app.use('/api/me/notifications', require('./routes/notifications')(notifications, security));
     app.use(

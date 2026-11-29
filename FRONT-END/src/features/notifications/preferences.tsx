@@ -22,7 +22,10 @@ async function subscribe(publicKey: string, label: string) {
         throw new Error('Browser does not support push.');
     if ((await Notification.requestPermission()) !== 'granted')
         throw new Error('Notification permission was declined.');
-    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const registration = await navigator.serviceWorker.register('/sw.js', {
+        scope: '/',
+        updateViaCache: 'none'
+    });
     await navigator.serviceWorker.ready;
     const current = await registration.pushManager.getSubscription();
     const subscription =

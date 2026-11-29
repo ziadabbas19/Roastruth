@@ -9,9 +9,14 @@ async function signIn(page: Page, username: string) {
     const password = 'Local sharing fixture password';
     const signup = await page.request.post('/api/auth/register', {
         headers,
-        data: { username, email: username.toLowerCase() + '@example.test', password }
+        data: {
+            username,
+            email: username.toLowerCase() + '@example.test',
+            password,
+            confirmPassword: password
+        }
     });
-    expect(signup.status()).toBe(202);
+    expect(signup.status()).toBe(201);
     const signin = await page.request.post('/api/auth/login', {
         headers,
         data: { username, password }

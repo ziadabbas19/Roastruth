@@ -73,9 +73,39 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
         matches,
         newCode,
         deliver,
+        async sweep() {
+            await queries(db).rows('DELETE FROM registration_challenges WHERE expires_at < now()');
+        },
         async welcome(user, locale, transaction) {
             await deliver('welcome', user.id, user.email, locale, undefined, undefined, transaction);
             if (!user.emailVerifiedAt) await createChallenge(user, 'verify', user.email, locale, transaction);
+        },
+        async requestRegistration(address, locale) {
+            if (!mail) return;
+            await db.transaction(transactionOptions, async transaction => {
+                const { one } = queries(db, transaction);
+                const code = newCode();
+                const expires = new Date(Date.now() + 10 * 60000);
+                const row = await one(
+                    `INSERT INTO registration_challenges(email,digest,expires_at) VALUES($1,$2,$3)
+                    ON CONFLICT(email) DO UPDATE SET digest=EXCLUDED.digest, expires_at=EXCLUDED.expires_at,
+                        issued_at=now(), attempts=0
+                    WHERE registration_challenges.issued_at <= now() - interval '1 minute' RETURNING email`,
+                    [address, digest('registration', null, address, code), expires]
+                );
+                if (row) await deliver('registration', null, address, locale, code, expires, transaction);
+            });
+        },
+        async consumeRegistration(address, code, transaction) {
+            const { one } = queries(db, transaction);
+            const row = await one(
+                `UPDATE registration_challenges SET attempts=attempts+1
+                WHERE email=$1 AND attempts<$2 AND expires_at>now() RETURNING digest`,
+                [address, MAX_ATTEMPTS]
+            );
+            if (!row || !matches(row.digest, digest('registration', null, address, code))) return false;
+            await one('DELETE FROM registration_challenges WHERE email=$1 RETURNING email', [address]);
+            return true;
         },
         async request(purpose, { email, locale, actor }) {
             if (!mail) return;
@@ -102,7 +132,7 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
                 );
             });
         },
-        async complete(purpose, { email, code, password, actor, locale }) {
+        async complete(purpose, { email, code, password, actor, locale, userAgent }) {
             if (!mail) return null;
             // Invalid public reset attempts pay the same hash cost as valid attempts.
             const passwordHash = purpose === 'reset' ? await bcrypt.hash(password, 12) : undefined;
@@ -118,7 +148,7 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
                     if (purpose === 'change' && !recent(family?.authenticatedAt)) return null;
                     const challenge = await tryCode(user, purpose, code, transaction);
                     if (!challenge) return null;
-                    if (purpose === 'otp') return auth.issueFor(user, transaction, locale);
+                    if (purpose === 'otp') return auth.issueFor(user, transaction, locale, userAgent);
                     if (purpose === 'reauth') await auth.updateRecent(actor.familyId, user.id, transaction);
                     if (purpose === 'verify')
                         await user.update({ emailVerifiedAt: new Date() }, { transaction });
@@ -166,7 +196,7 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
                 return true;
             });
         },
-        async setPassword(actor, password, locale) {
+        async setPassword(actor, password, locale, userAgent) {
             if (!actor) return false;
             const passwordHash = await bcrypt.hash(password, 12);
             return db.transaction(transactionOptions, async transaction => {
@@ -183,7 +213,7 @@ module.exports = function accountSecurity(db, { User }, auth, secret, mail, jobs
                     [user.id]
                 );
                 await securityEvent(user, 'password', randomUUID(), locale, transaction);
-                return auth.issueFor(user, transaction, locale);
+                return auth.issueFor(user, transaction, locale, userAgent);
             });
         }
     };

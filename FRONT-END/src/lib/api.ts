@@ -101,7 +101,7 @@ export interface Registration {
     email: string;
     password: string;
 }
-export type Login = { username: string; password: string } | { email: string; password: string };
+export type Login = { identifier: string; password: string };
 
 const base = {
     baseURL: '/api',
@@ -119,6 +119,10 @@ for (const client of [direct, api])
         }
         return config;
     });
+
+export function apiCode(error: unknown) {
+    return axios.isAxiosError<{ code?: string }>(error) ? error.response?.data?.code : undefined;
+}
 
 export function httpStatus(error: unknown) {
     return axios.isAxiosError(error) ? error.response?.status : undefined;
@@ -159,78 +163,69 @@ export function errorKey(error: unknown): ApiErrorKey {
 }
 
 export const sessionEvent = 'roastruth-session-changed';
-const refreshGuard = 'roastruth-refresh-pending';
 const sessionLock = 'roastruth-session';
 let refreshFlight: Promise<boolean> | undefined;
 let sessionVersion = 0;
+type SessionChange = 'signed-in' | 'signed-out';
 
-function announceSessionChange() {
+export function announceSessionChange(change: SessionChange = 'signed-in') {
     sessionVersion++;
-    window.dispatchEvent(new Event(sessionEvent));
+    window.dispatchEvent(new CustomEvent(sessionEvent, { detail: change }));
     try {
-        localStorage.setItem(sessionEvent, crypto.randomUUID());
+        localStorage.setItem(sessionEvent, change + ':' + crypto.randomUUID());
     } catch {
         /* Storage is optional for cache notifications. */
     }
 }
 
-async function locked<T>(operation: () => Promise<T>): Promise<T> {
+export async function withSessionLock<T>(operation: () => Promise<T>): Promise<T> {
     return navigator.locks ? navigator.locks.request(sessionLock, operation) : operation();
 }
 
-async function refreshSession() {
-    if (!navigator.locks) return false;
-    const version = sessionVersion;
-    return locked(async () => {
-        if (version !== sessionVersion) return false;
-        try {
-            await direct.get('/me/profile');
-            return true;
-        } catch (error) {
-            if (httpStatus(error) !== 401) throw error;
-        }
-        let guarded: boolean;
-        try {
-            guarded = localStorage.getItem(refreshGuard) !== null;
-        } catch {
-            return false;
-        }
-        if (guarded) return false;
+async function hasAccess() {
+    try {
+        await direct.get('/me/profile');
+        return true;
+    } catch (error) {
+        if (httpStatus(error) !== 401) throw error;
+        return false;
+    }
+}
 
-        // If the browser never receives a response, the server may still have rotated the token.
-        try {
-            localStorage.setItem(refreshGuard, '1');
-        } catch {
-            return false;
-        }
+function refreshSession() {
+    const version = sessionVersion;
+    return withSessionLock(async () => {
+        if (version !== sessionVersion) throw new RetryAction();
+        if (await hasAccess()) return true;
         try {
             await direct.post('/auth/refresh');
+            return true;
         } catch (error) {
-            if (httpStatus(error) === 401) return false;
+            if (httpStatus(error) === 409) {
+                await new Promise((resolve) => setTimeout(resolve, 250));
+                if (await hasAccess()) return true;
+                await direct.post('/auth/refresh');
+                return true;
+            }
+            if (
+                httpStatus(error) === 401 &&
+                (error as AxiosError<{ code?: string }>).response?.data?.code === 'AUTH_REQUIRED'
+            )
+                return hasAccess();
             throw error;
         }
-        try {
-            localStorage.removeItem(refreshGuard);
-        } catch {
-            /* Keep the guard if storage is unavailable. */
-        }
-        return true;
     });
 }
 
 type RetryConfig = AxiosRequestConfig & { attemptedRefresh?: boolean };
-api.interceptors.response.use(undefined, async (error: AxiosError) => {
+api.interceptors.response.use(undefined, async (error: AxiosError<{ code?: string }>) => {
     const config = error.config as RetryConfig | undefined;
     if (
         typeof window === 'undefined' ||
         error.response?.status !== 401 ||
+        error.response.data?.code !== 'AUTH_REQUIRED' ||
         !config ||
         config.attemptedRefresh ||
-        !(
-            config.url?.startsWith('/me/') ||
-            config.url?.startsWith('/moderation/') ||
-            (config.url?.startsWith('/replies/') && config.url.endsWith('/report'))
-        ) ||
         config.signal?.aborted
     )
         throw error;
@@ -239,21 +234,20 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
         refreshFlight = undefined;
     });
     const restored = await refreshFlight;
-    if (version !== sessionVersion || config.signal?.aborted) throw error;
-    if (!restored) {
-        announceSessionChange();
-        throw error;
-    }
-    if (!['get', 'head'].includes(config.method || 'get')) throw new RetryAction();
+    if (version !== sessionVersion) throw new RetryAction();
+    if (config.signal?.aborted || !restored) throw error;
+    // AUTH_REQUIRED is returned at the authentication guard, before the operation runs.
     return api.request({ ...config, attemptedRefresh: true } as RetryConfig);
 });
 
-export function listenForSessionChanges(callback: (external: boolean) => void) {
-    const local = () => callback(false);
+export function listenForSessionChanges(callback: (change: SessionChange, external: boolean) => void) {
+    const local = (event: Event) => callback((event as CustomEvent<SessionChange>).detail, false);
     const external = (event: StorageEvent) => {
         if (event.key !== sessionEvent) return;
+        const change = event.newValue?.split(':')[0];
+        if (change !== 'signed-in' && change !== 'signed-out') return;
         sessionVersion++;
-        callback(true);
+        callback(change, true);
     };
     window.addEventListener(sessionEvent, local);
     window.addEventListener('storage', external);
@@ -275,42 +269,51 @@ export async function clearBrowserPush() {
 }
 
 export async function signIn(values: Login, locale?: string, challenge?: string) {
-    await locked(async () => {
+    await withSessionLock(async () => {
         await direct.post(
             '/auth/login',
             { ...values, locale },
             { headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {} }
         );
         await clearBrowserPush();
-        try {
-            localStorage.removeItem(refreshGuard);
-        } catch {
-            /* A fresh login still works. */
-        }
         announceSessionChange();
     });
 }
 
 export async function signOut(all: boolean) {
     if (all) await getProfile();
-    await locked(async () => {
+    await withSessionLock(async () => {
         await direct.post(all ? '/auth/logout-all' : '/auth/logout');
         await clearBrowserPush();
-        try {
-            localStorage.removeItem(refreshGuard);
-        } catch {
-            /* Session cookies were cleared. */
-        }
-        announceSessionChange();
+        announceSessionChange('signed-out');
     });
 }
 
-export const register = (value: Registration, locale?: string, challenge?: string) =>
+export const requestRegistrationCode = (email: string, locale: string, challenge?: string) =>
     direct.post(
-        '/auth/register',
-        { ...value, locale },
-        { headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {} }
+        '/auth/register/email',
+        { email, locale },
+        {
+            headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {}
+        }
     );
+export async function register(
+    value: Registration & { confirmPassword: string; code?: string },
+    locale: string,
+    challenge?: string
+) {
+    await withSessionLock(async () => {
+        await direct.post(
+            '/auth/register',
+            { ...value, locale },
+            {
+                headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {}
+            }
+        );
+        await clearBrowserPush();
+        announceSessionChange();
+    });
+}
 const linkPath = (id: string) => encodeURIComponent(id);
 export const submitMessage = (id: string, content: string, challenge?: string) =>
     direct.post(

@@ -1,3 +1,4 @@
+const { randomInt } = require('node:crypto');
 const { Transaction, QueryTypes } = require('sequelize');
 const { isReservedUsername } = require('../validations/profile');
 
@@ -41,7 +42,17 @@ module.exports = function usernameService(sequelize, { User }, limits) {
             throw error;
         }
     }
-    return { available, change };
+    async function suggestions(username) {
+        const base = Array.from(username).slice(0, 59).join('').trimEnd();
+        const candidates = Array.from({ length: 6 }, () => base + '-' + randomInt(1000, 10000));
+        const results = await Promise.all(
+            [...new Set(candidates)].map(async candidate =>
+                (await available(null, candidate)) ? candidate : null
+            )
+        );
+        return results.filter(Boolean).slice(0, 3);
+    }
+    return { available, change, suggestions };
 };
 
 module.exports.lookupUsername = lookupUsername;

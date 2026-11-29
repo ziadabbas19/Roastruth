@@ -42,6 +42,7 @@ const config: NextConfig = {
                 source,
                 headers: [...privateHeaders, { key: 'Referrer-Policy', value: 'no-referrer' }]
             })),
+            { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
             { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] }
         ];
     }

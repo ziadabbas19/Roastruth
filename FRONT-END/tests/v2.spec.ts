@@ -51,7 +51,12 @@ test('Studio, public answers, realtime rooms, Duo reveal and revocation through 
     const name = 'StudioMember';
     await page.request.post('/api/auth/register', {
         headers,
-        data: { username: name, email: 'studio@example.test', password: 'Local test account password' }
+        data: {
+            username: name,
+            email: 'studio@example.test',
+            password: 'Local test account password',
+            confirmPassword: 'Local test account password'
+        }
     });
     expect(
         (

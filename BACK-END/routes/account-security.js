@@ -13,6 +13,7 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
     router.get('/options', (req, res) =>
         res.json({
             email: Boolean(config.integrations?.mail),
+            registrationVerification: Boolean(config.integrations?.mail),
             providers: Object.keys(config.integrations?.providers || {}),
             captchaSiteKey: turnstile?.key || null
         })
@@ -20,7 +21,7 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
     if (!accounts || !oauth) return;
     const authGuard = async (req, res, next) => {
         const actor = await security.active(req);
-        if (!actor) return unauthorized(res);
+        if (!actor) return res.status(401).json({ error: 'Authentication required.', code: 'AUTH_REQUIRED' });
         res.locals.actor = actor;
         next();
     };
@@ -50,12 +51,18 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
             limit(12),
             validate(
                 purpose === 'reset'
-                    ? schema.publicCompletion.keys({ password: schema.newPassword })
+                    ? schema.publicCompletion.keys({
+                          password: schema.newPassword,
+                          confirmPassword: schema.confirmPassword
+                      })
                     : schema.publicCompletion
             ),
             limit(6, safeEmail),
             async (req, res) => {
-                const result = await accounts.complete(purpose, start(req.body));
+                const result = await accounts.complete(purpose, {
+                    ...start(req.body),
+                    userAgent: req.get('user-agent')
+                });
                 if (purpose === 'reset' && result) security.clearCookies(res);
                 completed(res, result);
             }
@@ -101,9 +108,20 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
         '/password',
         authGuard,
         limit(4, ownerKey),
-        validate(Joi.object({ locale: schema.locale, password: schema.newPassword }).required()),
+        validate(
+            Joi.object({
+                locale: schema.locale,
+                password: schema.newPassword,
+                confirmPassword: schema.confirmPassword
+            }).required()
+        ),
         async (req, res) => {
-            const result = await accounts.setPassword(res.locals.actor, req.body.password, req.body.locale);
+            const result = await accounts.setPassword(
+                res.locals.actor,
+                req.body.password,
+                req.body.locale,
+                req.get('user-agent')
+            );
             if (!result)
                 return res.status(403).json({ error: 'Verified email and recent authentication required.' });
             completed(res, result);
@@ -138,6 +156,8 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
         validate(schema.oauthStart),
         async (req, res) => {
             const actor = req.body.link ? await security.active(req) : null;
+            if (req.body.link && !actor)
+                return res.status(401).json({ error: 'Authentication required.', code: 'AUTH_REQUIRED' });
             const result = await oauth.start(req.params.provider, req.body.locale, actor, req.body.link);
             security.setOAuthCookie(res, 'state', result.browser);
             res.json({ url: result.url });
@@ -154,7 +174,8 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
                     state: typeof req.query.state === 'string' ? req.query.state : undefined,
                     code: typeof req.query.code === 'string' ? req.query.code : undefined
                 },
-                browser
+                browser,
+                req.get('user-agent')
             );
         } catch {
             result = { locale: 'en', status: 'error' };
@@ -180,7 +201,11 @@ module.exports = function accountRoutes(router, security, { accounts, oauth, tur
         }
     );
     router.post('/onboarding/complete', limit(10), validate(schema.onboarding), async (req, res) => {
-        const result = await oauth.finish(security.oauthCookie(req, 'signup'), req.body);
+        const result = await oauth.finish(
+            security.oauthCookie(req, 'signup'),
+            req.body,
+            req.get('user-agent')
+        );
         if (result?.conflict)
             return res
                 .status(409)

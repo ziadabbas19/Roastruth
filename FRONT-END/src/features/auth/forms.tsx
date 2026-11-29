@@ -2,107 +2,79 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
-import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, LockKeyhole } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQuery } from '@tanstack/react-query';
+import { Failure } from '@/components/feedback';
 import { Challenge } from '@/components/challenge';
+import { PasswordInput, validNewPassword } from '@/components/password-input';
 import { authOptions } from '@/lib/account-api';
+import { profileQuery } from '@/lib/queries';
 import { EmailFlow, OAuthResult, ProviderButtons } from './account-flows';
-import { clearBrowserPush, errorKey, httpStatus, register as registerAccount, signIn } from '@/lib/api';
+import { UsernameStatus, validUsername, useUsernameAvailability } from './username-availability';
+import { useCodeCooldown } from './cooldown';
+import {
+    announceSessionChange,
+    apiCode,
+    clearBrowserPush,
+    errorKey,
+    httpStatus,
+    register as registerAccount,
+    requestRegistrationCode,
+    signIn
+} from '@/lib/api';
 
-const encoder = new TextEncoder();
-const username = z
-    .string()
-    .trim()
-    .refine(
-        (name) => name.length >= 3 && Array.from(name).length <= 64 && !/[\u0000\uD800-\uDFFF]/u.test(name),
-        { message: 'badUsername' }
-    );
 const email = z
     .string()
     .trim()
     .toLowerCase()
     .max(254, 'badEmail')
-    .pipe(z.email({ error: 'badEmail' }));
+    .pipe(
+        z.email({
+            error: 'badEmail',
+            pattern: /^[!-~]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i
+        })
+    )
+    .refine((address) => {
+        const pieces = address.split('@');
+        const [local, domain] = pieces;
+        return (
+            pieces.length === 2 &&
+            local.length <= 64 &&
+            /^[a-z0-9!#$%&'*+\-/=?^_`{|}~]+(?:\.[a-z0-9!#$%&'*+\-/=?^_`{|}~]+)*$/i.test(local) &&
+            domain
+                .split('.')
+                .every((part) => part.length <= 63 && !part.startsWith('-') && !part.endsWith('-'))
+        );
+    }, 'badEmail');
 const password = z
     .string()
     .min(1, 'required')
-    .refine((value) => encoder.encode(value).length <= 72 && !/[\uD800-\uDFFF]/u.test(value), {
-        message: 'badPassword'
-    });
-const registration = z.object({
-    username,
-    email,
-    password: password.refine((value) => Array.from(value).length >= 12 && Boolean(value.trim()), {
-        message: 'badPassword'
-    })
-});
-const login = z
-    .object({
-        kind: z.enum(['username', 'email']),
-        identifier: z.string().trim().min(1, 'required'),
-        password
-    })
-    .superRefine(({ kind, identifier }, ctx) => {
-        if (!(kind === 'email' ? email : username).safeParse(identifier).success) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['identifier'],
-                message: kind === 'email' ? 'badEmail' : 'badUsername'
-            });
-        }
-    });
-type ErrorMessage = 'badUsername' | 'badEmail' | 'badPassword' | 'required';
-
-function Password({
-    input,
-    mistake,
-    mode
-}: {
-    input: React.InputHTMLAttributes<HTMLInputElement>;
-    mistake?: string;
-    mode: 'current-password' | 'new-password';
-}) {
-    const t = useTranslations('auth');
-    const [visible, setVisible] = useState(false);
-    return (
-        <div className="field">
-            <label htmlFor="password">{t('password')}</label>
-            <div className="password-wrap">
-                <input
-                    {...input}
-                    id="password"
-                    dir="auto"
-                    type={visible ? 'text' : 'password'}
-                    autoComplete={mode}
-                    aria-invalid={Boolean(mistake)}
-                    aria-describedby={
-                        mistake ? 'password-error' : mode === 'new-password' ? 'password-hint' : undefined
-                    }
-                />
-                <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => setVisible(!visible)}
-                    aria-label={visible ? t('hide') : t('show')}
-                >
-                    {visible ? <EyeOff size={19} /> : <Eye size={19} />}
-                </button>
-            </div>
-            {mistake ? (
-                <small id="password-error" className="field-error">
-                    {t(mistake as ErrorMessage)}
-                </small>
-            ) : (
-                mode === 'new-password' && <small id="password-hint">{t('passwordHint')}</small>
-            )}
-        </div>
+    .refine(
+        (value) => new TextEncoder().encode(value).length <= 72 && !/[\uD800-\uDFFF]/u.test(value),
+        'badPassword'
     );
-}
+const registration = z
+    .object({
+        username: z.string().trim().refine(validUsername, 'badUsername'),
+        email,
+        password: password.refine(validNewPassword, 'badPassword'),
+        confirmPassword: z.string(),
+        code: z.string()
+    })
+    .refine((value) => value.password === value.confirmPassword, {
+        path: ['confirmPassword'],
+        message: 'passwordMismatch'
+    });
+const login = z.object({
+    identifier: z.string().trim().min(1, 'required').max(254, 'identifierInvalid'),
+    password
+});
+type ErrorMessage = 'badUsername' | 'badEmail' | 'badPassword' | 'required' | 'identifierInvalid';
 
 function useReturnPath(locale: string) {
     const next = useSearchParams().get('next') || '';
@@ -145,29 +117,74 @@ export function RegisterForm() {
     const t = useTranslations('auth');
     const common = useTranslations('common');
     const security = useTranslations('accountSecurity');
-    const { data: options } = useQuery(authOptions);
+    const { data: options, error: optionsError, refetch: refetchOptions } = useQuery(authOptions);
     const [challenge, setChallenge] = useState<string>();
     const [attempt, setAttempt] = useState(0);
     const locale = useLocale();
-    const target = useReturnPath(locale);
     const [feedback, setFeedback] = useState<string>();
-    const [received, setReceived] = useState(false);
+    const [conflict, setConflict] = useState(false);
+    const [taken, setTaken] = useState<string>();
+    const [confirmedEmail, setConfirmedEmail] = useState<string>();
+    const [resending, setResending] = useState(false);
+    const cooldown = useCodeCooldown();
+    const form = useForm<z.input<typeof registration>, unknown, z.output<typeof registration>>({
+        resolver: zodResolver(registration),
+        defaultValues: { username: '', email: '', password: '', confirmPassword: '', code: '' }
+    });
     const {
         register,
         handleSubmit,
-        reset,
+        control,
+        setValue,
         formState: { errors, isSubmitting }
-    } = useForm<z.input<typeof registration>>({
-        resolver: zodResolver(registration)
+    } = form;
+    const [name, address, newPassword, confirmation] = useWatch({
+        control,
+        name: ['username', 'email', 'password', 'confirmPassword']
     });
-    async function submit(values: z.output<typeof registration>) {
+    const availability = useUsernameAvailability(name);
+    const nameUnavailable = availability?.status === 'unavailable' || taken === name.trim();
+    const emailResult = email.safeParse(address);
+    const emailValid = emailResult.success;
+    const awaitingCode = Boolean(confirmedEmail && emailValid && emailResult.data === confirmedEmail);
+    const needCode = Boolean(options?.registrationVerification);
+    const challengeNeeded = Boolean(options?.captchaSiteKey && (!awaitingCode || resending));
+    const confirmMatches = confirmation ? confirmation === newPassword : undefined;
+    const cooldownLabel = security('cooldown', { seconds: cooldown.seconds });
+
+    async function submit(values: z.output<typeof registration>, resend = false) {
         setFeedback(undefined);
+        setConflict(false);
         try {
-            await registerAccount(values, locale, challenge);
-            reset();
-            setReceived(true);
+            if (needCode && (!awaitingCode || resend)) {
+                await requestRegistrationCode(values.email, locale, challenge);
+                setConfirmedEmail(values.email);
+                setValue('code', '');
+                cooldown.start();
+                setResending(false);
+                return;
+            }
+            if (needCode && !/^\d{8}$/.test(values.code)) {
+                setFeedback(security('invalidCode'));
+                return;
+            }
+            await registerAccount({ ...values, code: needCode ? values.code : undefined }, locale, challenge);
+            window.location.replace(`/${locale}/app/inbox`);
         } catch (error) {
-            setFeedback(common(errorKey(error)));
+            switch (apiCode(error)) {
+                case 'REGISTRATION_CONFLICT':
+                    setConflict(true);
+                    setFeedback(t('emailConflict'));
+                    break;
+                case 'USERNAME_UNAVAILABLE':
+                    setTaken(values.username);
+                    break;
+                case 'REGISTRATION_CODE_INVALID':
+                    setFeedback(security('invalidCode'));
+                    break;
+                default:
+                    setFeedback(common(errorKey(error)));
+            }
         } finally {
             setChallenge(undefined);
             setAttempt((n) => n + 1);
@@ -175,74 +192,153 @@ export function RegisterForm() {
     }
     return (
         <Shell signup>
-            {received ? (
-                <div className="notice" role="status">
-                    <p>{t('registered')}</p>
-                    <Link
-                        className="button primary"
-                        href={`/${locale}/login` + (target ? '?next=' + encodeURIComponent(target) : '')}
-                    >
-                        {t('login')}
-                    </Link>
-                </div>
-            ) : (
-                <form className="form-stack" noValidate onSubmit={handleSubmit(submit)}>
-                    <div className="field">
-                        <label htmlFor="username">{t('username')}</label>
-                        <input
-                            id="username"
-                            autoComplete="username"
-                            dir="auto"
-                            {...register('username')}
-                            aria-invalid={Boolean(errors.username)}
-                            aria-describedby={errors.username ? 'username-error' : undefined}
-                        />
-                        {errors.username && (
-                            <small className="field-error" id="username-error">
-                                {t(errors.username.message as ErrorMessage)}
-                            </small>
-                        )}
-                    </div>
-                    <div className="field">
-                        <label htmlFor="email">{t('email')}</label>
-                        <input
-                            id="email"
-                            type="email"
-                            dir="ltr"
-                            autoComplete="email"
-                            {...register('email')}
-                            aria-invalid={Boolean(errors.email)}
-                            aria-describedby={errors.email ? 'email-error' : 'email-note'}
-                        />
-                        {errors.email ? (
-                            <small className="field-error" id="email-error">
-                                {t(errors.email.message as ErrorMessage)}
-                            </small>
-                        ) : (
-                            <small id="email-note">
-                                {options?.email ? security('verificationNote') : t('emailNote')}
-                            </small>
-                        )}
-                    </div>
-                    <Password
-                        input={register('password')}
-                        mistake={errors.password?.message}
-                        mode="new-password"
+            <ProviderButtons />
+            {optionsError && !options && <Failure error={optionsError} retry={() => void refetchOptions()} />}
+            <form
+                className="form-stack"
+                noValidate
+                onSubmit={handleSubmit((values) => submit(values, resending))}
+            >
+                <div className="field">
+                    <label htmlFor="username">{t('username')}</label>
+                    <input
+                        id="username"
+                        autoComplete="username"
+                        dir="auto"
+                        {...register('username')}
+                        aria-invalid={Boolean(errors.username) || nameUnavailable}
+                        aria-describedby="signup-username-status"
                     />
-                    {feedback && (
-                        <p className="notice error-notice" role="alert">
-                            {feedback}
+                    <UsernameStatus
+                        id="signup-username-status"
+                        result={
+                            taken === name.trim() && availability?.status !== 'unavailable'
+                                ? { status: 'unavailable' }
+                                : (availability ?? (errors.username ? { status: 'invalid' } : undefined))
+                        }
+                        onChoose={(value) => setValue('username', value, { shouldValidate: true })}
+                    />
+                </div>
+                <div className="field">
+                    <label htmlFor="email">{t('email')}</label>
+                    <input
+                        id="email"
+                        type="email"
+                        dir="ltr"
+                        autoComplete="email"
+                        {...register('email', {
+                            onBlur: () => {
+                                if (emailResult.success) setValue('email', emailResult.data);
+                            }
+                        })}
+                        aria-invalid={Boolean((address || errors.email) && !emailValid)}
+                        aria-describedby="signup-email-status"
+                    />
+                    <small
+                        id="signup-email-status"
+                        role="status"
+                        className={
+                            address && emailValid
+                                ? 'username-status available'
+                                : address || errors.email
+                                  ? 'field-error'
+                                  : undefined
+                        }
+                    >
+                        {address && emailValid && <Check size={15} aria-hidden="true" />}
+                        {address && emailValid
+                            ? t('emailValid')
+                            : address || errors.email
+                              ? t('badEmail')
+                              : options?.email
+                                ? security('verificationNote')
+                                : t('emailNote')}
+                    </small>
+                </div>
+                <PasswordInput
+                    label={t('password')}
+                    input={register('password')}
+                    mode="new-password"
+                    error={errors.password?.message ? t(errors.password.message as ErrorMessage) : undefined}
+                    requirements={newPassword}
+                />
+                <PasswordInput
+                    label={t('confirmPassword')}
+                    input={register('confirmPassword')}
+                    mode="new-password"
+                    matches={confirmMatches}
+                    error={!confirmation && errors.confirmPassword ? t('required') : undefined}
+                />
+                {awaitingCode && (
+                    <>
+                        <p className="fine-print" role="status">
+                            {t('registrationCodeSent')}
                         </p>
-                    )}
+                        <label className="field">
+                            {security('code')}
+                            <input
+                                autoComplete="one-time-code"
+                                inputMode="numeric"
+                                maxLength={8}
+                                dir="ltr"
+                                {...register('code')}
+                            />
+                        </label>
+                    </>
+                )}
+                {feedback && (
+                    <p className="notice error-notice" role="alert">
+                        {feedback}
+                    </p>
+                )}
+                {conflict && (
+                    <div className="button-row">
+                        <Link className="text-link" href={`/${locale}/login`}>
+                            {t('login')}
+                        </Link>
+                        <Link className="text-link" href={`/${locale}/login?flow=reset`}>
+                            {security('forgot')}
+                        </Link>
+                    </div>
+                )}
+                {(!awaitingCode || resending) && (
                     <Challenge action="register" attempt={attempt} onToken={setChallenge} />
+                )}
+                <div className="button-row">
                     <button
                         className="button primary"
-                        disabled={isSubmitting || Boolean(options?.captchaSiteKey && !challenge)}
+                        disabled={
+                            !options ||
+                            isSubmitting ||
+                            Boolean(newPassword && confirmation && confirmMatches === false) ||
+                            nameUnavailable ||
+                            (challengeNeeded && !challenge)
+                        }
                     >
-                        {isSubmitting ? common('loading') : t('register')}
+                        {isSubmitting
+                            ? common('loading')
+                            : resending
+                              ? security('resend')
+                              : needCode && !awaitingCode
+                                ? security('sendCode')
+                                : t('register')}
                     </button>
-                </form>
-            )}
+                    {awaitingCode && !resending && (
+                        <button
+                            type="button"
+                            className="button secondary"
+                            disabled={isSubmitting || cooldown.seconds > 0}
+                            onClick={() =>
+                                options?.captchaSiteKey
+                                    ? setResending(true)
+                                    : void handleSubmit((values) => submit(values, true))()
+                            }
+                        >
+                            {cooldown.seconds ? cooldownLabel : security('resend')}
+                        </button>
+                    )}
+                </div>
+            </form>
         </Shell>
     );
 }
@@ -255,7 +351,7 @@ export function LoginForm() {
     const oauth = query.get('oauth');
     const flow = query.get('flow');
     const targetEmail = flow === 'otp' || flow === 'reset' ? flow : null;
-    const { data: options } = useQuery(authOptions);
+    const { data: options, refetch: refetchOptions } = useQuery(authOptions);
     const [showChallenge, setShowChallenge] = useState(false);
     const [challenge, setChallenge] = useState<string>();
     const [attempt, setAttempt] = useState(0);
@@ -268,22 +364,22 @@ export function LoginForm() {
         formState: { errors, isSubmitting }
     } = useForm<z.input<typeof login>>({
         resolver: zodResolver(login),
-        defaultValues: { kind: 'username', identifier: '', password: '' }
+        defaultValues: { identifier: '', password: '' }
     });
-    async function submit({ kind, identifier, password }: z.output<typeof login>) {
+    const existing = useQuery({ ...profileQuery, enabled: !oauth && !targetEmail && !query.has('reset') });
+    useEffect(() => {
+        if (existing.data && !oauth && !targetEmail && !query.has('reset'))
+            window.location.replace(target || `/${locale}/app`);
+    }, [existing.data, locale, oauth, query, target, targetEmail]);
+    async function submit({ identifier, password }: z.output<typeof login>) {
         setFeedback(undefined);
         try {
-            await signIn(
-                kind === 'email'
-                    ? { email: identifier.toLowerCase(), password }
-                    : { username: identifier, password },
-                locale,
-                challenge
-            );
+            await signIn({ identifier, password }, locale, challenge);
             window.location.replace(target || `/${locale}/app`);
         } catch (error) {
-            if (httpStatus(error) === 403 && options?.captchaSiteKey) {
+            if (apiCode(error) === 'challenge') {
                 setShowChallenge(true);
+                void refetchOptions();
                 setFeedback(security('challenge'));
             } else setFeedback(httpStatus(error) === 401 ? t('invalid') : common(errorKey(error)));
         } finally {
@@ -305,10 +401,14 @@ export function LoginForm() {
                     purpose={targetEmail}
                     onComplete={() => {
                         if (targetEmail === 'otp')
-                            void clearBrowserPush().finally(() =>
-                                window.location.replace(target || '/' + locale + '/app')
-                            );
-                        else window.location.replace('/' + locale + '/login?reset=done');
+                            void clearBrowserPush().finally(() => {
+                                announceSessionChange();
+                                window.location.replace(target || '/' + locale + '/app');
+                            });
+                        else {
+                            announceSessionChange('signed-out');
+                            window.location.replace('/' + locale + '/login?reset=done');
+                        }
                     }}
                 />
                 <Link className="text-link" href={'/' + locale + '/login'}>
@@ -321,14 +421,9 @@ export function LoginForm() {
             {query.get('reset') === 'done' && <p role="status">{security('resetDone')}</p>}
             <form className="form-stack" noValidate onSubmit={handleSubmit(submit)}>
                 <div className="field">
-                    <label htmlFor="login-kind">{t('identifier')}</label>
-                    <select id="login-kind" {...register('kind')}>
-                        <option value="username">{t('username')}</option>
-                        <option value="email">{t('email')}</option>
-                    </select>
+                    <label htmlFor="identifier">{t('identifier')}</label>
                     <input
                         id="identifier"
-                        aria-label={t('identifier')}
                         autoComplete="username"
                         dir="auto"
                         {...register('identifier')}
@@ -341,18 +436,24 @@ export function LoginForm() {
                         </small>
                     )}
                 </div>
-                <Password
+                <PasswordInput
+                    label={t('password')}
                     input={register('password')}
-                    mistake={errors.password?.message}
                     mode="current-password"
+                    error={errors.password?.message ? t(errors.password.message as ErrorMessage) : undefined}
                 />
                 {feedback && (
                     <p className="notice error-notice" role="alert">
                         {feedback}
                     </p>
                 )}
-                {showChallenge && <Challenge action="login" attempt={attempt} onToken={setChallenge} />}
-                <button className="button primary" disabled={isSubmitting || (showChallenge && !challenge)}>
+                {showChallenge && options?.captchaSiteKey && (
+                    <Challenge action="login" attempt={attempt} onToken={setChallenge} />
+                )}
+                <button
+                    className="button primary"
+                    disabled={isSubmitting || Boolean(showChallenge && options?.captchaSiteKey && !challenge)}
+                >
                     {isSubmitting ? common('loading') : t('login')}
                 </button>
             </form>

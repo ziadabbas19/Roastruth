@@ -45,7 +45,8 @@ module.exports = function duoRoutes(duo, security) {
     r.use('/:id', validate(idParams, 'params'), async (req, res, next) => {
         const user = await security.user(req);
         const guest = user ? null : await duo.guest(security.getGuest(req));
-        requireValue(user || guest, 401, 'Authentication required.');
+        if (!user && !guest)
+            return res.status(401).json({ error: 'Authentication required.', code: 'AUTH_REQUIRED' });
         res.locals.actor = { user, guest };
         next();
     });

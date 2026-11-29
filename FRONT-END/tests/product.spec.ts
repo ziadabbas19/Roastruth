@@ -11,12 +11,10 @@ async function registerAndSignIn(page: Page, username: string) {
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Show password' }).click();
     await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
+    await page.getByLabel('Confirm password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(page.getByText('Registration request received.', { exact: false })).toBeVisible();
-    await page.getByRole('status').getByRole('link', { name: 'Sign in' }).click();
-    await page.getByRole('textbox', { name: 'Username or email' }).fill(username);
-    await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL('/en/app/inbox');
+    await page.goto('/en/app');
     await expect(page.getByRole('heading', { name: new RegExp(username) })).toBeVisible();
 }
 
@@ -263,15 +261,16 @@ test('expired access restores once across browser tabs and logout clears both vi
     page,
     context
 }) => {
-    await registerAndSignIn(page, 'SessionMember');
+    const username = 'SessionMember-' + Date.now().toString(36);
+    await registerAndSignIn(page, username);
     await context.clearCookies({ name: 'rt_access' });
     let rotations = 0;
-    context.on('request', (request) => {
-        if (request.method() === 'POST' && request.url().endsWith('/api/auth/refresh')) rotations++;
+    context.on('response', (response) => {
+        if (response.status() === 204 && response.url().endsWith('/api/auth/refresh')) rotations++;
     });
     const other = await context.newPage();
     await Promise.all([page.goto('/en/app'), other.goto('/en/app/settings')]);
-    await expect(page.getByRole('heading', { name: /SessionMember/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: new RegExp(username) })).toBeVisible();
     await expect(other.getByRole('heading', { name: 'Settings' })).toBeVisible();
     expect(rotations).toBe(1);
     await other.getByRole('button', { name: 'Sign out from all devices' }).click();

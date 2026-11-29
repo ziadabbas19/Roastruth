@@ -74,7 +74,10 @@ test('invalid fields, public links and out-of-range content are rejected before 
     assert.equal((await post('/api/auth/register', { username: ' x ' })).status, 400);
     const account = { username: 'Member', email: 'member@example.test' };
     for (const password of [' '.repeat(12), String.fromCodePoint(0x1f642).repeat(3)]) {
-        assert.equal((await post('/api/auth/register', { ...account, password })).status, 400);
+        assert.equal(
+            (await post('/api/auth/register', { ...account, password, confirmPassword: password })).status,
+            400
+        );
     }
 });
 
@@ -127,7 +130,13 @@ test('browser security requires the CSRF header and allowed origins', async t =>
 test('login rate limiting and secure cookie settings', async t => {
     const { post } = await serve(t, {
         async login() {
-            return { access: 'sample', refresh: 'sample', expiresAt: new Date(Date.now() + 60000) };
+            return {
+                access: 'sample',
+                refresh: 'sample',
+                binding: 'sample',
+                accessMaxAge: 900_000,
+                expiresAt: new Date(Date.now() + 60 * 86400_000)
+            };
         }
     });
     const account = { username: 'Member', password: 'sample password' };
@@ -135,7 +144,9 @@ test('login rate limiting and secure cookie settings', async t => {
         const res = await post('/api/auth/login', account);
         assert.equal(res.status, 200);
         const cookies = res.headers.getSetCookie();
-        assert.equal(cookies.length, 2);
+        assert.equal(cookies.length, 3);
+        assert.match(cookies[0], /Max-Age=900/);
+        assert.ok(cookies.slice(1).every(cookie => cookie.includes('Expires=')));
         for (const cookie of cookies) {
             assert.match(cookie, /^__Host-/);
             assert.match(cookie, /Path=\/;/);

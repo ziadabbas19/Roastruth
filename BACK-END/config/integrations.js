@@ -16,7 +16,7 @@ module.exports = function integrations(env, production) {
         ['google', 'GOOGLE'],
         ['x', 'X']
     ]) {
-        if (!enabled(env[prefix + '_AUTH_ENABLED'])) continue;
+        if ((code === 'x' && env.NODE_ENV !== 'test') || !enabled(env[prefix + '_AUTH_ENABLED'])) continue;
         const clientId = env[prefix + '_CLIENT_ID'];
         const secret = env[prefix + '_CLIENT_SECRET'];
         const redirect = env[prefix + '_REDIRECT_URI'];

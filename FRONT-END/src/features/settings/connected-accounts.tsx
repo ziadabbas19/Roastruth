@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LockKeyhole, Mail } from 'lucide-react';
+import { PasswordInput, validNewPassword } from '@/components/password-input';
 import { Confirm } from '@/components/confirm';
 import { Failure, Loading } from '@/components/feedback';
 import { EmailFlow, providerName, ProviderIcon } from '@/features/auth/account-flows';
@@ -14,30 +15,36 @@ import {
     type EmailPurpose,
     type Provider
 } from '@/lib/account-api';
-import { productApi, publicApi } from '@/lib/api';
+import { announceSessionChange, productApi } from '@/lib/api';
 import { profileKey } from '@/lib/queries';
 
 export function ConnectedAccounts() {
     const t = useTranslations('accountSecurity');
     const locale = useLocale();
+    const auth = useTranslations('auth');
     const client = useQueryClient();
     const methods = useQuery(connectionsQuery);
     const options = useQuery(authOptions);
     const [mode, setMode] = useState<EmailPurpose | 'password' | 'recent'>();
     const [password, setPassword] = useState('');
+    const [confirmation, confirmPassword] = useState('');
     const [target, setTarget] = useState<{ provider: Provider; link: boolean }>();
     const [status, setStatus] = useState(false);
     function refresh() {
         setMode(undefined);
         setStatus(true);
         setPassword('');
+        confirmPassword('');
         void client.invalidateQueries({ queryKey: connectionsQuery.queryKey });
         void client.invalidateQueries({ queryKey: profileKey });
     }
     const credentials = useMutation({
         mutationFn: async () => {
-            if (mode === 'recent') await publicApi.post('/auth/reauthenticate', { password });
-            else await productApi.post('/auth/password', { password, locale });
+            if (mode === 'recent') await productApi.post('/auth/reauthenticate', { password });
+            else {
+                await productApi.post('/auth/password', { password, confirmPassword: confirmation, locale });
+                announceSessionChange();
+            }
         },
         onSuccess: refresh
     });
@@ -168,27 +175,57 @@ export function ConnectedAccounts() {
                                 className="form-stack"
                                 onSubmit={(event) => {
                                     event.preventDefault();
-                                    credentials.mutate();
+                                    if (
+                                        !credentials.isPending &&
+                                        (mode === 'recent' ||
+                                            (validNewPassword(password) && confirmation === password))
+                                    )
+                                        credentials.mutate();
                                 }}
                             >
-                                <label className="field">
-                                    {t(mode === 'recent' ? 'password' : 'newPassword')}
-                                    <input
-                                        type="password"
-                                        required
-                                        value={password}
-                                        autoComplete={mode === 'recent' ? 'current-password' : 'new-password'}
-                                        minLength={mode === 'password' ? 12 : undefined}
-                                        onChange={(event) => setPassword(event.target.value)}
+                                <PasswordInput
+                                    label={t(mode === 'recent' ? 'password' : 'newPassword')}
+                                    mode={mode === 'recent' ? 'current-password' : 'new-password'}
+                                    requirements={mode === 'password' ? password : undefined}
+                                    input={{
+                                        required: true,
+                                        name: 'password',
+                                        value: password,
+                                        onChange: (event) => setPassword(event.target.value)
+                                    }}
+                                />
+                                {mode === 'password' && (
+                                    <PasswordInput
+                                        label={auth('confirmPassword')}
+                                        mode="new-password"
+                                        matches={confirmation ? confirmation === password : undefined}
+                                        input={{
+                                            required: true,
+                                            name: 'confirmPassword',
+                                            value: confirmation,
+                                            onChange: (event) => confirmPassword(event.target.value)
+                                        }}
                                     />
-                                </label>
+                                )}
                                 {credentials.isError && <Failure error={credentials.error} />}
-                                <button className="button primary" disabled={credentials.isPending}>
+                                <button
+                                    className="button primary"
+                                    disabled={
+                                        credentials.isPending ||
+                                        (mode === 'password' &&
+                                            (!validNewPassword(password) || confirmation !== password))
+                                    }
+                                >
                                     {t('confirm')}
                                 </button>
                             </form>
                         ) : (
-                            <EmailFlow key={mode} purpose={mode} onComplete={refresh} />
+                            <EmailFlow
+                                key={mode}
+                                purpose={mode}
+                                initialCode={mode === 'verify'}
+                                onComplete={refresh}
+                            />
                         ))}
                     {status && <p role="status">{t('saved')}</p>}
                 </>

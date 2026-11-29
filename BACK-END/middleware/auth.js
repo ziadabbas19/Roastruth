@@ -2,6 +2,7 @@ module.exports = function authMiddleware(auth, config) {
     const prefix = config.production ? '__Host-' : '';
     const access = prefix + 'rt_access';
     const refresh = prefix + 'rt_refresh';
+    const binding = prefix + 'rt_device';
     const cookie = { httpOnly: true, secure: config.production, sameSite: 'strict', path: '/' };
 
     function read(req, name) {
@@ -33,7 +34,8 @@ module.exports = function authMiddleware(auth, config) {
         },
         async required(req, res, next) {
             const userId = await auth.authenticate(read(req, access));
-            if (!userId) return res.status(401).json({ error: 'Authentication required.' });
+            if (!userId)
+                return res.status(401).json({ error: 'Authentication required.', code: 'AUTH_REQUIRED' });
             res.locals.userId = userId;
             next();
         },
@@ -45,14 +47,17 @@ module.exports = function authMiddleware(auth, config) {
         clearOAuthCookie(res, name) {
             res.clearCookie(prefix + 'rt_oauth_' + name, { ...cookie, sameSite: 'lax' });
         },
+        getBinding: req => read(req, binding),
         getRefresh: req => read(req, refresh),
         setCookies(res, session) {
-            res.cookie(access, session.access, { ...cookie, maxAge: 300000 });
+            res.cookie(access, session.access, { ...cookie, maxAge: session.accessMaxAge });
             res.cookie(refresh, session.refresh, { ...cookie, expires: session.expiresAt });
+            res.cookie(binding, session.binding, { ...cookie, expires: session.expiresAt });
         },
         clearCookies(res) {
             res.clearCookie(access, cookie);
             res.clearCookie(refresh, cookie);
+            res.clearCookie(binding, cookie);
         }
     };
 };

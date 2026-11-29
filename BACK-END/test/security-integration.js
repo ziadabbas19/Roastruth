@@ -171,22 +171,46 @@ module.exports = async function verify(t, db, env) {
         await t.test(
             'Turnstile and durable email challenges enforce expiry, replay and transition rules',
             async () => {
-                const registration = { username: 'SecurityFixture', email: address, password };
-                await status(post(owner, '/api/auth/register', registration), 403);
+                const registration = {
+                    username: 'SecurityFixture',
+                    email: address,
+                    password,
+                    confirmPassword: password
+                };
+                await status(post(owner, '/api/auth/register/email', { email: address }), 403);
                 const challenge = 'register:' + randomUUID();
                 await status(
-                    owner.call('/api/auth/register', { method: 'POST', body: registration, challenge }),
+                    owner.call('/api/auth/register/email', {
+                        method: 'POST',
+                        body: { email: address },
+                        challenge
+                    }),
                     202
                 );
                 await status(
-                    owner.call('/api/auth/register', {
+                    owner.call('/api/auth/register/email', {
                         method: 'POST',
-                        body: { ...registration, username: 'ReplayMember' },
+                        body: { email: address },
                         challenge
                     }),
                     403
                 );
-                await status(post(owner, '/api/auth/login', { email: address, password }), 200);
+                const registrationCode = await codeFor(address, 'Roastruth registration code');
+                await status(
+                    post(owner, '/api/auth/register', { ...registration, code: registrationCode }),
+                    201
+                );
+                const conflict = { ...registration, username: 'MailboxConflict' };
+                await status(post(stranger, '/api/auth/register', conflict), 400);
+                await status(post(stranger, '/api/auth/register', { ...conflict, code: '00000000' }), 400);
+                await status(post(stranger, '/api/auth/register/email', { email: address }, 'register'), 202);
+                const conflictCode = await codeFor(address, 'Roastruth registration code');
+                const duplicate = await status(
+                    post(stranger, '/api/auth/register', { ...conflict, code: conflictCode }),
+                    409
+                );
+                assert.equal((await duplicate.json()).code, 'REGISTRATION_CONFLICT');
+                assert.equal(duplicate.headers.getSetCookie().length, 0);
                 const before = await (await owner.call('/api/me/profile')).json();
                 assert.equal(before.profile.emailVerified, false);
                 await status(post(stranger, '/api/auth/email/otp', { email: address }, 'otp'), 202);
@@ -215,7 +239,8 @@ module.exports = async function verify(t, db, env) {
                     post(owner, '/api/auth/email/reset/complete', {
                         email: address,
                         code: recovery,
-                        password: updated
+                        password: updated,
+                        confirmPassword: updated
                     }),
                     204
                 );
@@ -257,6 +282,32 @@ module.exports = async function verify(t, db, env) {
                     post(collision, '/api/auth/onboarding/complete', { username: 'ExistingEmailCollision' }),
                     409
                 );
+                const google = cookieClient(base);
+                const newEmail = 'google-fixture@example.test';
+                const newGoogle = await oauthStart(google, 'google', false, 'test-new-google', newEmail);
+                assert.match(
+                    (await status(google.call(newGoogle), 303)).headers.get('location'),
+                    /oauth=onboarding$/
+                );
+                await status(
+                    post(google, '/api/auth/onboarding/complete', { username: 'NewGoogleFixture' }),
+                    204
+                );
+                const googleProfile = (await (await google.call('/api/me/profile')).json()).profile;
+                assert.equal(googleProfile.emailVerified, true);
+                const googleSessions = (await (await google.call('/api/auth/sessions')).json()).sessions;
+                assert.equal(
+                    Date.parse(googleSessions[0].expiresAt) - Date.parse(googleSessions[0].createdAt),
+                    60 * 86400_000
+                );
+                const connections = await (await google.call('/api/auth/connections')).json();
+                assert.equal(connections.password, false);
+                await status(post(google, '/api/auth/logout'), 204);
+                const comeback = await oauthStart(google, 'google', false, 'test-new-google', newEmail);
+                assert.match(
+                    (await status(google.call(comeback), 303)).headers.get('location'),
+                    /oauth=success$/
+                );
                 const fresh = cookieClient(base);
                 const xCallback = await oauthStart(fresh, 'x');
                 assert.match(
@@ -275,7 +326,10 @@ module.exports = async function verify(t, db, env) {
                     post(fresh, '/api/auth/onboarding/complete', { username: 'XMemberFixture', code: xCode })
                 ]);
                 assert.deepEqual(created.map(response => response.status).sort(), [204, 400]);
-                await status(post(fresh, '/api/auth/password', { password: updated }), 204);
+                await status(
+                    post(fresh, '/api/auth/password', { password: updated, confirmPassword: updated }),
+                    204
+                );
                 await status(fresh.call('/api/auth/connections/x', { method: 'DELETE', body: {} }), 204);
             }
         );

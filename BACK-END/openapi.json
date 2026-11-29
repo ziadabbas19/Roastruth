@@ -8,8 +8,8 @@
     "paths": {
         "/api/auth/register": {
             "post": {
-                "summary": "Request registration",
-                "description": "New and duplicate requests have the same response. Registration does not authenticate or verify email. Limit: 5 requests per minute, per client IP and process.",
+                "summary": "Create an account and start a session",
+                "description": "Creates the account and session in one transaction. When email delivery is configured, request a registration code first. Successful password registration starts with an unverified email status.",
                 "parameters": [
                     {
                         "name": "X-Roastruth-Request",
@@ -31,12 +31,12 @@
                     }
                 },
                 "responses": {
-                    "202": {
-                        "description": "Accepted",
+                    "201": {
+                        "description": "Account and persistent session created",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Notice"
+                                    "$ref": "#/components/schemas/LoginResult"
                                 }
                             }
                         }
@@ -60,6 +60,9 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "description": "Username unavailable or verified mailbox cannot be used"
                     },
                     "413": {
                         "description": "Body exceeds 32 KiB",
@@ -108,6 +111,9 @@
                                 }
                             }
                         }
+                    },
+                    "503": {
+                        "description": "Registration email delivery is unavailable"
                     }
                 }
             }
@@ -147,7 +153,7 @@
                         },
                         "headers": {
                             "Set-Cookie": {
-                                "description": "Access and refresh cookies. Production cookies are HttpOnly, Secure, and SameSite=Strict.",
+                                "description": "15-minute access cookie and refresh and device cookies with a 60-day absolute lifetime. Production cookies are HttpOnly, Secure and SameSite=Strict.",
                                 "schema": {
                                     "type": "string"
                                 }
@@ -239,7 +245,7 @@
         "/api/auth/refresh": {
             "post": {
                 "summary": "Rotate the refresh token",
-                "description": "Send one refresh at a time. Reusing a rotated token revokes its session family. Limit: 30 requests per minute, per client IP and process.",
+                "description": "Rotate with the refresh and device cookies. Retries from the same browser can recover a lost response. Confirmed reuse revokes the session. Rotation never changes the original expiration.",
                 "parameters": [
                     {
                         "name": "X-Roastruth-Request",
@@ -260,7 +266,7 @@
                         "description": "No content",
                         "headers": {
                             "Set-Cookie": {
-                                "description": "Access and refresh cookies. Production cookies are HttpOnly, Secure, and SameSite=Strict.",
+                                "description": "15-minute access cookie and refresh and device cookies with a 60-day absolute lifetime. Production cookies are HttpOnly, Secure and SameSite=Strict.",
                                 "schema": {
                                     "type": "string"
                                 }
@@ -286,6 +292,9 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "description": "A refresh is in progress; retry shortly."
                     },
                     "429": {
                         "description": "Too many requests",
@@ -3823,12 +3832,17 @@
                     {
                         "name": "discover",
                         "in": "query",
-                        "schema": { "type": "boolean", "default": false }
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
                     },
                     {
                         "name": "scenario",
                         "in": "query",
-                        "schema": { "type": "string" }
+                        "schema": {
+                            "type": "string"
+                        }
                     },
                     {
                         "name": "category",
@@ -5157,6 +5171,105 @@
                     }
                 }
             }
+        },
+        "/api/auth/register/email": {
+            "post": {
+                "summary": "Request an email registration code",
+                "description": "Returns the same acceptance response for new and existing email addresses. Requires the CSRF header and Turnstile when configured.",
+                "responses": {
+                    "202": {
+                        "description": "Request accepted"
+                    },
+                    "429": {
+                        "description": "Too many requests"
+                    },
+                    "503": {
+                        "description": "Registration email delivery is unavailable"
+                    }
+                }
+            }
+        },
+        "/api/auth/username": {
+            "get": {
+                "summary": "Check a username and receive available suggestions",
+                "parameters": [
+                    {
+                        "name": "username",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Checking result is available, unavailable or invalid. Unavailable names can include suggestions."
+                    }
+                }
+            }
+        },
+        "/api/auth/sessions": {
+            "get": {
+                "summary": "List this account’s active sessions",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Device summaries, current-session indicator, creation, last activity and absolute expiration"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/auth/sessions/others": {
+            "delete": {
+                "summary": "Revoke all other sessions on this account",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Sessions revoked"
+                    }
+                }
+            }
+        },
+        "/api/auth/sessions/{id}": {
+            "delete": {
+                "summary": "Revoke one session on this account",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Session revoked"
+                    },
+                    "404": {
+                        "description": "Session unavailable"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -5201,7 +5314,7 @@
             },
             "Registration": {
                 "type": "object",
-                "required": ["username", "email", "password"],
+                "required": ["username", "email", "password", "confirmPassword"],
                 "additionalProperties": false,
                 "properties": {
                     "username": {
@@ -5217,6 +5330,19 @@
                         "type": "string",
                         "format": "password",
                         "description": "At least 12 Unicode characters and one non-space character. At most 72 UTF-8 bytes."
+                    },
+                    "confirmPassword": {
+                        "type": "string",
+                        "format": "password",
+                        "description": "Must match password."
+                    },
+                    "code": {
+                        "type": "string",
+                        "pattern": "^[0-9]{8}$",
+                        "description": "Required when email registration is configured."
+                    },
+                    "locale": {
+                        "enum": ["en", "ar"]
                     }
                 }
             },
@@ -5238,6 +5364,14 @@
                         "type": "string",
                         "format": "password",
                         "description": "The password is required even when using the email identifier. At most 72 UTF-8 bytes."
+                    },
+                    "identifier": {
+                        "type": "string",
+                        "maxLength": 254,
+                        "description": "Username or email address."
+                    },
+                    "locale": {
+                        "enum": ["en", "ar"]
                     }
                 },
                 "oneOf": [
@@ -5246,6 +5380,9 @@
                     },
                     {
                         "required": ["email"]
+                    },
+                    {
+                        "required": ["identifier"]
                     }
                 ]
             },

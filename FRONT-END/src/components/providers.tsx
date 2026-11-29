@@ -55,13 +55,23 @@ export default function Providers({
     );
     useEffect(
         () =>
-            listenForSessionChanges(() => {
-                void client.cancelQueries({ queryKey: ['private'] });
-                client.removeQueries({ queryKey: ['private'] });
+            listenForSessionChanges((change) => {
+                const queryKey = ['private'];
+                if (change === 'signed-in') void client.resetQueries({ queryKey });
+                else {
+                    void client.cancelQueries({ queryKey });
+                    client.removeQueries({ queryKey });
+                }
                 client.getMutationCache().clear();
             }),
         [client]
     );
+    useEffect(() => {
+        if (!('serviceWorker' in navigator)) return;
+        void navigator.serviceWorker
+            .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+            .catch(() => {});
+    }, []);
     return (
         <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
             <ThemeProvider

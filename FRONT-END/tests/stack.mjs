@@ -92,10 +92,19 @@ try {
     }
 
     const testUrl = `postgresql://${role}@localhost/roastruth_e2e?host=${encodeURIComponent(socket)}`;
-    await exec(process.execPath, [requireBackend.resolve('sequelize-cli/lib/sequelize'), 'db:migrate'], {
-        cwd: backend,
-        env: { ...env, TEST_DATABASE_URL: testUrl }
-    });
+    await exec(
+        process.execPath,
+        [
+            requireBackend.resolve('sequelize-cli/lib/sequelize'),
+            'db:migrate',
+            '--to',
+            '20261129000350-auth-hotfix.js'
+        ],
+        {
+            cwd: backend,
+            env: { ...env, TEST_DATABASE_URL: testUrl }
+        }
+    );
     httpBackend = await startBackend({
         ...env,
         TEST_DATABASE_URL: testUrl,
@@ -122,9 +131,13 @@ try {
             'X-Roastruth-Edge-Time': stamp,
             'X-Roastruth-Edge-Proof': proof
         },
-        body: JSON.stringify({ ...moderator, email: 'moderator-fixture@example.test' })
+        body: JSON.stringify({
+            ...moderator,
+            confirmPassword: moderator.password,
+            email: 'moderator-fixture@example.test'
+        })
     });
-    if (registration.status !== 202) throw new Error('Test moderator registration failed.');
+    if (registration.status !== 201) throw new Error('Test moderator registration failed.');
     const appClient = new Client({ host: socket, database: 'roastruth_e2e', user: role, port: 5432 });
     await appClient.connect();
     try {

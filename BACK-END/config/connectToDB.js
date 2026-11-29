@@ -47,7 +47,8 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             '20261128000400-duo.js',
             '20261129000100-add-profile-share-design.js',
             '20261129000200-account-security.js',
-            '20261129000300-notifications.js'
+            '20261129000300-notifications.js',
+            '20261129000350-auth-hotfix.js'
         ];
         const migrations = await sequelize.query(
             'SELECT name FROM "SequelizeMeta" WHERE name = ANY($1::text[])',
@@ -136,6 +137,7 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
                     notifications.sweep(),
                     jobs.sweep(),
                     oauth.sweep(),
+                    accounts.sweep(),
                     turnstile.sweep()
                 ])
                     .catch(() =>

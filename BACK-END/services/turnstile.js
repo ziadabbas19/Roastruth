@@ -8,7 +8,10 @@ module.exports = function turnstile(db, config, secret, request = fetch) {
             .update('login:' + value)
             .digest();
     const keys = req => [
-        key('actor:' + (req.body.email || req.body.username).normalize('NFKC').toLowerCase()),
+        key(
+            'actor:' +
+                (req.body.identifier || req.body.email || req.body.username).normalize('NFKC').toLowerCase()
+        ),
         key('ip:' + (req.roastruthIp || req.ip))
     ];
 

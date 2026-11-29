@@ -64,7 +64,6 @@ export function proxy(request: NextRequest) {
     }
 
     const nonce = btoa(crypto.randomUUID());
-    const turnstile = /^(?:1|true)$/i.test(process.env.TURNSTILE_ENABLED || '');
     const policy = [
         "default-src 'self'",
         "script-src 'self' 'nonce-" +
@@ -75,7 +74,7 @@ export function proxy(request: NextRequest) {
         "img-src 'self' data: blob:",
         "font-src 'self'",
         "connect-src 'self'",
-        ...(turnstile ? ['frame-src https://challenges.cloudflare.com'] : []),
+        'frame-src https://challenges.cloudflare.com',
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",

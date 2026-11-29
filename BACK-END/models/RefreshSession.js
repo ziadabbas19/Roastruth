@@ -11,12 +11,18 @@ module.exports = sequelize =>
             createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
             expiresAt: { type: DataTypes.DATE, allowNull: false },
             revokedAt: { type: DataTypes.DATE },
-            authenticatedAt: { type: DataTypes.DATE }
+            authenticatedAt: { type: DataTypes.DATE },
+            deviceHash: { type: DataTypes.BLOB },
+            device: { type: DataTypes.JSONB },
+            successorId: { type: DataTypes.UUID },
+            acknowledgedAt: { type: DataTypes.DATE },
+            startedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+            lastActiveAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
         },
         {
             tableName: 'refresh_sessions',
             timestamps: false,
             underscored: true,
-            defaultScope: { attributes: { exclude: ['tokenHash'] } }
+            defaultScope: { attributes: { exclude: ['tokenHash', 'deviceHash'] } }
         }
     );

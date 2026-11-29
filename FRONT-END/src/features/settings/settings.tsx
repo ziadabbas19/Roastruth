@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ActiveSessions } from './active-sessions';
 import { ConnectedAccounts } from './connected-accounts';
 import { NotificationPreferences } from '@/features/notifications/preferences';
 import { useState } from 'react';
@@ -220,7 +221,7 @@ export default function Settings() {
                     </bdi>
                 </p>
                 <p>{account.data.emailVerified ? edit('emailVerified') : t('email')}</p>
-                <p>{t('sessionsHelp')}</p>
+                <ActiveSessions />
                 <div className="button-row">
                     <button
                         type="button"

@@ -19,6 +19,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen
 } from 'lucide-react';
+import { VerificationBanner } from '@/features/auth/verification-banner';
 import { useLive } from '@/lib/live';
 import { NotificationBell } from '@/features/notifications/notifications';
 import { Avatar } from '@/components/avatar';
@@ -36,7 +37,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
     const [leaving, setLeaving] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const account = useQuery(profileQuery);
-    useLive({ inbox: true, enabled: account.isSuccess });
+    useLive({ inbox: true, enabled: Boolean(account.data) && httpStatus(account.error) !== 401 });
     const unread = useQuery({ ...unreadQuery, enabled: account.isSuccess });
     const access = useQuery({
         queryKey: ['private', 'access'],
@@ -46,28 +47,34 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
     const logout = useMutation({ mutationFn: () => signOut(false) });
     useEffect(
         () =>
-            listenForSessionChanges(() => {
-                setLeaving(true);
-                window.location.replace(base + '/login');
+            listenForSessionChanges((change, external) => {
+                if (change === 'signed-out') {
+                    setLeaving(true);
+                    window.location.replace(base + '/login');
+                } else if (external) {
+                    setLeaving(true);
+                    window.location.reload();
+                }
             }),
         [base]
     );
     useEffect(() => {
         if (httpStatus(account.error) === 401) window.location.replace(base + '/login');
     }, [account.error, base]);
-    if (account.isPending || leaving || httpStatus(account.error) === 401) {
+    if (leaving || account.isPending || httpStatus(account.error) === 401) {
         return (
             <main id="main" className="container centered">
                 <Loading block />
             </main>
         );
     }
-    if (account.isError)
+    if (account.isError && !account.data)
         return (
             <main id="main" className="container centered">
                 <Failure error={account.error} retry={() => void account.refetch()} />
             </main>
         );
+    if (!account.data) return <Loading block />;
     const routes = [
         ['', 'home', House],
         ['/inbox', 'inbox', Inbox],
@@ -185,6 +192,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                     </details>
                 </header>
                 <main className="app-content" id="main">
+                    {!account.data.emailVerified && <VerificationBanner key={account.data.publicLinkId} />}
                     {children}
                 </main>
             </div>
