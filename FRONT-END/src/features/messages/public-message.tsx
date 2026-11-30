@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations, useFormatter } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { MessageSquare, Send, ShieldCheck, Check } from 'lucide-react';
+import { Send, ShieldCheck, Check, Info } from 'lucide-react';
 import { Challenge } from '@/components/challenge';
 import { authOptions } from '@/lib/account-api';
 import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
@@ -31,6 +31,7 @@ export default function PublicMessage({
     const { data: options } = useQuery(authOptions);
     const [invalid, setInvalid] = useState(false);
     const [badge, setBadge] = useState(true);
+    const [badgeInfo, setBadgeInfo] = useState(false);
     const profile = useQuery({
         queryKey: ['public', 'profile', id],
         queryFn: ({ signal }) => getPublicProfile(id, signal),
@@ -48,21 +49,13 @@ export default function PublicMessage({
     const status = httpStatus(message.error);
     const count = Array.from(content.trim()).length;
 
-    const Heading = embedded ? 'h2' : 'h1';
+    const name = profile.data ? profile.data.displayName || profile.data.username : t('title');
     return (
         <div className={embedded ? 'embedded-message' : 'container centered'}>
-            <section className="content-panel send-panel">
-                <span className="line-icon">
-                    <MessageSquare size={23} />
-                </span>
-                <p className="eyebrow">{t('kicker')}</p>
-                <Heading dir="auto">
-                    {embedded
-                        ? t('kicker')
-                        : profile.data
-                          ? profile.data.displayName || profile.data.username
-                          : t('title')}
-                </Heading>
+            <section className="content-panel send-panel" aria-label={t('kicker')}>
+                {/* One heading per page: a profile page already names the person above the composer. */}
+                {!embedded && <h1 dir="auto">{name}</h1>}
+                {thread && <h2>{t('kicker')}</h2>}
                 {message.isSuccess ? (
                     <div role="status" className="notice success-notice">
                         <Check size={22} />
@@ -83,15 +76,7 @@ export default function PublicMessage({
                     </div>
                 ) : (
                     <>
-                        <p>{t('intro', { name: thread?.owner ?? '' })}</p>
-                        {!embedded && profile.data && (
-                            <Link
-                                href={`/${encodeURIComponent(profile.data.publicHandle)}`}
-                                className="text-link"
-                            >
-                                {t('profile')}
-                            </Link>
-                        )}
+                        {thread && <p className="fine-print">{t('intro', { name: thread.owner })}</p>}
                         {paused || status === 409 ? (
                             <p className="notice">{t('paused', { name: thread?.owner ?? '' })}</p>
                         ) : (
@@ -117,7 +102,7 @@ export default function PublicMessage({
                                     <textarea
                                         id="message"
                                         dir="auto"
-                                        rows={7}
+                                        rows={4}
                                         maxLength={4000}
                                         value={content}
                                         placeholder={t('placeholder')}
@@ -130,19 +115,32 @@ export default function PublicMessage({
                                     />
                                     <div className="field-note" id="message-help">
                                         {invalid && <small className="field-error">{t('invalid')}</small>}
-                                        <small>{t('limit', { count: format.number(count) })}</small>
+                                        {count > 0 && (
+                                            <small>{t('limit', { count: format.number(count) })}</small>
+                                        )}
                                     </div>
                                 </div>
-                                <label className="check-field">
-                                    <input
-                                        type="checkbox"
-                                        checked={badge}
-                                        aria-describedby="badge-help"
-                                        onChange={(event) => setBadge(event.target.checked)}
-                                    />
-                                    {t('badge')}
-                                </label>
-                                <p className="fine-print" id="badge-help">
+                                <div className="badge-choice">
+                                    <label className="check-field">
+                                        <input
+                                            type="checkbox"
+                                            checked={badge}
+                                            onChange={(event) => setBadge(event.target.checked)}
+                                        />
+                                        {t('badge')}
+                                    </label>
+                                    <button
+                                        type="button"
+                                        className="icon-button"
+                                        aria-label={common('moreInfo')}
+                                        aria-expanded={badgeInfo}
+                                        aria-controls="badge-help"
+                                        onClick={() => setBadgeInfo(!badgeInfo)}
+                                    >
+                                        <Info size={18} />
+                                    </button>
+                                </div>
+                                <p className="fine-print" id="badge-help" hidden={!badgeInfo}>
                                     {t('badgeHelp')}
                                 </p>
                                 {message.isError && (
@@ -167,6 +165,14 @@ export default function PublicMessage({
                             <ShieldCheck size={17} />
                             {t('rules')}
                         </p>
+                        {!embedded && profile.data && (
+                            <Link
+                                href={`/${encodeURIComponent(profile.data.publicHandle)}`}
+                                className="text-link"
+                            >
+                                {t('profile')}
+                            </Link>
+                        )}
                     </>
                 )}
             </section>

@@ -17,6 +17,7 @@ export function PublicIdentity({
     showProfileLink,
     mayOwn = false,
     privateMedia = false,
+    composer = false,
     actions
 }: {
     profile: PublicProfile | PublicAuthor;
@@ -27,6 +28,8 @@ export function PublicIdentity({
     mayOwn?: boolean;
     /** Load avatar and cover through the owner's routes, which work while the profile is hidden. */
     privateMedia?: boolean;
+    /** The message box follows directly, so it is the page's only send action. */
+    composer?: boolean;
     /** Replaces the visitor buttons. */
     actions?: React.ReactNode;
 }) {
@@ -35,7 +38,9 @@ export function PublicIdentity({
     const full = 'coverKey' in profile;
     const mediaLink = preview || privateMedia ? undefined : linkId;
     return (
-        <header className={`panel social-identity${full ? ' social-identity-covered' : ''}`}>
+        <header
+            className={`panel social-identity${full ? ' social-identity-covered' : ''}${composer ? ' social-identity-compact' : ''}`}
+        >
             {full && (
                 <ProfileCover
                     coverKey={profile.coverKey}
@@ -91,7 +96,7 @@ export function PublicIdentity({
                 {actions}
                 {!preview && !actions && (
                     <div className="button-row">
-                        {profile.receiveMessages ? (
+                        {composer ? null : profile.receiveMessages ? (
                             <Link
                                 className="button primary"
                                 href={`/${encodeURIComponent(profile.publicHandle)}#send-message`}

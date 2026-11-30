@@ -14,7 +14,13 @@ export async function ProfileContent({ params, composer }: Props & { composer?: 
     if (!data || !feed) notFound();
     return (
         <div className="container social-flow">
-            <PublicIdentity locale={locale} profile={data.profile} linkId={linkId} mayOwn={mayOwn} />
+            <PublicIdentity
+                locale={locale}
+                profile={data.profile}
+                linkId={linkId}
+                mayOwn={mayOwn}
+                composer={Boolean(composer)}
+            />
             {composer}
             <PublicProfileFeed initial={feed} profile={{ ...data.profile, publicLinkId: linkId }} />
         </div>

@@ -1409,3 +1409,105 @@
 .share-panel > .button-row > .primary {
     grid-column: 1 / -1;
 }
+
+/* Public link page: a compact header so the message box and send button fit the first phone screen. */
+.social-identity-compact .profile-cover {
+    aspect-ratio: auto;
+    block-size: clamp(72px, 22vw, 150px);
+}
+.social-identity-compact .social-identity-body {
+    gap: 8px;
+    padding: 0 16px 14px;
+}
+.social-identity-compact.social-identity-covered .social-identity-main {
+    margin-block-start: -28px;
+}
+.social-identity-compact.social-identity-covered .profile-avatar {
+    width: clamp(60px, 16vw, 84px);
+}
+.social-identity-compact h1 {
+    margin: 0;
+    font-size: var(--text-xl);
+}
+.social-identity-compact .social-identity-main > div {
+    padding-block-start: 30px;
+}
+.social-identity-compact .social-identity-body > p {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.social-identity-compact .button-row .button {
+    min-height: 44px;
+    padding-inline: 12px;
+}
+.social-flow:has(.social-identity-compact) {
+    gap: 12px;
+    padding-block-start: 12px;
+}
+.send-panel {
+    display: grid;
+    gap: 10px;
+}
+.send-panel :is(h1, h2) {
+    margin: 0;
+}
+.send-panel .form-stack {
+    gap: 10px;
+}
+.send-panel textarea {
+    min-height: 112px;
+}
+.badge-choice {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.badge-choice .check-field {
+    flex: 1;
+    min-width: 0;
+}
+.send-panel .fine-print {
+    margin: 0;
+}
+@media (max-width: 600px) {
+    .send-panel {
+        padding: 16px;
+    }
+}
+.send-panel .form-stack {
+    margin-block: 0;
+}
+.send-panel .field-note:empty {
+    display: none;
+}
+/* Profile actions sit beside the name as icon buttons; their labels stay readable to screen readers. */
+.social-identity-compact .social-identity-body {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+.social-identity-compact .social-identity-body > * {
+    grid-column: 1 / -1;
+}
+.social-identity-compact .social-identity-body > .social-identity-main {
+    grid-column: 1;
+}
+.social-identity-compact .social-identity-body > .button-row:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    flex-wrap: nowrap;
+    gap: 6px;
+}
+.social-identity-compact .button-row:last-child .button {
+    width: 44px;
+    padding: 0;
+}
+.social-identity-compact .action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

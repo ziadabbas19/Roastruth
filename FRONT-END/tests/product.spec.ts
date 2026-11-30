@@ -211,16 +211,18 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await expect(page.getByRole('heading', { name: 'Nothing here yet' })).toBeVisible();
 
         await page.getByRole('link', { name: 'Settings', exact: true }).click();
+        await page.locator('#personal summary').click();
         await page.getByLabel('Display name').fill('Visible name');
         await page.getByRole('button', { name: 'Save profile' }).click();
         await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
+        await page.locator('#privacy summary').click();
         await page.getByLabel('Show public profile').check();
         await page.getByRole('button', { name: 'Save changes' }).click();
         await page.getByRole('dialog').getByRole('button', { name: 'Make profile public' }).click();
         await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
         await page.getByRole('link', { name: 'Share link', exact: true }).click();
-        await expect(page.getByRole('link', { name: 'Open public profile' })).toBeVisible();
         await page.getByLabel('More actions').click();
+        await expect(page.getByRole('link', { name: 'Open public profile' })).toBeVisible();
         await page.getByRole('button', { name: 'Replace link', exact: true }).click();
         await page.getByRole('dialog').getByRole('button', { name: 'Replace link', exact: true }).click();
         await expect(shareLink).not.toHaveAttribute('href', link.href);
@@ -480,9 +482,11 @@ test('private and published replies, sharing, avatar and profile customization w
         expect((await visitor.request.get(coverSource!)).status()).toBe(401);
         const avatar = await page.locator('.profile-avatar-settings .profile-avatar img').getAttribute('src');
         expect((await visitor.request.get(avatar!)).status()).toBe(401);
+        await page.locator('#privacy summary').click();
         await page.getByLabel('Show public profile').check();
         await page.getByRole('button', { name: 'Save changes' }).click();
         await dialog.getByRole('button', { name: 'Make profile public' }).click();
+        await page.locator('#personal summary').click();
         await expect(page.getByRole('link', { name: 'View public profile' })).toBeVisible();
 
         await page.goto(inbox);

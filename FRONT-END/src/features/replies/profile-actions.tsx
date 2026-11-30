@@ -59,12 +59,12 @@ export function ProfileActions({
         <>
             <button className="button secondary" type="button" onClick={() => void share()}>
                 <Share2 size={16} />
-                {t('share')}
+                <span className="action-label">{t('share')}</span>
             </button>
             {mayOwn && owner.data?.publicLinkId === linkId && (
                 <Link className="button secondary" href={`/${locale}/app/settings`}>
                     <Pencil size={16} />
-                    {t('edit')}
+                    <span className="action-label">{t('edit')}</span>
                 </Link>
             )}
             {dialog && (
