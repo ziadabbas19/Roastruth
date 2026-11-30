@@ -6,6 +6,8 @@ export type DateTimeStyle = Pick<Intl.DateTimeFormatOptions, 'dateStyle' | 'time
 
 export const defaultDateTimeStyle: DateTimeStyle = { dateStyle: 'medium', timeStyle: 'short' };
 
+export const dateOnlyStyle: DateTimeStyle = { dateStyle: 'medium' };
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 export function formatDateTime(

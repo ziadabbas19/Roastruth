@@ -108,7 +108,10 @@ module.exports = async function adminConsole(t, db, env, cli) {
             assert.equal(stored.secret.toString('latin1').includes(factors.owner.secret), false);
             await expectStatus(post(owner, '/mfa/enroll', { password }), 401);
 
-            const overview = await json(get(owner, '/overview?days=7'));
+            await expectStatus(get(owner, '/overview?timeZone=Mars/Base'), 400);
+            await expectStatus(get(owner, "/overview?timeZone=UTC';--"), 400);
+            const overview = await json(get(owner, '/overview?days=7&timeZone=America/Los_Angeles'));
+            assert.equal(overview.timeZone, 'America/Los_Angeles');
             assert.deepEqual(Object.keys(overview.totals).sort(), [
                 'followUps',
                 'messages',
@@ -119,6 +122,10 @@ module.exports = async function adminConsole(t, db, env, cli) {
             ]);
             assert.equal(overview.daily.length, 7);
             assert.ok(overview.daily.at(-1).signups >= 5);
+            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(
+                new Date()
+            );
+            assert.equal(overview.daily.at(-1).day, today);
 
             await expectStatus(post(owner, '/logout'), 204);
             await expectStatus(get(owner, '/overview'), 403);

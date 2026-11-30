@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, KeyRound, LockKeyhole } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,19 +13,6 @@ import { apiCode } from '@/lib/api';
 import { confirmFactor, enrollFactor, reauthenticate, unlockConsole } from '@/lib/admin-api';
 
 export const adminStateKey = ['private', 'admin', 'state'] as const;
-
-/** Formats dates in the viewer's time zone. */
-export function useDateFormat() {
-    const format = useFormatter();
-    return (value: string | null, time = true) =>
-        value
-            ? format.dateTime(new Date(value), {
-                  dateStyle: 'medium',
-                  ...(time && { timeStyle: 'short' }),
-                  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-              })
-            : '—';
-}
 
 function CodeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
     const t = useTranslations('admin');

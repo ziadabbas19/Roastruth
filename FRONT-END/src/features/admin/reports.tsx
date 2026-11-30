@@ -9,7 +9,8 @@ import { ExternalLink } from 'lucide-react';
 import { Failure, Loading } from '@/components/feedback';
 import type { ReportStatus } from '@/lib/api';
 import { getAdminReport, getReports, runReportAction, type ReportAction } from '@/lib/admin-api';
-import { ActionDialog, useDateFormat } from './access';
+import { LocalTime } from '@/components/local-time';
+import { ActionDialog } from './access';
 
 type Decision = Extract<ReportAction, { kind: 'decision' }>['decision'] | 'restore';
 
@@ -18,7 +19,6 @@ function ReportDetail({ id, onDecided }: { id: string; onDecided: () => void }) 
     const moderation = useTranslations('moderation');
     const common = useTranslations('common');
     const locale = useLocale();
-    const date = useDateFormat();
     const client = useQueryClient();
     const [note, setNote] = useState('');
     const [decision, setDecision] = useState<Decision>();
@@ -147,7 +147,7 @@ function ReportDetail({ id, onDecided }: { id: string; onDecided: () => void }) 
                                 {item.note}
                             </p>
                             <small>
-                                <bdi>{item.author ?? '—'}</bdi> · {date(item.createdAt)}
+                                <bdi>{item.author ?? '—'}</bdi> · <LocalTime value={item.createdAt} />
                             </small>
                         </li>
                     ))}
@@ -184,7 +184,8 @@ function ReportDetail({ id, onDecided }: { id: string; onDecided: () => void }) 
                             <li key={entry.id}>
                                 <span>{t('action.' + entry.action.replace(/\./g, '_'))}</span>
                                 <small>
-                                    <bdi>{entry.actor ?? t('systemActor')}</bdi> · {date(entry.createdAt)}
+                                    <bdi>{entry.actor ?? t('systemActor')}</bdi> ·{' '}
+                                    <LocalTime value={entry.createdAt} />
                                     {entry.reason && <> · {entry.reason}</>}
                                 </small>
                             </li>
@@ -221,7 +222,6 @@ function ReportDetail({ id, onDecided }: { id: string; onDecided: () => void }) 
 export default function AdminReports() {
     const t = useTranslations('admin');
     const moderation = useTranslations('moderation');
-    const date = useDateFormat();
     const initial = useSearchParams().get('report');
     const [status, setStatus] = useState<ReportStatus | 'all'>(initial ? 'all' : 'pending');
     const [assigned, setAssigned] = useState<'all' | 'me' | 'unassigned'>('all');
@@ -293,7 +293,7 @@ export default function AdminReports() {
                                     )}
                                     {report.notes > 0 && <> · {t('noteCount', { count: report.notes })}</>}
                                 </div>
-                                <time dateTime={report.createdAt}>{date(report.createdAt)}</time>
+                                <LocalTime value={report.createdAt} />
                             </header>
                             <button
                                 className="text-link"

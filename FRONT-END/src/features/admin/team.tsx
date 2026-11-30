@@ -6,7 +6,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Failure, Loading } from '@/components/feedback';
 import { changeRole, getTeam, grantRole, removeRole, type Role, type TeamMember } from '@/lib/admin-api';
-import { ActionDialog, adminStateKey, useDateFormat } from './access';
+import { LocalTime } from '@/components/local-time';
+import { dateOnlyStyle } from '@/lib/date-time';
+import { ActionDialog, adminStateKey } from './access';
 import { useAdmin } from './shell';
 
 const roles: Role[] = ['owner', 'admin', 'moderator'];
@@ -20,7 +22,6 @@ type Change =
 export default function AdminTeam() {
     const t = useTranslations('admin');
     const locale = useLocale();
-    const date = useDateFormat();
     const admin = useAdmin();
     const client = useQueryClient();
     const [username, setUsername] = useState('');
@@ -137,7 +138,7 @@ export default function AdminTeam() {
                                         </td>
                                         <td>{t(member.mfaEnrolled ? 'enrolled' : 'notEnrolled')}</td>
                                         <td>
-                                            {date(member.grantedAt, false)}
+                                            <LocalTime value={member.grantedAt} style={dateOnlyStyle} />
                                             {member.grantedBy && (
                                                 <>
                                                     {' · '}

@@ -48,38 +48,37 @@ module.exports = function adminConsole(db, { channels = {}, env = process.env } 
     const startedAt = new Date();
 
     const reads = {
-        async overview(days) {
+        async overview({ days, timeZone }) {
             const totals = await one(`SELECT
                 (SELECT count(*) FROM users)::integer AS users,
                 (SELECT count(*) FROM users u WHERE ${suspendedNow('u')})::integer AS suspended,
                 (SELECT count(*) FROM messages WHERE thread_id IS NULL)::integer AS messages,
                 (SELECT count(*) FROM messages WHERE thread_id IS NOT NULL)::integer AS "followUps",
                 (SELECT count(*) FROM replies WHERE visibility = 'public')::integer AS published,
-                (SELECT count(*) FROM message_reports WHERE status = 'pending')::integer AS "openReports",
-                current_setting('TimeZone') AS "timeZone"`);
+                (SELECT count(*) FROM message_reports WHERE status = 'pending')::integer AS "openReports"`);
             const daily = await rows(
-                `WITH days AS (
-                    SELECT generate_series(current_date - ($1::integer - 1), current_date, interval '1 day')::date AS day
-                ), since AS (SELECT (current_date - ($1::integer - 1))::timestamptz AS at),
-                signups AS (SELECT created_at::date AS day, count(*) AS n FROM users, since
+                `WITH bounds AS (SELECT (now() AT TIME ZONE $2)::date - ($1::integer - 1) AS day),
+                days AS (SELECT (bounds.day + n)::date AS day FROM bounds, generate_series(0, $1::integer - 1) n),
+                since AS (SELECT bounds.day::timestamp AT TIME ZONE $2 AS at FROM bounds),
+                signups AS (SELECT (created_at AT TIME ZONE $2)::date AS day, count(*) AS n FROM users, since
                     WHERE created_at >= since.at GROUP BY 1),
-                inbound AS (SELECT created_at::date AS day, count(*) FILTER (WHERE thread_id IS NULL) AS messages,
+                inbound AS (SELECT (created_at AT TIME ZONE $2)::date AS day,
+                    count(*) FILTER (WHERE thread_id IS NULL) AS messages,
                     count(*) FILTER (WHERE thread_id IS NOT NULL) AS follow_ups
                     FROM messages, since WHERE created_at >= since.at GROUP BY 1),
-                published AS (SELECT published_at::date AS day, count(*) AS n FROM replies, since
+                published AS (SELECT (published_at AT TIME ZONE $2)::date AS day, count(*) AS n FROM replies, since
                     WHERE published_at >= since.at GROUP BY 1),
-                reports AS (SELECT created_at::date AS day, count(*) AS n FROM message_reports, since
-                    WHERE created_at >= since.at GROUP BY 1)
+                reports AS (SELECT (created_at AT TIME ZONE $2)::date AS day, count(*) AS n
+                    FROM message_reports, since WHERE created_at >= since.at GROUP BY 1)
                 SELECT to_char(d.day, 'YYYY-MM-DD') AS day, coalesce(s.n, 0)::integer AS signups,
                     coalesce(i.messages, 0)::integer AS messages, coalesce(i.follow_ups, 0)::integer AS "followUps",
                     coalesce(p.n, 0)::integer AS published, coalesce(r.n, 0)::integer AS reports
                 FROM days d LEFT JOIN signups s USING (day) LEFT JOIN inbound i USING (day)
                     LEFT JOIN published p USING (day) LEFT JOIN reports r USING (day)
                 ORDER BY d.day`,
-                [days]
+                [days, timeZone]
             );
-            const { timeZone, ...counts } = totals;
-            return { totals: counts, daily, timeZone };
+            return { totals, daily, timeZone };
         },
 
         async users({ q, status, role, sort, page: number, limit }, canSearchEmail) {

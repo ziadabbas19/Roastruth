@@ -89,7 +89,7 @@ module.exports = function adminRoutes(admin, data, security) {
     router.get(
         '/overview',
         query(schemas.overview),
-        read('overview', (req, res) => data.overview(res.locals.input.days))
+        read('overview', (req, res) => data.overview(res.locals.input))
     );
 
     // Users.

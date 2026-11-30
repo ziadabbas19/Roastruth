@@ -5257,7 +5257,7 @@
         "/api/admin/overview": {
             "get": {
                 "summary": "Totals and daily trends",
-                "description": "Query: days = 7, 30 or 90.",
+                "description": "Query: days = 7, 30 or 90; timeZone = IANA zone name for the calendar day (default UTC).",
                 "security": [
                     {
                         "accessCookie": []

@@ -7,12 +7,12 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { Failure, Loading } from '@/components/feedback';
 import { getUsers, type UserFilters } from '@/lib/admin-api';
-import { useDateFormat } from './access';
+import { LocalTime } from '@/components/local-time';
+import { dateOnlyStyle } from '@/lib/date-time';
 
 export default function AdminUsers() {
     const t = useTranslations('admin');
     const base = '/' + useLocale() + '/admin/users/';
-    const date = useDateFormat();
     const [search, setSearch] = useState('');
     const [filters, setFilters] = useState<UserFilters>({
         q: '',
@@ -121,7 +121,9 @@ export default function AdminUsers() {
                                             {t('accountStatus.' + user.status)}
                                         </span>
                                     </td>
-                                    <td>{date(user.createdAt, false)}</td>
+                                    <td>
+                                        <LocalTime value={user.createdAt} style={dateOnlyStyle} />
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>

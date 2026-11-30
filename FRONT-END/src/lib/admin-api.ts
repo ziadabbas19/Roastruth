@@ -1,4 +1,5 @@
 import { apiCode, productApi as api, type ReportCategory, type ReportStatus } from './api';
+import { deviceTimeZone } from './date-time';
 import type { Localized } from '@/features/library/types';
 
 export type Role = 'owner' | 'admin' | 'moderator';
@@ -174,7 +175,7 @@ export const reauthenticate = (password: string, code: string) =>
 export const lockConsole = () => data(api.post('/admin/logout'));
 
 export const getOverview = (days: number, signal: AbortSignal) =>
-    data(api.get<Overview>('/admin/overview', { params: { days }, signal }));
+    data(api.get<Overview>('/admin/overview', { params: { days, timeZone: deviceTimeZone() }, signal }));
 export const getUsers = (filters: UserFilters, signal: AbortSignal) =>
     data(
         api.get<{ users: UserRow[]; hasMore: boolean }>('/admin/users', {

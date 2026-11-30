@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Failure, Loading } from '@/components/feedback';
 import { getAudit, type AuditFilters } from '@/lib/admin-api';
-import { useDateFormat } from './access';
+import { LocalTime } from '@/components/local-time';
 
 const empty: AuditFilters = { actor: '', action: '', target: '', outcome: '' };
 const changes = (value: Record<string, unknown> | null) =>
@@ -17,7 +17,6 @@ const changes = (value: Record<string, unknown> | null) =>
 
 export default function AdminAudit() {
     const t = useTranslations('admin');
-    const date = useDateFormat();
     const [draft, setDraft] = useState(empty);
     const [filters, setFilters] = useState(empty);
     const audit = useInfiniteQuery({
@@ -98,7 +97,9 @@ export default function AdminAudit() {
                         <tbody>
                             {entries.map((entry) => (
                                 <tr key={entry.id}>
-                                    <td>{date(entry.createdAt)}</td>
+                                    <td>
+                                        <LocalTime value={entry.createdAt} />
+                                    </td>
                                     <td>
                                         <bdi>{entry.actor ?? t('systemActor')}</bdi>
                                     </td>

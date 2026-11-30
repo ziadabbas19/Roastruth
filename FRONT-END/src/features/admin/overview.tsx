@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { Failure, Loading } from '@/components/feedback';
 import { getOverview, type DailyPoint } from '@/lib/admin-api';
+import { dateOnlyStyle, formatDateTime } from '@/lib/date-time';
 
 const metrics = ['signups', 'messages', 'published', 'followUps', 'reports'] as const;
 type Metric = (typeof metrics)[number];
@@ -13,13 +14,14 @@ type Metric = (typeof metrics)[number];
 function Trend({ metric, daily }: { metric: Metric; daily: DailyPoint[] }) {
     const t = useTranslations('admin');
     const format = useFormatter();
+    const locale = useLocale();
     const [active, setActive] = useState<number>();
     const values = daily.map((point) => point[metric]);
     const max = Math.max(1, ...values);
     const total = values.reduce((sum, value) => sum + value, 0);
     const width = 100 / daily.length;
-    const day = (value: string) =>
-        format.dateTime(new Date(value + 'T00:00:00Z'), { dateStyle: 'medium', timeZone: 'UTC' });
+    // Days are calendar dates in the viewer's zone already; read them as UTC so none shifts.
+    const day = (value: string) => formatDateTime(value + 'T00:00:00Z', locale, 'UTC', dateOnlyStyle);
     const shown = active === undefined ? undefined : daily[active];
     return (
         <figure className="panel admin-trend">

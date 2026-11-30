@@ -9,7 +9,8 @@ import { Avatar } from '@/components/avatar';
 import { Failure, Loading } from '@/components/feedback';
 import { httpStatus } from '@/lib/api';
 import { getUser, runUserAction, type UserAction, type UserDetail } from '@/lib/admin-api';
-import { ActionDialog, useDateFormat } from './access';
+import { LocalTime } from '@/components/local-time';
+import { ActionDialog } from './access';
 import { useAdmin } from './shell';
 
 type Pending = { action: UserAction; key: string; danger?: boolean };
@@ -19,7 +20,6 @@ export default function AdminUser({ id }: { id: string }) {
     const moderation = useTranslations('moderation');
     const locale = useLocale();
     const format = useFormatter();
-    const date = useDateFormat();
     const admin = useAdmin();
     const client = useQueryClient();
     const [pending, setPending] = useState<Pending>();
@@ -63,7 +63,9 @@ export default function AdminUser({ id }: { id: string }) {
                 <h2>{t('account')}</h2>
                 <dl className="admin-facts">
                     <dt>{t('joined')}</dt>
-                    <dd>{date(data.createdAt)}</dd>
+                    <dd>
+                        <LocalTime value={data.createdAt} />
+                    </dd>
                     <dt>{t('email')}</dt>
                     <dd dir="ltr">
                         {email ?? data.email ?? '—'} {data.emailVerified ? '✓' : ''}
@@ -71,7 +73,13 @@ export default function AdminUser({ id }: { id: string }) {
                     {data.status === 'suspended' && (
                         <>
                             <dt>{t('suspendedUntil')}</dt>
-                            <dd>{data.suspendedUntil ? date(data.suspendedUntil) : t('indefinitely')}</dd>
+                            <dd>
+                                {data.suspendedUntil ? (
+                                    <LocalTime value={data.suspendedUntil} />
+                                ) : (
+                                    t('indefinitely')
+                                )}
+                            </dd>
                         </>
                     )}
                     <dt>{t('profileVisibility')}</dt>
@@ -195,7 +203,7 @@ export default function AdminUser({ id }: { id: string }) {
                                     {moderation(report.category)}
                                 </Link>
                                 <span className="badge">{moderation(report.status)}</span>
-                                <time dateTime={report.createdAt}>{date(report.createdAt)}</time>
+                                <LocalTime value={report.createdAt} />
                             </li>
                         ))}
                     </ul>

@@ -5,12 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Failure, Loading } from '@/components/feedback';
 import { getSystem } from '@/lib/admin-api';
-import { useDateFormat } from './access';
+import { LocalTime } from '@/components/local-time';
 
 export default function AdminSystem() {
     const t = useTranslations('admin');
     const format = useFormatter();
-    const date = useDateFormat();
     const system = useQuery({
         queryKey: ['private', 'admin', 'system'],
         queryFn: ({ signal }) => getSystem(signal),
@@ -37,7 +36,9 @@ export default function AdminSystem() {
                     <dt>{t('runtime')}</dt>
                     <dd dir="ltr">{data.node}</dd>
                     <dt>{t('started')}</dt>
-                    <dd>{date(data.startedAt)}</dd>
+                    <dd>
+                        <LocalTime value={data.startedAt} />
+                    </dd>
                 </dl>
             </section>
             <section className="panel admin-section">
@@ -97,7 +98,9 @@ export default function AdminSystem() {
                                     <td>{format.number(row.failed7d)}</td>
                                     <td>{format.number(row.pending)}</td>
                                     <td>{format.number(row.expired)}</td>
-                                    <td>{date(row.oldestPending)}</td>
+                                    <td>
+                                        {row.oldestPending ? <LocalTime value={row.oldestPending} /> : '—'}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>

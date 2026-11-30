@@ -6,6 +6,18 @@ const reason = textBetween(3, 500);
 const localized = Joi.object({ en: textBetween(1, 1000), ar: textBetween(1, 1000) }).required();
 const questionId = Joi.string().pattern(/^[a-z0-9-]{1,80}$/);
 const cursor = Joi.string().pattern(/^[1-9]\d{0,18}$/);
+// An IANA zone name the runtime knows, so daily totals follow the viewer's calendar day.
+const timeZone = Joi.string()
+    .max(64)
+    .pattern(/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/)
+    .custom((value, helpers) => {
+        try {
+            new Intl.DateTimeFormat('en', { timeZone: value });
+            return value;
+        } catch {
+            return helpers.error('any.invalid');
+        }
+    });
 
 module.exports = {
     params: Joi.object({ id: uuid }).required(),
@@ -25,7 +37,10 @@ module.exports = {
     })
         .xor('code', 'recoveryCode')
         .required(),
-    overview: Joi.object({ days: Joi.number().integer().valid(7, 30, 90).default(30) }).required(),
+    overview: Joi.object({
+        days: Joi.number().integer().valid(7, 30, 90).default(30),
+        timeZone: timeZone.default('UTC')
+    }).required(),
     users: Joi.object({
         q: Joi.string().trim().max(254).allow(''),
         status: Joi.string().valid('all', 'active', 'suspended').default('all'),
