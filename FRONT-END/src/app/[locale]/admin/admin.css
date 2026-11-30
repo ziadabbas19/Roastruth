@@ -100,6 +100,9 @@
     gap: 10px;
 }
 .admin-table-wrap {
+    /* A grid item would otherwise grow to the table's width and scroll the whole page. */
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
 }
 .admin-table {
@@ -335,7 +338,95 @@
         color: var(--muted);
         font-size: 0.85rem;
     }
-    .admin-table-wrap {
+    .admin-table-wrap:has(> .admin-cards) {
         overflow-x: visible;
+    }
+    .admin-cards :is(code, small, bdi) {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+/* Phones: four sections and "More" in the bottom bar; account and the way back live in the menu. */
+.admin-more summary {
+    list-style: none;
+    cursor: pointer;
+}
+.admin-more summary::-webkit-details-marker {
+    display: none;
+}
+@media (max-width: 900px) {
+    .admin-header {
+        padding-block-start: env(safe-area-inset-top);
+        padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    }
+    .admin-header > :is(.admin-role, .admin-back),
+    .admin-lock-label {
+        display: none;
+    }
+    .admin-header .admin-lock {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        justify-content: center;
+    }
+    .admin-workspace .admin-mobile-nav {
+        display: grid;
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        overflow: visible;
+        padding-inline: max(7px, env(safe-area-inset-left)) max(7px, env(safe-area-inset-right));
+    }
+    .admin-mobile-nav .app-nav-link {
+        min-width: 0;
+    }
+    .admin-mobile-nav .app-nav-label {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .admin-more {
+        min-width: 0;
+    }
+    .admin-more summary {
+        height: 100%;
+    }
+    .admin-workspace .admin-more summary[data-current],
+    .admin-more[open] summary {
+        color: var(--accent-ink);
+        background: var(--warm-tint);
+    }
+    .admin-more-menu {
+        position: absolute;
+        inset-inline: 8px;
+        inset-block-end: calc(100% + 6px);
+        display: grid;
+        gap: 4px;
+        max-height: calc(100dvh - 160px);
+        overflow-y: auto;
+        padding: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-popover);
+    }
+    .admin-mobile-nav .admin-more-menu .app-nav-link {
+        flex-direction: row;
+        justify-content: start;
+        gap: 10px;
+        padding-inline: 12px;
+        font-size: 0.95rem;
+        text-align: start;
+    }
+    .admin-more-menu .admin-role {
+        margin: 0;
+        padding: 10px 12px 4px;
+        border-block-start: 1px solid var(--border);
+        overflow-wrap: anywhere;
+    }
+    .admin-more-menu .admin-back {
+        min-height: 44px;
     }
 }

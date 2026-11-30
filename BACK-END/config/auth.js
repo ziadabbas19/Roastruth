@@ -1,3 +1,11 @@
+/** An exact browser origin; production requires HTTPS. */
+function browserOrigin(value, production) {
+    const url = new URL(value);
+    if (url.origin !== value || !(url.protocol === 'https:' || (!production && url.protocol === 'http:')))
+        throw new Error('Invalid allowed origin.');
+    return value;
+}
+
 function authConfig(env = process.env) {
     const encoded = env.JWT_SECRET || '';
     const secret = Buffer.from(encoded, 'base64url');
@@ -11,16 +19,11 @@ function authConfig(env = process.env) {
             .map(value => value.trim())
             .filter(Boolean)
     );
-    for (const origin of origins) {
-        const url = new URL(origin);
-        if (
-            url.origin !== origin ||
-            !(url.protocol === 'https:' || (!production && url.protocol === 'http:'))
-        ) {
-            throw new Error('Invalid allowed origin.');
-        }
-    }
-    return { secret, production, origins };
+    for (const origin of origins) browserOrigin(origin, production);
+    // The optional admin host is allowed for browser requests; admin writes then require it.
+    const adminOrigin = env.ADMIN_ORIGIN ? browserOrigin(env.ADMIN_ORIGIN.trim(), production) : null;
+    if (adminOrigin) origins.add(adminOrigin);
+    return { secret, production, origins, adminOrigin };
 }
 
 module.exports = authConfig;

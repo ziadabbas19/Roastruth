@@ -18,7 +18,10 @@ const socket = join(cluster, 'socket');
 const role = 'roastruth_e2e';
 const origin = 'http://127.0.0.1:4317';
 const proxySecret = randomBytes(32);
-const fixturePath = join(frontend, 'build/playwright/moderator.json');
+const adminOrigin = 'http://admin.localhost:4317';
+// Staff accounts for the browser tests, one fixture file per role.
+const staffRoles = ['moderator', 'owner'];
+const fixture = (role) => join(frontend, 'build/playwright/' + role + '.json');
 const env = { PATH: process.env.PATH, NODE_ENV: 'test', LC_ALL: 'C' };
 
 let databaseStarted = false;
@@ -39,7 +42,7 @@ async function shutdown() {
         try {
             if (databaseStarted) await exec('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop'], { env });
         } finally {
-            await rm(fixturePath, { force: true });
+            for (const role of staffRoles) await rm(fixture(role), { force: true });
             await rm(cluster, { recursive: true, force: true });
         }
     })();
@@ -112,54 +115,57 @@ try {
         ROASTRUTH_COVER_DIRECTORY: join(cluster, 'covers'),
         JWT_SECRET: randomBytes(32).toString('base64url'),
         ALLOWED_ORIGINS: origin,
+        ADMIN_ORIGIN: adminOrigin,
         TRUSTED_PROXY_SECRET: proxySecret.toString('base64url'),
         PORT: '4318',
         HOST: '127.0.0.1'
     });
-    const moderator = {
-        username: 'ModeratorFixture',
-        password: randomBytes(24).toString('base64url') + 'Aa7!'
-    };
-    const stamp = String(Date.now());
-    const path = '/api/auth/register';
-    const proof = createHmac('sha256', proxySecret)
-        .update(['POST', path, '-', stamp].join('\n'))
-        .digest('base64url');
-    const registration = await fetch('http://127.0.0.1:4318/api/auth/register', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-Roastruth-Request': '1',
-            'X-Roastruth-Edge-IP': '-',
-            'X-Roastruth-Edge-Time': stamp,
-            'X-Roastruth-Edge-Proof': proof
-        },
-        body: JSON.stringify({
-            ...moderator,
-            confirmPassword: moderator.password,
-            email: 'moderator-fixture@example.test'
-        })
-    });
-    if (registration.status !== 201) throw new Error('Test moderator registration failed.');
-    const appClient = new Client({ host: socket, database: 'roastruth_e2e', user: role, port: 5432 });
-    await appClient.connect();
-    try {
-        // Staff accounts need a verified address; the browser test enrolls two-step verification.
-        await appClient.query(
-            `UPDATE users SET email = pending_email, pending_email = NULL, email_verified_at = now()
-             WHERE username = $1`,
-            [moderator.username]
-        );
-        const grant = await appClient.query(
-            "INSERT INTO admin_roles (user_id, role) SELECT id, 'moderator' FROM users WHERE username = $1",
-            [moderator.username]
-        );
-        if (grant.rowCount !== 1) throw new Error('Test moderator role was not created.');
-    } finally {
-        await appClient.end();
-    }
     await mkdir(join(frontend, 'build/playwright'), { recursive: true });
-    await writeFile(fixturePath, JSON.stringify(moderator), { mode: 0o600 });
+    for (const staffRole of staffRoles) {
+        const staff = {
+            username: staffRole[0].toUpperCase() + staffRole.slice(1) + 'Fixture',
+            password: randomBytes(24).toString('base64url') + 'Aa7!'
+        };
+        const stamp = String(Date.now());
+        const path = '/api/auth/register';
+        const proof = createHmac('sha256', proxySecret)
+            .update(['POST', path, '-', stamp].join('\n'))
+            .digest('base64url');
+        const registration = await fetch('http://127.0.0.1:4318/api/auth/register', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Roastruth-Request': '1',
+                'X-Roastruth-Edge-IP': '-',
+                'X-Roastruth-Edge-Time': stamp,
+                'X-Roastruth-Edge-Proof': proof
+            },
+            body: JSON.stringify({
+                ...staff,
+                confirmPassword: staff.password,
+                email: staffRole + '-fixture@example.test'
+            })
+        });
+        if (registration.status !== 201) throw new Error('Test staff registration failed.');
+        const appClient = new Client({ host: socket, database: 'roastruth_e2e', user: role, port: 5432 });
+        await appClient.connect();
+        try {
+            // Staff accounts need a verified address; the browser tests enroll two-step verification.
+            await appClient.query(
+                `UPDATE users SET email = pending_email, pending_email = NULL, email_verified_at = now()
+                 WHERE username = $1`,
+                [staff.username]
+            );
+            const grant = await appClient.query(
+                'INSERT INTO admin_roles (user_id, role) SELECT id, $2 FROM users WHERE username = $1',
+                [staff.username, staffRole]
+            );
+            if (grant.rowCount !== 1) throw new Error('Test staff role was not created.');
+        } finally {
+            await appClient.end();
+        }
+        await writeFile(fixture(staffRole), JSON.stringify(staff), { mode: 0o600 });
+    }
     const webOptions = {
         cwd: frontend,
         stdio: 'inherit',
@@ -168,6 +174,7 @@ try {
             BACKEND_API_URL: 'http://127.0.0.1:4318',
             TRUSTED_PROXY_SECRET: proxySecret.toString('base64url'),
             ROASTRUTH_PUBLIC_ORIGIN: origin,
+            ADMIN_ORIGIN: adminOrigin,
             NEXT_TELEMETRY_DISABLED: '1',
             ROASTRUTH_E2E_BUILD: '1'
         }

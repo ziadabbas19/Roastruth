@@ -2,12 +2,45 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isLocale } from '@/i18n/locales';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
+import { adminHostHeader, adminHostMark, adminOrigin, isAdminHost, markedForAdminHost } from '@/lib/site';
 
 // Sonner inserts an empty style element before adding its exact stylesheet.
 const emptyStyle = "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
 const toastStyles = "'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY='";
 
-function apiProxy(request: NextRequest) {
+/** single: no admin host configured; main or admin: which of the two hosts this request is for. */
+type Host = 'single' | 'main' | 'admin';
+const hostOf = (request: NextRequest): Host =>
+    !adminOrigin() ? 'single' : isAdminHost(request.headers.get('host')) ? 'admin' : 'main';
+
+const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+/** The admin host serves the console, sign-in and only the APIs they call. */
+const adminApi =
+    /^\/api\/(?:admin(?:\/|$)|auth\/(?:options|login|refresh|logout|email\/(?:otp|reset)(?:\/complete)?)$)/i;
+
+function apiAllowed({ method, nextUrl: { pathname } }: NextRequest, host: Host) {
+    if (host === 'single') return true;
+    if (host === 'main') return !/^\/api\/admin(?:\/|$)/i.test(pathname);
+    // The session refresh checks access through the profile.
+    return adminApi.test(pathname) || (method === 'GET' && pathname === '/api/me/profile');
+}
+
+function preferredLocale(request: NextRequest) {
+    const preferred = request.cookies.get('roastruth_locale')?.value;
+    return preferred === 'ar' ||
+        (!preferred && request.headers.get('accept-language')?.toLowerCase().startsWith('ar'))
+        ? 'ar'
+        : 'en';
+}
+
+/** Redirects within the admin host; the proxy needs an absolute location. */
+function adminRedirect(path: string) {
+    return NextResponse.redirect(new URL(path, adminOrigin()), { status: 307, headers: privateHeaders });
+}
+
+function apiProxy(request: NextRequest, host: Host) {
+    if (!apiAllowed(request, host))
+        return NextResponse.json({ error: 'Route not found.' }, { status: 404, headers: privateHeaders });
     const headers = new Headers(request.headers);
     const proof = headers.get('x-roastruth-ingress-proof') || '';
     const secret = process.env.TRUSTED_INGRESS_SECRET;
@@ -36,26 +69,44 @@ function apiProxy(request: NextRequest) {
         headers.set('x-roastruth-edge-time', time);
         headers.set('x-roastruth-edge-proof', signature);
     }
-    return NextResponse.next({ request: { headers } });
+    const response = NextResponse.next({ request: { headers } });
+    if (host === 'admin') response.headers.set('X-Robots-Tag', privateHeaders['X-Robots-Tag']);
+    return response;
 }
 
 export function proxy(request: NextRequest) {
-    const [, first, ...segments] = request.nextUrl.pathname.split('/');
-    if (first === 'api') return apiProxy(request);
+    const host = hostOf(request);
+    const { pathname } = request.nextUrl;
+    const [, first, ...segments] = pathname.split('/');
+    if (first === 'api') return apiProxy(request, host);
+    // A rewrite Next.js serves as a second request: the first pass already handled it.
+    if (markedForAdminHost(request.headers)) return NextResponse.next();
     let rewrite: URL | undefined;
-    if (!isLocale(first)) {
+    if (host === 'admin') {
+        // Not the installable app, and never indexed.
+        if (pathname === '/robots.txt')
+            return new NextResponse('User-agent: *\nDisallow: /\n', {
+                headers: { 'Content-Type': 'text/plain', ...privateHeaders }
+            });
+        if (first.includes('.')) return new NextResponse(null, { status: 404, headers: privateHeaders });
+        if (!isLocale(first))
+            return adminRedirect(
+                '/' + preferredLocale(request) + (first ? pathname : '') + request.nextUrl.search
+            );
+        // Clean paths: /en/users is the console page /en/admin/users.
+        if (segments[0] === 'admin') return adminRedirect(['', first, ...segments.slice(1)].join('/'));
+        if (segments[0] !== 'login') {
+            rewrite = new URL(request.url);
+            rewrite.pathname = ['', first, 'admin', ...segments].join('/').replace(/\/$/, '');
+        }
+    } else if (!isLocale(first)) {
         if (
             !first ||
             /^(?:api|_next|send|covers|brands|licenses|static|auth|admin|app|socket)$/i.test(first) ||
             first.includes('.')
         )
             return NextResponse.next();
-        const preferred = request.cookies.get('roastruth_locale')?.value;
-        const lang =
-            preferred === 'ar' ||
-            (!preferred && request.headers.get('accept-language')?.toLowerCase().startsWith('ar'))
-                ? 'ar'
-                : 'en';
+        const lang = preferredLocale(request);
         rewrite = new URL(request.url);
         rewrite.pathname =
             first === 'duo'
@@ -82,6 +133,8 @@ export function proxy(request: NextRequest) {
     ].join('; ');
     const headers = new Headers(request.headers);
     headers.delete('x-roastruth-return');
+    headers.delete(adminHostHeader);
+    if (host === 'admin') headers.set(adminHostHeader, adminHostMark());
     if (/^\/(en|ar)\/app\/(studio|duo|explore)$/.test(request.nextUrl.pathname)) {
         headers.set('x-roastruth-return', request.nextUrl.pathname + request.nextUrl.search.slice(0, 512));
     }
@@ -90,15 +143,21 @@ export function proxy(request: NextRequest) {
     const response = rewrite
         ? NextResponse.rewrite(rewrite, { request: { headers } })
         : NextResponse.next({ request: { headers } });
-    if (rewrite) {
-        response.headers.set('Cache-Control', 'private, no-store');
-        response.headers.set('Referrer-Policy', 'no-referrer');
-        response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    if (rewrite || host === 'admin') {
+        for (const [key, value] of Object.entries(privateHeaders)) response.headers.set(key, value);
+        if (host !== 'admin') response.headers.set('Referrer-Policy', 'no-referrer');
     }
     response.headers.set('Content-Security-Policy', policy);
     return response;
 }
 
 export const config = {
-    matcher: ['/api/((?!realtime).*)', '/((?!_next/|api/|.*\\..*).*)']
+    matcher: [
+        '/api/((?!realtime).*)',
+        '/((?!_next/|api/|.*\\..*).*)',
+        // Every localized page, dotted paths included, so the admin host header cannot be forged.
+        '/:locale(en|ar)/:path*',
+        // Served differently on the admin host.
+        '/(robots.txt|sw.js|manifest.webmanifest)'
+    ]
 };

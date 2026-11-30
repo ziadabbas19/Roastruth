@@ -13,7 +13,7 @@ const { roles, accessSql, roleLock, audit } = require('./permissions');
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 /** Idle lifetime of an unlocked admin session; activity extends it up to the absolute limit. */
-const lifetime = 15 * 60 * 1000;
+const lifetime = 30 * 60 * 1000;
 const absolute = 12 * 60 * 60 * 1000;
 /** Sensitive actions need a password and authenticator confirmation this recent. */
 const recent = 5 * 60 * 1000;
@@ -246,14 +246,22 @@ module.exports = function adminSecurity(db, secret) {
                 return {};
             }
             const next = randomBytes(32).toString('base64url');
-            await q.one(
+            const started = await q.one(
                 `INSERT INTO admin_sessions(digest,user_id,family_id,expires_at,recent_at)
                  VALUES($1,$2,$3,now()+make_interval(secs=>$4::float8),CASE WHEN $5::boolean THEN now() END)
                  ON CONFLICT(user_id,family_id) DO UPDATE SET digest=EXCLUDED.digest,started_at=now(),
-                 expires_at=EXCLUDED.expires_at,recent_at=EXCLUDED.recent_at RETURNING user_id`,
-                [digest(next), account.id, actor.familyId, lifetime / 1000, operation === 'confirm']
+                 expires_at=EXCLUDED.expires_at,recent_at=EXCLUDED.recent_at
+                 RETURNING started_at+make_interval(secs=>$6::float8) AS ends_at`,
+                [
+                    digest(next),
+                    account.id,
+                    actor.familyId,
+                    lifetime / 1000,
+                    operation === 'confirm',
+                    absolute / 1000
+                ]
             );
-            return { token: next, recoveryCodes };
+            return { token: next, endsAt: started.ends_at, recoveryCodes };
         });
         requireValue(
             !result.status,

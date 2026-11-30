@@ -180,6 +180,84 @@ module.exports = async function adminConsole(t, db, env, cli) {
             await expectStatus(get(owner, '/overview'), 200);
         });
 
+        await t.test(
+            'the admin session outlives reloads and restarts until idle, limit, lock or sign-out',
+            async () => {
+                const session = () =>
+                    one(
+                        `SELECT EXTRACT(EPOCH FROM expires_at - now())::int AS idle,
+                        EXTRACT(EPOCH FROM started_at + interval '12 hours' - expires_at)::int AS headroom
+                     FROM admin_sessions WHERE user_id = $1`,
+                        [owner.id]
+                    );
+                const copy = who => {
+                    const browser = client(base);
+                    for (const [name, value] of who.jar) browser.jar.set(name, value);
+                    return browser;
+                };
+                const unlock = async () =>
+                    expectStatus(
+                        post(owner, '/mfa/unlock', { code: await freshCode(owner, factors.owner.secret) }),
+                        204
+                    );
+
+                await expectStatus(post(owner, '/logout'), 204);
+                const cookie = (await unlock()).headers
+                    .getSetCookie()
+                    .find(item => item.startsWith('rt_admin='));
+                // A persistent, host-only cookie that ends with the 12-hour limit.
+                const expires = Date.parse(/Expires=([^;]+)/i.exec(cookie)[1]);
+                assert.ok(Math.abs(expires - (Date.now() + 12 * 3600_000)) < 60_000, cookie);
+                assert.match(cookie, /HttpOnly/i);
+                assert.match(cookie, /SameSite=Strict/i);
+                assert.doesNotMatch(cookie, /Domain=/i);
+                const { idle } = await session();
+                assert.ok(idle > 29 * 60 && idle <= 30 * 60, String(idle));
+
+                // A new tab or a reopened browser sends the same cookies.
+                assert.ok((await json(get(copy(owner), '/state'))).session);
+
+                // Activity extends the idle window, never past the absolute limit.
+                await one(
+                    `UPDATE admin_sessions SET started_at = now() - interval '11 hours 50 minutes',
+                    expires_at = now() + interval '1 minute' WHERE user_id = $1 RETURNING user_id`,
+                    [owner.id]
+                );
+                await expectStatus(get(owner, '/overview'), 200);
+                assert.equal((await session()).headroom, 0);
+                await one(
+                    `UPDATE admin_sessions SET started_at = now() - interval '12 hours',
+                    expires_at = now() - interval '1 second' WHERE user_id = $1 RETURNING user_id`,
+                    [owner.id]
+                );
+                assert.equal((await json(get(owner, '/state'))).session, null);
+
+                // Lock in one tab ends the session for every tab holding the cookie.
+                await unlock();
+                const other = copy(owner);
+                await expectStatus(post(other, '/logout'), 204);
+                assert.equal((await json(get(owner, '/state'))).session, null);
+
+                // Signing out clears the cookie, and replaying it after signing in again stays locked.
+                await unlock();
+                const before = copy(owner);
+                const out = await expectStatus(owner.call('/api/auth/logout', { method: 'POST' }), 204);
+                assert.ok(out.headers.getSetCookie().some(item => /^rt_admin=;/.test(item)));
+                await expectStatus(get(before, '/state'), 401);
+                await expectStatus(
+                    owner.call('/api/auth/login', {
+                        method: 'POST',
+                        body: { identifier: 'Founder', password }
+                    }),
+                    200
+                );
+                owner.jar.set('rt_admin', before.jar.get('rt_admin'));
+                assert.equal((await json(get(owner, '/state'))).session, null);
+                await unlock();
+                await expectStatus(get(owner, '/overview'), 200);
+            }
+        );
+
         await t.test('owners build the team; roles cannot be raised by their holders', async () => {
             await one(
                 "UPDATE admin_sessions SET recent_at = now() - interval '10 minutes' WHERE user_id = $1 RETURNING user_id",

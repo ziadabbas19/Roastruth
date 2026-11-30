@@ -23,6 +23,7 @@ import {
 } from '@/lib/admin-api';
 import { ActionDialog } from './access';
 import { changes } from './audit';
+import { useAdminPaths } from './paths';
 import { useAdmin } from './shell';
 import { Stats, Trend } from './trend';
 import { auditedQuery, EmailState } from './users';
@@ -97,6 +98,7 @@ function Activity({ id }: { id: string }) {
 function Published({ id }: { id: string }) {
     const t = useTranslations('admin');
     const locale = useLocale();
+    const { site } = useAdminPaths();
     const published = useInfiniteQuery({
         queryKey: ['private', 'admin', 'user', id, 'published'],
         initialPageParam: 1,
@@ -120,7 +122,7 @@ function Published({ id }: { id: string }) {
                             <LocalTime value={item.publishedAt} /> ·{' '}
                             <a
                                 className="text-link"
-                                href={`/${locale}/r/${item.slug}`}
+                                href={`${site}/${locale}/r/${item.slug}`}
                                 target="_blank"
                                 rel="noreferrer"
                             >
@@ -148,12 +150,12 @@ function Published({ id }: { id: string }) {
 
 function Reports({ items, empty }: { items: ReportSummary[]; empty: string }) {
     const moderation = useTranslations('moderation');
-    const locale = useLocale();
+    const { base } = useAdminPaths();
     return items.length ? (
         <ul className="admin-list">
             {items.map((report) => (
                 <li key={report.id}>
-                    <Link className="text-link" href={`/${locale}/admin/reports?report=${report.id}`}>
+                    <Link className="text-link" href={`${base}/reports?report=${report.id}`}>
                         {moderation(report.category)}
                     </Link>
                     <span className="badge">{moderation(report.status)}</span>
@@ -171,6 +173,7 @@ export default function AdminUser({ id }: { id: string }) {
     const sessionsT = useTranslations('activeSessions');
     const notify = useTranslations('notifications');
     const locale = useLocale();
+    const { base, site } = useAdminPaths();
     const format = useFormatter();
     const admin = useAdmin();
     const client = useQueryClient();
@@ -205,7 +208,7 @@ export default function AdminUser({ id }: { id: string }) {
 
     return (
         <div className="app-flow admin-user">
-            <Link className="text-link" href={'/' + locale + '/admin/users'}>
+            <Link className="text-link" href={base + '/users'}>
                 <ArrowLeft size={16} className="directional" />
                 {t('users')}
             </Link>
@@ -254,7 +257,7 @@ export default function AdminUser({ id }: { id: string }) {
                             data.profilePublic ? (
                                 <a
                                     className="text-link"
-                                    href={`/${locale}/profile/${data.publicLinkId}`}
+                                    href={`${site}/${locale}/profile/${data.publicLinkId}`}
                                     target="_blank"
                                     rel="noreferrer"
                                     dir="ltr"

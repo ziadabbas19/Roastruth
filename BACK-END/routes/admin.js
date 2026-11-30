@@ -43,7 +43,7 @@ module.exports = function adminRoutes(admin, data, security, media = {}) {
         res.locals.token = security.adminToken(req);
         next();
     });
-    router.use(security.csrf, createLimiter(120, actorKey));
+    router.use(security.adminCsrf, createLimiter(120, actorKey));
 
     const read = (permission, handler) => async (req, res) => {
         const session = await admin.check(res.locals.actor, res.locals.token, permission);
@@ -82,13 +82,13 @@ module.exports = function adminRoutes(admin, data, security, media = {}) {
         res.json({ secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Roastruth` });
     });
     router.post('/mfa/confirm', factor, body(schemas.confirm), async (req, res) => {
-        const { token, recoveryCodes } = await admin.factor(res.locals.actor, req.body, 'confirm');
-        security.setAdmin(res, token);
+        const { token, endsAt, recoveryCodes } = await admin.factor(res.locals.actor, req.body, 'confirm');
+        security.setAdmin(res, token, endsAt);
         res.json({ recoveryCodes });
     });
     router.post('/mfa/unlock', factor, body(schemas.unlock), async (req, res) => {
-        const { token } = await admin.factor(res.locals.actor, req.body, 'unlock');
-        security.setAdmin(res, token);
+        const { token, endsAt } = await admin.factor(res.locals.actor, req.body, 'unlock');
+        security.setAdmin(res, token, endsAt);
         res.sendStatus(204);
     });
     router.post('/mfa/reauth', factor, body(schemas.confirm), async (req, res) => {

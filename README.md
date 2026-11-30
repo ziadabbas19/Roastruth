@@ -101,6 +101,7 @@ Attach `roastruth.com` to the Railway frontend service and serve it over HTTPS. 
 | Backend         | `NODE_ENV`                                 | `production`                                                                                                          |
 | Backend         | `HOST`, `PORT`                             | `::` for Railway private IPv6. Use a consistent port such as `9000`.                                                  |
 | Backend         | `ALLOWED_ORIGINS`                          | `https://roastruth.com`                                                                                               |
+| Both, optional  | `ADMIN_ORIGIN`                             | `https://admin.roastruth.com` serves the admin console on its own host. Unset keeps it at `/{locale}/admin`.          |
 | Backend         | `DATABASE_URL`, `JWT_SECRET`               | Private PostgreSQL URL with TLS, and the existing private session-signing secret.                                     |
 | Backend         | `STORAGE_PROVIDER`                         | `r2`                                                                                                                  |
 | Backend         | `R2_ENDPOINT`, `R2_BUCKET_NAME`            | Account S3 API endpoint and `roastruth-media`.                                                                        |

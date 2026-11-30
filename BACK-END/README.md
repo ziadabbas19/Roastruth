@@ -125,6 +125,12 @@ Attach `roastruth.com` to the Railway frontend and enter the custom-domain DNS t
 
 When Turnstile is enabled, use a Managed widget for `roastruth.com`. The server checks the declared form action, hostname, challenge age and single use. Local tests mock Siteverify. [Cloudflare server-side validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
 
+#### Admin host
+
+Setting `ADMIN_ORIGIN=https://admin.roastruth.com` on both services serves the admin console from the same frontend service on that host. Paths are `/{locale}` and `/{locale}/users` and so on, and sign-in is at `/{locale}/login`. The host serves only the console, sign-in and the APIs they call, and it is never indexed. It also offers no service worker or install manifest. On the main host, `/{locale}/admin` and `/api/admin/*` answer 404. The backend adds the admin origin to the allowed origins and accepts admin writes only from it. Sessions on the two hosts are separate because the cookies are host-only. The unlocked console stays open for 30 idle minutes, up to 12 hours. Lock and sign-out end it. Sensitive actions still need a password and code from the last 5 minutes.
+
+Attach the host to the Railway frontend as a custom domain. In Cloudflare, add the CNAME that Railway gives, proxied, plus any verification TXT record. Extend the ingress-proof rule and, when Turnstile is on, the widget's hostnames to the admin host. To roll back, remove `ADMIN_ORIGIN` from both services and redeploy. The console then returns to `/{locale}/admin`.
+
 Generate the VAPID pair in a private environment with the command below and put the values in the backend secret store. Keep the private key out of terminal recordings and shared logs. Keep the key pair across releases. Browsers must re-subscribe after a rotation. iOS browser push requires adding Roastruth to the Home Screen and granting permission there. [WebKit push requirements](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
 
 ```sh

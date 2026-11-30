@@ -11,6 +11,7 @@ import type { ReportStatus } from '@/lib/api';
 import { getAdminReport, getReports, runReportAction, type ReportAction } from '@/lib/admin-api';
 import { LocalTime } from '@/components/local-time';
 import { ActionDialog } from './access';
+import { useAdminPaths } from './paths';
 
 type Decision = Extract<ReportAction, { kind: 'decision' }>['decision'] | 'restore';
 
@@ -19,6 +20,7 @@ function ReportDetail({ id, onDecided }: { id: string; onDecided: () => void }) 
     const moderation = useTranslations('moderation');
     const common = useTranslations('common');
     const locale = useLocale();
+    const { base, site } = useAdminPaths();
     const client = useQueryClient();
     const [note, setNote] = useState('');
     const [decision, setDecision] = useState<Decision>();
@@ -65,7 +67,7 @@ function ReportDetail({ id, onDecided }: { id: string; onDecided: () => void }) 
                     <>
                         <dt>{t('contentOwner')}</dt>
                         <dd>
-                            <Link className="text-link" href={`/${locale}/admin/users/${data.ownerId}`}>
+                            <Link className="text-link" href={`${base}/users/${data.ownerId}`}>
                                 <bdi>{data.owner}</bdi>
                             </Link>
                         </dd>
@@ -81,7 +83,7 @@ function ReportDetail({ id, onDecided }: { id: string; onDecided: () => void }) 
                             {data.slug && (
                                 <Link
                                     className="text-link"
-                                    href={`/${locale}/r/${data.slug}`}
+                                    href={`${site}/${locale}/r/${data.slug}`}
                                     target="_blank"
                                 >
                                     <ExternalLink size={14} />

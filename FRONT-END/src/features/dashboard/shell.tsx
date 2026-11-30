@@ -28,12 +28,14 @@ import { Appearance, LanguageLink } from '@/components/preferences';
 import { Failure, Loading } from '@/components/feedback';
 import { getAccess, httpStatus, listenForSessionChanges, signOut } from '@/lib/api';
 import { profileQuery, unreadQuery } from '@/lib/queries';
+import { useAdminPaths } from '@/features/admin/paths';
 
 export default function PrivateShell({ children }: { children: React.ReactNode }) {
     const base = '/' + useLocale();
     const t = useTranslations('nav');
     const labels = useTranslations('dashboard');
     const path = usePathname();
+    const adminEntry = useAdminPaths().entry;
     const [leaving, setLeaving] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const account = useQuery(profileQuery);
@@ -114,7 +116,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                 <nav aria-label={t('menu')}>
                     {nav}
                     {access.data?.canModerate && (
-                        <Link className="app-nav-link" href={base + '/admin'} prefetch={false}>
+                        <Link className="app-nav-link" href={adminEntry} prefetch={false}>
                             <ShieldCheck size={20} aria-hidden="true" />
                             <span className="app-nav-label">{t('admin')}</span>
                         </Link>
@@ -162,7 +164,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                             <Link href={base + '/app/profile'}>{t('myProfile')}</Link>
                             <Link href={base + '/app/settings'}>{t('settings')}</Link>
                             {access.data?.canModerate && (
-                                <Link className="mobile-moderation" href={base + '/admin'} prefetch={false}>
+                                <Link className="mobile-moderation" href={adminEntry} prefetch={false}>
                                     {t('admin')}
                                 </Link>
                             )}

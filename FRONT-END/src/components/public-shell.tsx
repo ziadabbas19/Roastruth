@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Brand } from './brand';
 import { InstallButton } from './install-button';
 import { Appearance, LanguageLink } from './preferences';
+import { useSite } from './providers';
 
 export function PublicHeader() {
     const locale = useLocale();
@@ -16,6 +17,19 @@ export function PublicHeader() {
     const onHome = usePathname() === '/' + locale;
     const [open, setOpen] = useState(false);
     const trigger = useRef<HTMLButtonElement>(null);
+    // The admin host only signs staff in; the site's pages live on the main host.
+    if (useSite().adminHost)
+        return (
+            <header className="public-header">
+                <div className="container header-inner">
+                    <Brand href={'/' + locale} label={t('logo')} variant="navbar" />
+                    <nav aria-label={t('menu')} className="public-nav">
+                        <Appearance />
+                        <LanguageLink compact />
+                    </nav>
+                </div>
+            </header>
+        );
     return (
         <header className="public-header">
             <div
@@ -91,6 +105,7 @@ export function PublicFooter() {
     const locale = useLocale();
     const t = useTranslations('nav');
     const info = useTranslations('info');
+    if (useSite().adminHost) return null;
     return (
         <footer className="public-footer">
             <div className="container footer-inner">

@@ -12,7 +12,7 @@ import ar from '@/i18n/ar.json';
 import { isLocale } from '@/i18n/locales';
 import Providers from '@/components/providers';
 import { brandIcons } from '@/lib/brand-assets';
-import { publicOrigin } from '@/lib/site';
+import { adminOrigin, markedForAdminHost, publicOrigin } from '@/lib/site';
 
 export async function generateMetadata({
     params
@@ -29,7 +29,7 @@ export async function generateMetadata({
             icon: { url: brandIcons.favicon, type: 'image/svg+xml', sizes: 'any' },
             apple: { url: brandIcons.apple, type: 'image/png', sizes: '180x180' }
         },
-        manifest: '/manifest.webmanifest',
+        manifest: markedForAdminHost(await headers()) ? undefined : '/manifest.webmanifest',
         openGraph: {
             title: 'Roastruth',
             description: t.home.intro,
@@ -56,7 +56,13 @@ export default async function LocaleLayout({
     const { locale } = await params;
     if (!isLocale(locale)) notFound();
     const messages = locale === 'ar' ? ar : en;
-    const nonce = (await headers()).get('x-roastruth-nonce') || '';
+    const request = await headers();
+    const nonce = request.get('x-roastruth-nonce') || '';
+    const site = {
+        origin: publicOrigin(),
+        admin: adminOrigin() || '',
+        adminHost: markedForAdminHost(request)
+    };
     return (
         <html
             lang={locale}
@@ -69,7 +75,7 @@ export default async function LocaleLayout({
                 <a className="skip-link" href="#main">
                     {messages.nav.skip}
                 </a>
-                <Providers locale={locale} messages={messages} nonce={nonce} origin={publicOrigin()}>
+                <Providers locale={locale} messages={messages} nonce={nonce} site={site}>
                     {children}
                 </Providers>
             </body>

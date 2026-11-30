@@ -28,12 +28,18 @@ const config: NextConfig = {
                     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }
                 ]
             },
-            ...['app/:path*', 'duo/:path*', 'people/:path*', 'card/:path*', 'login', 'register'].map(
-                (path) => ({
-                    source: '/:locale/' + path,
-                    headers: privateHeaders
-                })
-            ),
+            ...[
+                'app/:path*',
+                'admin/:path*',
+                'duo/:path*',
+                'people/:path*',
+                'card/:path*',
+                'login',
+                'register'
+            ].map((path) => ({
+                source: '/:locale/' + path,
+                headers: privateHeaders
+            })),
             // Q&A images set their own revalidating cache headers.
             ...['profile/:path*', 'reply/:id', 'r/:slug'].map((path) => ({
                 source: '/:locale/' + path,

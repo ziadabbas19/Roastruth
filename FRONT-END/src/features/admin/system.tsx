@@ -71,7 +71,7 @@ export default function AdminSystem() {
             <section className="panel admin-section">
                 <h2>{t('delivery')}</h2>
                 <div className="admin-table-wrap">
-                    <table className="admin-table">
+                    <table className="admin-table admin-cards">
                         <thead>
                             <tr>
                                 <th scope="col">{t('channel')}</th>
@@ -91,14 +91,14 @@ export default function AdminSystem() {
                                             <span className="badge">{t('notConfigured')}</span>
                                         )}
                                     </td>
-                                    <td>
+                                    <td data-label={t('failed24h')}>
                                         {row.failed24h > 0 && <AlertTriangle size={14} aria-hidden="true" />}{' '}
                                         {format.number(row.failed24h)}
                                     </td>
-                                    <td>{format.number(row.failed7d)}</td>
-                                    <td>{format.number(row.pending)}</td>
-                                    <td>{format.number(row.expired)}</td>
-                                    <td>
+                                    <td data-label={t('failed7d')}>{format.number(row.failed7d)}</td>
+                                    <td data-label={t('queued')}>{format.number(row.pending)}</td>
+                                    <td data-label={t('expired')}>{format.number(row.expired)}</td>
+                                    <td data-label={t('oldestQueued')}>
                                         {row.oldestPending ? <LocalTime value={row.oldestPending} /> : '—'}
                                     </td>
                                 </tr>

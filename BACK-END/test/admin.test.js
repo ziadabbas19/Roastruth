@@ -28,3 +28,60 @@ test('only owners export; only owners and admins see full emails', () => {
     assert.equal(maskEmail('target@admin.example.test'), 't***@a***.test');
     assert.equal(maskEmail(null), null);
 });
+
+const createApp = require('../app');
+const authConfig = require('../config/auth');
+const { once } = require('node:events');
+
+const env = {
+    JWT_SECRET: Buffer.alloc(32, 7).toString('base64url'),
+    NODE_ENV: 'production',
+    ALLOWED_ORIGINS: 'https://example.test'
+};
+
+test('the admin origin must be an exact HTTPS origin in production', () => {
+    assert.equal(authConfig(env).adminOrigin, null);
+    const config = authConfig({ ...env, ADMIN_ORIGIN: 'https://admin.example.test' });
+    assert.equal(config.adminOrigin, 'https://admin.example.test');
+    assert.ok(config.origins.has('https://admin.example.test') && config.origins.has('https://example.test'));
+    for (const value of [
+        'http://admin.example.test',
+        'https://admin.example.test/',
+        'https://admin.example.test/x'
+    ])
+        assert.throws(() => authConfig({ ...env, ADMIN_ORIGIN: value }), /Invalid allowed origin/);
+});
+
+test('with an admin host, admin writes come from it and sign-out clears the admin cookie', async t => {
+    const actor = { userId: 'staff', familyId: 'family' };
+    const auth = {
+        activeSession: async () => actor,
+        authenticate: async () => 'staff',
+        logout: async () => 1
+    };
+    const admin = { security: { who: async () => ({ role: 'owner' }), logout: async () => {} }, data: {} };
+    const config = authConfig({ ...env, ADMIN_ORIGIN: 'https://admin.example.test' });
+    const server = createApp({ messaging: {}, auth, config, admin }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const post = (path, origin) =>
+        fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+            method: 'POST',
+            headers: {
+                'X-Roastruth-Request': '1',
+                cookie: '__Host-rt_access=token',
+                ...(origin && { Origin: origin })
+            }
+        });
+    assert.equal((await post('/api/admin/logout')).status, 403);
+    assert.equal((await post('/api/admin/logout', 'https://example.test')).status, 403);
+    const locked = await post('/api/admin/logout', 'https://admin.example.test');
+    assert.equal(locked.status, 204);
+    const cleared = response => response.headers.getSetCookie().some(item => /^__Host-rt_admin=;/.test(item));
+    assert.ok(cleared(locked));
+    // Signing in and out on the admin host uses the shared auth routes.
+    const out = await post('/api/auth/logout', 'https://admin.example.test');
+    assert.equal(out.status, 204);
+    assert.ok(cleared(out));
+    assert.ok(out.headers.getSetCookie().every(item => !/Domain=/i.test(item)));
+});

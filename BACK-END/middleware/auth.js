@@ -16,6 +16,16 @@ module.exports = function authMiddleware(auth, config) {
         return values.length === 1 ? values[0].slice(name.length + 1) : undefined;
     }
 
+    const safe = req => ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    function csrf(req, res, next) {
+        if (safe(req)) return next();
+        const origin = req.get('origin');
+        if (req.get('X-Roastruth-Request') !== '1' || (origin !== undefined && !config.origins.has(origin))) {
+            return res.status(403).json({ error: 'Request origin or CSRF header rejected.' });
+        }
+        next();
+    }
+
     return {
         user: req => auth.authenticate(read(req, access)),
         getGuest: req => read(req, prefix + 'rt_duo'),
@@ -33,16 +43,12 @@ module.exports = function authMiddleware(auth, config) {
             res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
             next();
         },
-        csrf(req, res, next) {
-            if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-            const origin = req.get('origin');
-            if (
-                req.get('X-Roastruth-Request') !== '1' ||
-                (origin !== undefined && !config.origins.has(origin))
-            ) {
+        csrf,
+        /** With a separate admin host, admin writes must come from that host. */
+        adminCsrf(req, res, next) {
+            if (config.adminOrigin && !safe(req) && req.get('origin') !== config.adminOrigin)
                 return res.status(403).json({ error: 'Request origin or CSRF header rejected.' });
-            }
-            next();
+            csrf(req, res, next);
         },
         async required(req, res, next) {
             const userId = await auth.authenticate(read(req, access));
@@ -63,8 +69,8 @@ module.exports = function authMiddleware(auth, config) {
         /** True when the browser holds any sign-in cookie, so an expired token can be refreshed. */
         hasSession: req => Boolean(read(req, access) || read(req, refresh)),
         adminToken: req => read(req, adminCookie),
-        // The server enforces the admin session lifetime; the cookie ends with the browser session.
-        setAdmin: (res, token) => res.cookie(adminCookie, token, cookie),
+        // The cookie outlives browser restarts; the server enforces the idle and absolute limits.
+        setAdmin: (res, token, expires) => res.cookie(adminCookie, token, { ...cookie, expires }),
         clearAdmin: res => res.clearCookie(adminCookie, cookie),
         getRefresh: req => read(req, refresh),
         setCookies(res, session) {
@@ -76,6 +82,7 @@ module.exports = function authMiddleware(auth, config) {
             res.clearCookie(access, cookie);
             res.clearCookie(refresh, cookie);
             res.clearCookie(binding, cookie);
+            res.clearCookie(adminCookie, cookie);
         }
     };
 };

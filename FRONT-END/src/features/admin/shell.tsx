@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useEffect } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Activity,
     ArrowLeft,
     BookOpen,
+    Ellipsis,
     Flag,
     LayoutDashboard,
     Lock,
@@ -28,6 +29,7 @@ import {
     type Permission
 } from '@/lib/admin-api';
 import { adminStateKey, Enroll, Unlock } from './access';
+import { useAdminPaths } from './paths';
 
 const AdminContext = createContext<AdminState | null>(null);
 /** The signed-in staff member. Only rendered inside an unlocked console. */
@@ -46,9 +48,51 @@ const sections = [
     ['/system', 'system', Activity, 'system.read']
 ] as const;
 
+/** Bottom-bar overflow on phones. Closes on navigation (remounted per path), outside taps and Escape. */
+function MoreMenu({
+    label,
+    current,
+    children
+}: {
+    label: string;
+    current: boolean;
+    children: React.ReactNode;
+}) {
+    const menu = useRef<HTMLDetailsElement>(null);
+    useEffect(() => {
+        const details = menu.current!;
+        const outside = (event: PointerEvent) => {
+            if (!details.contains(event.target as Node)) details.open = false;
+        };
+        const escape = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || !details.open) return;
+            details.open = false;
+            details.querySelector('summary')?.focus();
+        };
+        document.addEventListener('pointerdown', outside);
+        details.addEventListener('keydown', escape);
+        return () => {
+            document.removeEventListener('pointerdown', outside);
+            details.removeEventListener('keydown', escape);
+        };
+    }, []);
+    return (
+        <details className="admin-more" ref={menu}>
+            <summary className="app-nav-link" data-current={current || undefined}>
+                <Ellipsis size={20} aria-hidden="true" />
+                <span className="app-nav-label">{label}</span>
+            </summary>
+            <div className="admin-more-menu">{children}</div>
+        </details>
+    );
+}
+
+/** Bottom-bar names, where a slot is about 60px wide on a 360px phone. */
+const shortLabels = { users: 'usersShort', library: 'libraryShort' } as const;
+
 export default function AdminShell({ children }: { children: React.ReactNode }) {
     const locale = useLocale();
-    const base = '/' + locale + '/admin';
+    const { base, site } = useAdminPaths();
     const t = useTranslations('admin');
     const path = usePathname();
     const client = useQueryClient();
@@ -87,61 +131,88 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         );
     if (!state.data.enrolled) return gate(<Enroll />);
     if (!state.data.session) return gate(<Unlock />);
-    const nav = sections
+    const links = sections
         .filter(([, , , permission]) => state.data.permissions.includes(permission))
         .map(([suffix, label, Icon]) => {
             const href = base + suffix;
-            return (
+            const current = path === href || Boolean(suffix && path.startsWith(href + '/'));
+            // The bottom bar has room for short names only.
+            const link = (short = false) => (
                 <Link
                     key={href}
                     href={href}
                     className="app-nav-link"
-                    aria-current={path === href ? 'page' : undefined}
+                    aria-current={current ? 'page' : undefined}
                 >
                     <Icon size={20} aria-hidden="true" />
-                    <span className="app-nav-label">{t(label)}</span>
+                    <span className="app-nav-label">
+                        {t(
+                            short && label in shortLabels
+                                ? shortLabels[label as keyof typeof shortLabels]
+                                : label
+                        )}
+                    </span>
                 </Link>
             );
+            return { current, link };
         });
+    // Phones show four sections; the rest, the account and the way back sit behind "More".
+    const extra = links.slice(4);
+    const role = (
+        <span className="admin-role">
+            <bdi>{state.data.username}</bdi> · {t('role.' + state.data.role)}
+        </span>
+    );
+    const back = (
+        <Link className="button secondary small admin-back" href={site + '/' + locale + '/app'}>
+            <ArrowLeft size={16} className="directional" />
+            {t('backToApp')}
+        </Link>
+    );
     return (
         <AdminContext.Provider value={state.data}>
             <div className="workspace admin-workspace" data-sidebar="expanded">
                 <aside className="app-sidebar">
                     <Brand href={base} label={t('title')} variant="navbar" />
-                    <nav aria-label={t('title')}>{nav}</nav>
+                    <nav aria-label={t('title')}>{links.map(({ link }) => link())}</nav>
                     <div className="sidebar-footer">
                         <Appearance />
                         <LanguageLink compact />
                     </div>
                 </aside>
                 <div className="workspace-main">
-                    <header className="app-header">
+                    <header className="app-header admin-header">
                         <div className="mobile-brand">
                             <Brand href={base} label={t('title')} variant="navbar" />
                         </div>
-                        <span className="admin-role">
-                            <bdi>{state.data.username}</bdi> · {t('role.' + state.data.role)}
-                        </span>
-                        <Link className="button secondary small" href={'/' + locale + '/app'}>
-                            <ArrowLeft size={16} className="directional" />
-                            {t('backToApp')}
-                        </Link>
+                        {role}
+                        {back}
+                        <div className="mobile-tools">
+                            <Appearance />
+                            <LanguageLink compact />
+                        </div>
                         <button
                             type="button"
-                            className="button secondary small"
+                            className="button secondary small admin-lock"
+                            aria-label={t('lock')}
                             disabled={lock.isPending}
                             onClick={() => lock.mutate()}
                         >
-                            <Lock size={16} />
-                            {t('lock')}
+                            <Lock size={16} aria-hidden="true" />
+                            <span className="admin-lock-label">{t('lock')}</span>
                         </button>
                     </header>
                     <main className="app-content" id="main">
                         {children}
                     </main>
                 </div>
-                <nav className="mobile-nav" aria-label={t('title')}>
-                    {nav}
+                <nav className="mobile-nav admin-mobile-nav" aria-label={t('title')}>
+                    {links.slice(0, 4).map(({ link }) => link(true))}
+                    <MoreMenu key={path} label={t('moreMenu')} current={extra.some(({ current }) => current)}>
+                        {extra.map(({ link }) => link())}
+                        {role}
+                        {back}
+                    </MoreMenu>
                 </nav>
             </div>
         </AdminContext.Provider>

@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Failure, Loading } from '@/components/feedback';
 import { changeRole, getTeam, grantRole, removeRole, type Role, type TeamMember } from '@/lib/admin-api';
 import { LocalTime } from '@/components/local-time';
 import { dateOnlyStyle } from '@/lib/date-time';
 import { ActionDialog, adminStateKey } from './access';
+import { useAdminPaths } from './paths';
 import { useAdmin } from './shell';
 
 const roles: Role[] = ['owner', 'admin', 'moderator'];
@@ -21,7 +22,7 @@ type Change =
 
 export default function AdminTeam() {
     const t = useTranslations('admin');
-    const locale = useLocale();
+    const { base } = useAdminPaths();
     const admin = useAdmin();
     const client = useQueryClient();
     const [username, setUsername] = useState('');
@@ -85,7 +86,7 @@ export default function AdminTeam() {
                 <Failure error={team.error} retry={() => void team.refetch()} />
             ) : (
                 <div className="panel admin-table-wrap">
-                    <table className="admin-table">
+                    <table className="admin-table admin-cards">
                         <thead>
                             <tr>
                                 <th scope="col">{t('username')}</th>
@@ -104,12 +105,12 @@ export default function AdminTeam() {
                                         <td>
                                             <Link
                                                 className="text-link"
-                                                href={`/${locale}/admin/users/${member.userId}`}
+                                                href={`${base}/users/${member.userId}`}
                                             >
                                                 <bdi>{member.username}</bdi>
                                             </Link>
                                         </td>
-                                        <td>
+                                        <td data-label={t('roleLabel')}>
                                             {editable ? (
                                                 <select
                                                     aria-label={t('roleFor', { username: member.username })}
@@ -136,8 +137,10 @@ export default function AdminTeam() {
                                                 t('role.' + member.role)
                                             )}
                                         </td>
-                                        <td>{t(member.mfaEnrolled ? 'enrolled' : 'notEnrolled')}</td>
-                                        <td>
+                                        <td data-label={t('twoStep')}>
+                                            {t(member.mfaEnrolled ? 'enrolled' : 'notEnrolled')}
+                                        </td>
+                                        <td data-label={t('granted')}>
                                             <LocalTime value={member.grantedAt} style={dateOnlyStyle} />
                                             {member.grantedBy && (
                                                 <>
@@ -147,7 +150,7 @@ export default function AdminTeam() {
                                             )}
                                         </td>
                                         {manage && (
-                                            <td>
+                                            <td data-label={t('actions')}>
                                                 {editable && (
                                                     <button
                                                         type="button"

@@ -32,7 +32,7 @@ module.exports = function turnstile(db, config, secret, request = fetch) {
             const age = Date.now() - Date.parse(challenge_ts);
             if (
                 !success ||
-                hostname !== config.hostname ||
+                !config.hostnames.has(hostname) ||
                 verifiedAction !== action ||
                 !(age >= -30000 && age <= 300000)
             )

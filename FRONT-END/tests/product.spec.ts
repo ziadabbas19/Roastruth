@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { createHmac } from 'node:crypto';
+import { adminOrigin, enroll, signIn, staffFixture } from './staff';
 
 const password = 'Test-only long password 7!';
 
@@ -232,39 +232,18 @@ test('a real anonymous message can be received, archived, restored and deleted',
     }
 });
 
-/** RFC 6238 code for a base32 secret, as an authenticator app computes it. */
-function authenticatorCode(secret: string) {
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-    const bits = [...secret].map((char) => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
-    const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
-    const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-    const hmac = createHmac('sha1', key).update(counter).digest();
-    return String((hmac.readUInt32BE(hmac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
-}
-
 async function reviewReport(browser: Browser) {
-    const fixture = JSON.parse(await readFile('build/playwright/moderator.json', 'utf8')) as {
-        username: string;
-        password: string;
-    };
+    const fixture = await staffFixture('moderator');
     const page = await browser.newPage();
     try {
         await page.goto('/en/login');
-        await page.getByRole('textbox', { name: 'Username or email' }).fill(fixture.username);
-        await page.getByLabel('Password', { exact: true }).fill(fixture.password);
-        await page.getByRole('button', { name: 'Sign in' }).click();
+        await signIn(page, fixture);
         await expect(page.getByRole('heading', { name: /ModeratorFixture/ })).toBeVisible();
+        // The app links to the admin host, which keeps its own host-only sign-in.
         await page.getByRole('link', { name: 'Admin' }).first().click();
-        await expect(page.getByRole('heading', { name: 'Set up two-step verification' })).toBeVisible();
-        await page.getByLabel('Password', { exact: true }).fill(fixture.password);
-        await page.getByRole('button', { name: 'Continue' }).click();
-        const secret = (await page.locator('.factor-secret').innerText()).replace(/\s/g, '');
-        await page.getByLabel('6-digit code').fill(authenticatorCode(secret));
-        await page.getByRole('button', { name: 'Verify and continue' }).click();
-        await expect(page.locator('.recovery-codes li')).toHaveCount(10);
-        await page.getByRole('button', { name: 'I saved them' }).click();
-        await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+        await expect(page).toHaveURL(adminOrigin + '/en/login');
+        await signIn(page, fixture);
+        await enroll(page, fixture);
         await expect(page.locator('.admin-trend')).toHaveCount(8);
         await expect(page.locator('.app-sidebar').getByRole('link', { name: 'Team' })).toHaveCount(0);
         await page.locator('.app-sidebar').getByRole('link', { name: 'Users' }).click();
@@ -290,7 +269,7 @@ async function reviewReport(browser: Browser) {
         await expect(page.getByText('No reports match this status.')).toBeVisible();
         await page.getByLabel('Report status').selectOption('reviewed');
         await expect(page.getByRole('button', { name: 'View report' })).toBeVisible();
-        expect((await page.request.get('/api/admin/team')).status()).toBe(404);
+        expect((await page.request.get(adminOrigin + '/api/admin/team')).status()).toBe(404);
     } finally {
         await page.close();
     }

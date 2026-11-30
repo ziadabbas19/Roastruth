@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, Search } from 'lucide-react';
 import { Failure, Loading } from '@/components/feedback';
@@ -10,6 +10,7 @@ import { exportUsers, getUsers, type EmailStatus, type UserFilters } from '@/lib
 import { LocalTime } from '@/components/local-time';
 import { dateOnlyStyle } from '@/lib/date-time';
 import { ActionDialog } from './access';
+import { useAdminPaths } from './paths';
 import { useAdmin } from './shell';
 
 /** Email views are audited, so lists aren't refetched just because the window regained focus. */
@@ -44,7 +45,7 @@ function download(blob: Blob, name: string) {
 export default function AdminUsers() {
     const t = useTranslations('admin');
     const admin = useAdmin();
-    const base = '/' + useLocale() + '/admin/users/';
+    const base = useAdminPaths().base + '/users/';
     const [search, setSearch] = useState('');
     const [exporting, setExporting] = useState(false);
     const [filters, setFilters] = useState<UserFilters>({

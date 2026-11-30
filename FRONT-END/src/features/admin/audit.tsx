@@ -83,7 +83,7 @@ export default function AdminAudit() {
                 <Failure error={audit.error} retry={() => void audit.refetch()} />
             ) : entries.length ? (
                 <div className="panel admin-table-wrap">
-                    <table className="admin-table">
+                    <table className="admin-table admin-cards">
                         <thead>
                             <tr>
                                 <th scope="col">{t('time')}</th>
@@ -100,10 +100,10 @@ export default function AdminAudit() {
                                     <td>
                                         <LocalTime value={entry.createdAt} />
                                     </td>
-                                    <td>
+                                    <td data-label={t('actor')}>
                                         <bdi>{entry.actor ?? t('systemActor')}</bdi>
                                     </td>
-                                    <td>
+                                    <td data-label={t('actionFilter')}>
                                         <code dir="ltr">{entry.action}</code>
                                         {(entry.before || entry.after) && (
                                             <small dir="ltr" className="admin-change">
@@ -111,11 +111,13 @@ export default function AdminAudit() {
                                             </small>
                                         )}
                                     </td>
-                                    <td>
+                                    <td data-label={t('target')}>
                                         <code dir="ltr">{entry.target ?? '—'}</code>
                                     </td>
-                                    <td dir="auto">{entry.reason ?? '—'}</td>
-                                    <td>
+                                    <td data-label={t('reason')} dir="auto">
+                                        {entry.reason ?? '—'}
+                                    </td>
+                                    <td data-label={t('outcome')}>
                                         <span className={'badge ' + entry.outcome}>
                                             {t('outcomes.' + entry.outcome)}
                                         </span>

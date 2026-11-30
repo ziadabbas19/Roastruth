@@ -12,6 +12,8 @@ export default function robots(): MetadataRoute.Robots {
                 '/ar/duo/',
                 '/en/app',
                 '/ar/app',
+                '/en/admin',
+                '/ar/admin',
                 '/en/login',
                 '/ar/login',
                 '/en/register',

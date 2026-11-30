@@ -45,6 +45,12 @@ module.exports = function integrations(env, production) {
               hostname: env.TURNSTILE_HOSTNAME || origin.hostname
           }
         : null;
+    // Sign-in on the admin host can show the same challenge.
+    if (turnstile)
+        turnstile.hostnames = new Set([
+            turnstile.hostname,
+            env.ADMIN_ORIGIN && new URL(env.ADMIN_ORIGIN).hostname
+        ]);
     if (
         turnstile &&
         (!turnstile.key ||

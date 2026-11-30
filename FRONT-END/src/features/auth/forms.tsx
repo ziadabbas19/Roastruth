@@ -10,6 +10,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQuery } from '@tanstack/react-query';
 import { Failure } from '@/components/feedback';
+import { useSite } from '@/components/providers';
 import { Challenge } from '@/components/challenge';
 import { PasswordInput, validNewPassword } from '@/components/password-input';
 import { authOptions } from '@/lib/account-api';
@@ -86,6 +87,7 @@ function Shell({ children, signup }: { children: React.ReactNode; signup: boolea
     const t = useTranslations('auth');
     const locale = useLocale();
     const target = useReturnPath(locale);
+    const { adminHost } = useSite();
     return (
         <div className="container centered">
             <section className="content-panel auth-panel">
@@ -95,17 +97,19 @@ function Shell({ children, signup }: { children: React.ReactNode; signup: boolea
                 <h1>{t(signup ? 'registerTitle' : 'loginTitle')}</h1>
                 <p>{t(signup ? 'registerIntro' : 'loginIntro')}</p>
                 {children}
-                <p className="form-footer">
-                    {t(signup ? 'hasAccount' : 'noAccount')}{' '}
-                    <Link
-                        href={
-                            `/${locale}/${signup ? 'login' : 'register'}` +
-                            (target ? '?next=' + encodeURIComponent(target) : '')
-                        }
-                    >
-                        {t(signup ? 'login' : 'register')}
-                    </Link>
-                </p>
+                {!adminHost && (
+                    <p className="form-footer">
+                        {t(signup ? 'hasAccount' : 'noAccount')}{' '}
+                        <Link
+                            href={
+                                `/${locale}/${signup ? 'login' : 'register'}` +
+                                (target ? '?next=' + encodeURIComponent(target) : '')
+                            }
+                        >
+                            {t(signup ? 'login' : 'register')}
+                        </Link>
+                    </p>
+                )}
             </section>
         </div>
     );
@@ -265,7 +269,9 @@ export function LoginForm() {
     const [challenge, setChallenge] = useState<string>();
     const [attempt, setAttempt] = useState(0);
     const locale = useLocale();
-    const target = useReturnPath(locale);
+    const { adminHost } = useSite();
+    // On the admin host, signing in leads to the console.
+    const home = useReturnPath(locale) || '/' + locale + (adminHost ? '' : '/app');
     const [feedback, setFeedback] = useState<string>();
     const {
         register,
@@ -277,14 +283,13 @@ export function LoginForm() {
     });
     const existing = useQuery({ ...profileQuery, enabled: !oauth && !targetEmail && !query.has('reset') });
     useEffect(() => {
-        if (existing.data && !oauth && !targetEmail && !query.has('reset'))
-            window.location.replace(target || `/${locale}/app`);
-    }, [existing.data, locale, oauth, query, target, targetEmail]);
+        if (existing.data && !oauth && !targetEmail && !query.has('reset')) window.location.replace(home);
+    }, [existing.data, home, oauth, query, targetEmail]);
     async function submit({ identifier, password }: z.output<typeof login>) {
         setFeedback(undefined);
         try {
             await signIn({ identifier, password }, locale, challenge);
-            window.location.replace(target || `/${locale}/app`);
+            window.location.replace(home);
         } catch (error) {
             if (apiCode(error) === 'challenge') {
                 setShowChallenge(true);
@@ -312,7 +317,7 @@ export function LoginForm() {
                         if (targetEmail === 'otp')
                             void clearBrowserPush().finally(() => {
                                 announceSessionChange();
-                                window.location.replace(target || '/' + locale + '/app');
+                                window.location.replace(home);
                             });
                         else {
                             announceSessionChange('signed-out');
@@ -376,7 +381,7 @@ export function LoginForm() {
                     </Link>
                 </div>
             )}
-            <ProviderButtons />
+            {!adminHost && <ProviderButtons />}
         </Shell>
     );
 }

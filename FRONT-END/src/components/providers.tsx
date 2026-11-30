@@ -9,9 +9,18 @@ import { retryQuery } from '@/lib/queries';
 import { listenForSessionChanges } from '@/lib/api';
 
 const Toaster = dynamic(() => import('sonner').then((module) => module.Toaster), { ssr: false });
-const PublicOrigin = createContext('');
+export interface Site {
+    /** Origin of the main site. */
+    origin: string;
+    /** Origin of the separate admin host, or empty when the console lives at /{locale}/admin. */
+    admin: string;
+    /** True on the admin host. */
+    adminHost: boolean;
+}
+const SiteContext = createContext<Site>({ origin: '', admin: '', adminHost: false });
 
-export const usePublicOrigin = () => useContext(PublicOrigin);
+export const useSite = () => useContext(SiteContext);
+export const usePublicOrigin = () => useSite().origin;
 
 function ThemeDetails() {
     const { resolvedTheme } = useTheme();
@@ -36,13 +45,13 @@ export default function Providers({
     locale,
     messages,
     nonce,
-    origin
+    site
 }: {
     children: ReactNode;
     locale: string;
     messages: React.ComponentProps<typeof NextIntlClientProvider>['messages'];
     nonce: string;
-    origin: string;
+    site: Site;
 }) {
     const [client] = useState(
         () =>
@@ -67,11 +76,12 @@ export default function Providers({
         [client]
     );
     useEffect(() => {
-        if (!('serviceWorker' in navigator)) return;
+        // The admin host is not the installable app and serves no service worker.
+        if (site.adminHost || !('serviceWorker' in navigator)) return;
         void navigator.serviceWorker
             .register('/sw.js', { scope: '/', updateViaCache: 'none' })
             .catch(() => {});
-    }, []);
+    }, [site.adminHost]);
     /* A fixed zone keeps next-intl's server and browser output identical. Dates and
        times shown to people go through LocalTime, which uses the device zone. */
     return (
@@ -86,7 +96,7 @@ export default function Providers({
                 disableTransitionOnChange
             >
                 <QueryClientProvider client={client}>
-                    <PublicOrigin.Provider value={origin}>{children}</PublicOrigin.Provider>
+                    <SiteContext.Provider value={site}>{children}</SiteContext.Provider>
                     <ThemeDetails />
                 </QueryClientProvider>
             </ThemeProvider>
