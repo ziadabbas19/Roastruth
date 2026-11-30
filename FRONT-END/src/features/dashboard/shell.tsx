@@ -114,13 +114,9 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                 <nav aria-label={t('menu')}>
                     {nav}
                     {access.data?.canModerate && (
-                        <Link
-                            className="app-nav-link"
-                            href={base + '/app/moderation'}
-                            aria-current={path === base + '/app/moderation' ? 'page' : undefined}
-                        >
+                        <Link className="app-nav-link" href={base + '/admin'} prefetch={false}>
                             <ShieldCheck size={20} aria-hidden="true" />
-                            <span className="app-nav-label">{t('moderation')}</span>
+                            <span className="app-nav-label">{t('admin')}</span>
                         </Link>
                     )}
                 </nav>
@@ -166,8 +162,8 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                             <Link href={base + '/app/profile'}>{t('myProfile')}</Link>
                             <Link href={base + '/app/settings'}>{t('settings')}</Link>
                             {access.data?.canModerate && (
-                                <Link className="mobile-moderation" href={base + '/app/moderation'}>
-                                    {t('moderation')}
+                                <Link className="mobile-moderation" href={base + '/admin'} prefetch={false}>
+                                    {t('admin')}
                                 </Link>
                             )}
                             <button

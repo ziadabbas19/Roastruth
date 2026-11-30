@@ -39,7 +39,7 @@ async function grantAdmin(env, args) {
                 ]);
                 await q.rows('DELETE FROM admin_sessions WHERE user_id = $1 RETURNING user_id', [user.id]);
                 await audit(q, log);
-                return 'Two-step verification was reset. The account enrolls again on its next visit to /admin.';
+                return 'Two-step verification was reset. The account enrolls again on its next visit to the admin console.';
             }
             if (!user.verified) throw new Error('The account needs a verified email address first.');
             if (!user.password) throw new Error('The account needs a password for admin re-authentication.');
@@ -50,7 +50,7 @@ async function grantAdmin(env, args) {
                 [user.id, role]
             );
             await audit(q, { ...log, before: { role: user.role }, after: { role } });
-            return `Granted ${role}. Sign in and open /admin to set up two-step verification.`;
+            return `Granted ${role}. Sign in and open /en/admin or /ar/admin to set up two-step verification.`;
         });
     } finally {
         await db.close();

@@ -98,7 +98,7 @@ try {
             requireBackend.resolve('sequelize-cli/lib/sequelize'),
             'db:migrate',
             '--to',
-            '20261129000370-threads-and-sender-safety.js'
+            '20261129000400-admin-console.js'
         ],
         {
             cwd: backend,
@@ -144,8 +144,14 @@ try {
     const appClient = new Client({ host: socket, database: 'roastruth_e2e', user: role, port: 5432 });
     await appClient.connect();
     try {
+        // Staff accounts need a verified address; the browser test enrolls two-step verification.
+        await appClient.query(
+            `UPDATE users SET email = pending_email, pending_email = NULL, email_verified_at = now()
+             WHERE username = $1`,
+            [moderator.username]
+        );
         const grant = await appClient.query(
-            'INSERT INTO moderators (user_id) SELECT id FROM users WHERE username = $1',
+            "INSERT INTO admin_roles (user_id, role) SELECT id, 'moderator' FROM users WHERE username = $1",
             [moderator.username]
         );
         if (grant.rowCount !== 1) throw new Error('Test moderator role was not created.');

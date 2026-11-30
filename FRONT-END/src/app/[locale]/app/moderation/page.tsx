@@ -1,5 +1,5 @@
-import ModerationQueue from '@/features/moderation/queue';
+import { redirect } from 'next/navigation';
 
-export default function ModerationPage() {
-    return <ModerationQueue />;
+export default async function ModerationPage({ params }: { params: Promise<{ locale: string }> }) {
+    redirect('/' + (await params).locale + '/admin/reports');
 }

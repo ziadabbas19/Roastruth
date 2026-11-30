@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { createHmac } from 'node:crypto';
 
 const password = 'Test-only long password 7!';
 
@@ -222,14 +223,25 @@ test('a real anonymous message can be received, archived, restored and deleted',
 
         await sender.goto(link.href);
         expect((await sender.request.get(link.href)).status()).toBe(404);
-        await page.goto('/en/app/moderation');
-        await expect(page.getByText('Moderator access is required.')).toBeVisible();
+        expect((await page.goto('/en/admin'))?.status()).toBe(404);
+        expect((await page.request.get('/api/admin/reports')).status()).toBe(404);
         await test.step('a moderator can review the snapshot after inbox deletion', () =>
             reviewReport(browser));
     } finally {
         await guest.close();
     }
 });
+
+/** RFC 6238 code for a base32 secret, as an authenticator app computes it. */
+function authenticatorCode(secret: string) {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const bits = [...secret].map((char) => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
+    const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+    const hmac = createHmac('sha1', key).update(counter).digest();
+    return String((hmac.readUInt32BE(hmac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
+}
 
 async function reviewReport(browser: Browser) {
     const fixture = JSON.parse(await readFile('build/playwright/moderator.json', 'utf8')) as {
@@ -243,17 +255,30 @@ async function reviewReport(browser: Browser) {
         await page.getByLabel('Password', { exact: true }).fill(fixture.password);
         await page.getByRole('button', { name: 'Sign in' }).click();
         await expect(page.getByRole('heading', { name: /ModeratorFixture/ })).toBeVisible();
-        await page.goto('/en/app/moderation');
-        await expect(page.locator('.app-sidebar .brand-logo-light')).toBeVisible();
-        await expect(page.locator('.app-sidebar').getByRole('link', { name: 'Moderation' })).toBeVisible();
+        await page.getByRole('link', { name: 'Admin' }).first().click();
+        await expect(page.getByRole('heading', { name: 'Set up two-step verification' })).toBeVisible();
+        await page.getByLabel('Password', { exact: true }).fill(fixture.password);
+        await page.getByRole('button', { name: 'Continue' }).click();
+        const secret = (await page.locator('.factor-secret').innerText()).replace(/\s/g, '');
+        await page.getByLabel('6-digit code').fill(authenticatorCode(secret));
+        await page.getByRole('button', { name: 'Verify and continue' }).click();
+        await expect(page.locator('.recovery-codes li')).toHaveCount(10);
+        await page.getByRole('button', { name: 'I saved them' }).click();
+        await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+        await expect(page.locator('.admin-trend')).toHaveCount(5);
+        await expect(page.locator('.app-sidebar').getByRole('link', { name: 'Team' })).toHaveCount(0);
+        await page.locator('.app-sidebar').getByRole('link', { name: 'Reports' }).click();
         await page.getByRole('button', { name: 'View report' }).click();
         const report = page.locator('.message-card').filter({ hasText: 'Browser report note' });
         await expect(report.getByText('<b>Plain text</b>', { exact: false })).toBeVisible();
+        await report.getByRole('button', { name: 'Assign to me' }).click();
+        await expect(report.getByText('ModeratorFixture').first()).toBeVisible();
         await report.getByRole('button', { name: 'Mark reviewed' }).click();
         await page.getByRole('dialog').getByRole('button', { name: 'Mark reviewed' }).click();
         await expect(page.getByText('No reports match this status.')).toBeVisible();
         await page.getByLabel('Report status').selectOption('reviewed');
         await expect(page.getByRole('button', { name: 'View report' })).toBeVisible();
+        expect((await page.request.get('/api/admin/team')).status()).toBe(404);
     } finally {
         await page.close();
     }
@@ -719,3 +744,27 @@ async function expectBrandPixels(
     expect(colors.burgundy).toBeGreaterThan(35);
     expect(colors.white).toBeGreaterThan(500);
 }
+
+test('my profile shows the visitor view with owner-only tools, even while hidden', async ({ page }) => {
+    const username = 'ProfileOwner_' + Date.now().toString(36);
+    await registerAndSignIn(page, username);
+    await page.locator('.app-sidebar').getByRole('link', { name: 'My profile' }).click();
+    await expect(page.getByRole('heading', { name: 'My profile' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Your profile is hidden' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: username })).toBeVisible();
+    const tools = page.getByRole('region', { name: 'Your profile tools' });
+    await expect(tools.getByText('Messages received')).toBeVisible();
+    await expect(tools.getByRole('button', { name: 'QR code' })).toBeVisible();
+    await expect(page.getByText('No questions yet. Share your link to get your first one.')).toBeVisible();
+    await page.getByRole('switch', { name: 'Preview as visitor' }).check();
+    await expect(tools).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Edit profile' })).toHaveCount(0);
+    await page.getByRole('switch', { name: 'Preview as visitor' }).uncheck();
+    await page.getByRole('switch', { name: 'Show public profile' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Make profile public' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Your profile is hidden' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Open public page' })).toBeVisible();
+    const html = await (await page.request.get('/' + username)).text();
+    expect(html).toContain(username);
+    expect(html).not.toContain(username.toLowerCase() + '@example.test');
+});

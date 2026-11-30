@@ -427,39 +427,9 @@ export const reportCategories = ['harassment', 'threats', 'hate', 'sexual', 'spa
 export const publicReportCategories = [...reportCategories, 'privacy', 'impersonation'] as const;
 export type ReportCategory = (typeof publicReportCategories)[number];
 export type ReportStatus = 'pending' | 'reviewed' | 'dismissed';
-export type ReportDecision = Exclude<ReportStatus, 'pending'> | 'restricted';
-export interface ReportSummary {
-    id: string;
-    category: ReportCategory;
-    target?: 'publicReply';
-    status: ReportStatus;
-    createdAt: string;
-}
-export interface ReportDetail extends ReportSummary {
-    content: string;
-    description: string | null;
-    replySnapshot?: string;
-}
-
 export const reportMessage = (id: string, body: { category: ReportCategory; description: string }) =>
     api.post('/me/messages/' + linkPath(id) + '/report', body);
 export const reportPublicReply = (id: string, body: { category: ReportCategory; description: string }) =>
     api.post('/replies/' + linkPath(id) + '/report', body);
-export const getReportQueue = async (
-    status: ReportStatus | 'all',
-    cursor: string | null,
-    signal: AbortSignal
-) =>
-    (
-        await api.get<{ reports: ReportSummary[]; nextCursor: string | null }>('/moderation/reports', {
-            params: { status, cursor },
-            signal
-        })
-    ).data;
-export const getReport = async (id: string, signal?: AbortSignal) =>
-    (await api.get<{ report: ReportDetail }>('/moderation/reports/' + linkPath(id), { signal })).data.report;
-export const decideReport = (id: string, decision: ReportDecision) =>
-    api.patch('/moderation/reports/' + linkPath(id), { decision });
-
 export const productApi = api;
 export const publicApi = direct;
