@@ -91,3 +91,32 @@ test('a failed bot check offers a retry and leaves the send button usable', asyn
     await expect(send).toBeEnabled();
     expect(sent).toHaveLength(0);
 });
+
+test('after sending, signed-out visitors may dismiss an invitation to make their own link', async ({
+    page,
+    context
+}) => {
+    await stubTurnstile(page, 'pass');
+    await page.goto('/en/send/' + link);
+    await page.locator('#message').fill('First anonymous message');
+    await page.locator('.send-panel button[type=submit]').click();
+    const invite = page.locator('.sent-invite');
+    await expect(invite).toBeVisible();
+    // The sign-up link carries nothing about the message or the sender.
+    await expect(invite.getByRole('link', { name: 'Create my link' })).toHaveAttribute(
+        'href',
+        '/en/register'
+    );
+    await invite.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(invite).toHaveCount(0);
+    await page.getByRole('button', { name: 'Write another message' }).click();
+    await expect(page.locator('#message')).toHaveValue('');
+
+    // Signed-in visitors only see the confirmation.
+    await context.addCookies([{ name: 'rt_refresh', value: 'present', url: page.url() }]);
+    await page.reload();
+    await page.locator('#message').fill('Second anonymous message');
+    await page.locator('.send-panel button[type=submit]').click();
+    await expect(page.locator('.sent-confirmation')).toBeVisible();
+    await expect(invite).toHaveCount(0);
+});

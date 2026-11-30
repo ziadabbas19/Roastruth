@@ -42,3 +42,10 @@ export function localizedAlternates(locale: string, path = '') {
         languages: { en: `/en${path}`, ar: `/ar${path}`, 'x-default': `/en${path}` }
     };
 }
+
+/**
+ * Whether the request carries a session cookie. It only picks what to show, such as "Open app"
+ * instead of sign-in; the API still checks every request.
+ */
+export const hasSession = (cookies: { has(name: string): boolean }) =>
+    cookies.has('__Host-rt_refresh') || cookies.has('rt_refresh');

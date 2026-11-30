@@ -16,8 +16,10 @@ export interface Site {
     admin: string;
     /** True on the admin host. */
     adminHost: boolean;
+    /** A session cookie is present; a hint for what to offer, never an authorization. */
+    signedIn: boolean;
 }
-const SiteContext = createContext<Site>({ origin: '', admin: '', adminHost: false });
+const SiteContext = createContext<Site>({ origin: '', admin: '', adminHost: false, signedIn: false });
 
 export const useSite = () => useContext(SiteContext);
 export const usePublicOrigin = () => useSite().origin;

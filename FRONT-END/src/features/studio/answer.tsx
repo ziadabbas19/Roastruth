@@ -7,6 +7,7 @@ import { challengeHeader } from '@/lib/account-api';
 import { publicApi } from '@/lib/api';
 import Link from 'next/link';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { SentState } from '@/features/messages/sent-state';
 import { PackIcon } from '@/features/library/pack-art';
 import { Failure } from '@/components/feedback';
 import { label, type Question } from '@/features/library/types';
@@ -51,6 +52,7 @@ export function AnswerForm({
     const locale = useLocale(),
         ar = locale === 'ar';
     const common = useTranslations('common');
+    const sent = useTranslations('sent');
     const stored = useSyncExternalStore(
         subscribeDraft,
         () => storedDraft(draftKey),
@@ -80,12 +82,25 @@ export function AnswerForm({
         }
     });
     const field = !q.options.length || q.options.find((o) => o.id === choice)?.allowsFreeText;
-    if (mutation.isSuccess)
+    // Duo rounds move on by themselves; public questions offer another answer and the invitation.
+    if (mutation.isSuccess && !challengeAction)
         return (
             <p className="notice success-notice answer-confirmation" role="status">
                 <CheckCircle2 size={24} />
-                {ar ? 'إجابتك وصلت.' : 'Your answer was received.'}
+                {sent('answerTitle')}
             </p>
+        );
+    if (mutation.isSuccess)
+        return (
+            <SentState
+                title={sent('answerTitle')}
+                body={sent('answerBody')}
+                again={sent('answerAgain')}
+                onAgain={() => {
+                    update({ choice: '', text: '' });
+                    mutation.reset();
+                }}
+            />
         );
     return (
         <form

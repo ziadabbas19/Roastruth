@@ -1045,5 +1045,13 @@
         "reportsFiledBy": "Reports filed by this account",
         "noReportsFiled": "This account hasn’t filed reports.",
         "noTimeline": "No staff actions on this account yet."
+    },
+    "sent": {
+        "inviteTitle": "Want anonymous messages too?",
+        "inviteBody": "Make your own link in a minute and share it with your friends.",
+        "inviteAction": "Create my link",
+        "answerTitle": "Your answer was received.",
+        "answerBody": "It went to them without your name.",
+        "answerAgain": "Answer again"
     }
 }

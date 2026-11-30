@@ -1517,3 +1517,42 @@
     height: 0;
     overflow: hidden;
 }
+
+/* After an anonymous send: confirmation, an optional invitation, and "send another". */
+.sent-state {
+    display: grid;
+    gap: 12px;
+}
+.sent-confirmation {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    color: var(--success);
+}
+.sent-confirmation strong {
+    color: var(--ink);
+}
+.sent-confirmation p {
+    margin: 2px 0 0;
+}
+.sent-invite {
+    position: relative;
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+    padding-inline-end: 52px;
+    border: 1px solid var(--wash-line);
+    border-radius: 12px;
+    background: var(--wash);
+}
+.sent-invite p {
+    margin: 0;
+}
+.sent-invite .icon-button {
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 6px;
+}
+.sent-invite .button {
+    justify-self: start;
+}

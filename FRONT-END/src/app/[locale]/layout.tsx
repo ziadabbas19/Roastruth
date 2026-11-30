@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
@@ -12,7 +12,7 @@ import ar from '@/i18n/ar.json';
 import { isLocale } from '@/i18n/locales';
 import Providers from '@/components/providers';
 import { brandIcons } from '@/lib/brand-assets';
-import { adminOrigin, markedForAdminHost, publicOrigin } from '@/lib/site';
+import { adminOrigin, hasSession, markedForAdminHost, publicOrigin } from '@/lib/site';
 
 export async function generateMetadata({
     params
@@ -61,7 +61,8 @@ export default async function LocaleLayout({
     const site = {
         origin: publicOrigin(),
         admin: adminOrigin() || '',
-        adminHost: markedForAdminHost(request)
+        adminHost: markedForAdminHost(request),
+        signedIn: hasSession(await cookies())
     };
     return (
         <html

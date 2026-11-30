@@ -4,7 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations, useFormatter } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Send, ShieldCheck, Check, Info } from 'lucide-react';
+import { Send, ShieldCheck, Info } from 'lucide-react';
+import { SentState } from './sent-state';
 import { useChallenge } from '@/components/challenge';
 import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
 
@@ -52,23 +53,15 @@ export default function PublicMessage({
                 {!embedded && <h1 dir="auto">{name}</h1>}
                 {thread && <h2>{t('kicker')}</h2>}
                 {message.isSuccess ? (
-                    <div role="status" className="notice success-notice">
-                        <Check size={22} />
-                        <div>
-                            <strong>{t('success')}</strong>
-                            <p>{t('successBody')}</p>
-                            <button
-                                type="button"
-                                className="button secondary small"
-                                onClick={() => {
-                                    setContent('');
-                                    message.reset();
-                                }}
-                            >
-                                {t('again')}
-                            </button>
-                        </div>
-                    </div>
+                    <SentState
+                        title={t('success')}
+                        body={t('successBody')}
+                        again={t('again')}
+                        onAgain={() => {
+                            setContent('');
+                            message.reset();
+                        }}
+                    />
                 ) : (
                     <>
                         {thread && <p className="fine-print">{t('intro', { name: thread.owner })}</p>}
