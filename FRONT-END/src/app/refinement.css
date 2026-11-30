@@ -1263,3 +1263,10 @@
 .thread-more[open] > summary {
     margin-block-end: 0;
 }
+.contents {
+    display: contents;
+}
+.notification-popover > section {
+    display: grid;
+    gap: 10px;
+}

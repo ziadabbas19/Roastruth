@@ -19,6 +19,7 @@ import {
 import { publicApi, productApi } from '@/lib/api';
 import { profileQuery } from '@/lib/queries';
 import { Failure, Loading } from '@/components/feedback';
+import { useOverlay } from '@/components/overlay';
 import { PackIcon, packOrder } from './pack-art';
 import { label, type Category, type Question, type Collection } from './types';
 
@@ -44,6 +45,8 @@ export default function Explore({
         [collection, setCollection] = useState(''),
         [newName, setNewName] = useState(''),
         [onlySaved, setOnlySaved] = useState(false);
+    const filterArea = useRef<HTMLDivElement>(null);
+    useOverlay(showFilters, () => setShowFilters(false), filterArea);
     const cat = useQuery({
         queryKey: ['categories'],
         queryFn: async () =>
@@ -200,83 +203,89 @@ export default function Explore({
                     ))}
                 </div>
             </details>
-            <div className="library-controls explore-toolbar">
-                <label className="explore-search">
-                    <Search size={18} />
-                    <span className="sr-only">{ar ? 'بحث' : 'Search'}</span>
-                    <input
-                        placeholder={ar ? 'دوّر على سؤال' : 'Search questions'}
-                        type="search"
-                        maxLength={120}
-                        value={search}
-                        onChange={(e) => {
-                            setPage(1);
-                            random.reset();
-                            setSearch(e.target.value);
-                            setScenario('');
-                        }}
-                    />
-                </label>
-                <button
-                    className="button secondary"
-                    aria-expanded={showFilters}
-                    onClick={() => setShowFilters(!showFilters)}
-                >
-                    <SlidersHorizontal size={16} />
-                    {ar ? 'الفلاتر' : 'Filters'}
-                </button>
-                <button className="button secondary" onClick={() => random.mutate()}>
-                    <Shuffle size={16} />
-                    {ar ? 'سؤال عشوائي' : 'Random question'}
-                </button>
-            </div>
-            {showFilters && (
-                <div className="library-controls explore-filters">
-                    {' '}
-                    <label>
-                        {ar ? 'المجموعة' : 'Category'}
-                        <select
-                            value={category}
-                            onChange={(e) => {
-                                setCategory(e.target.value);
-                                setPage(1);
-                                random.reset();
-                            }}
-                        >
-                            <option value="">{ar ? 'كل المجموعات' : 'All categories'}</option>
-                            {cat.data?.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    {label(c.name, locale)} ({c.count})
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label>
-                        {ar ? 'زاوية النقاش' : 'Discussion angle'}
-                        <select
-                            value={angle}
+            <div className="contents" ref={filterArea}>
+                <div className="library-controls explore-toolbar">
+                    <label className="explore-search">
+                        <Search size={18} />
+                        <span className="sr-only">{ar ? 'بحث' : 'Search'}</span>
+                        <input
+                            placeholder={ar ? 'دوّر على سؤال' : 'Search questions'}
+                            type="search"
+                            maxLength={120}
+                            value={search}
                             onChange={(e) => {
                                 setPage(1);
-                                setAngle(e.target.value);
                                 random.reset();
+                                setSearch(e.target.value);
+                                setScenario('');
                             }}
-                        >
-                            <option value="">{ar ? 'الكل' : 'All angles'}</option>
-                            {['choice', 'changed-context', 'values', 'perspective', 'reconsider'].map(
-                                (v, i) => (
-                                    <option key={v} value={v}>
-                                        {ar
-                                            ? ['اختيار', 'تغيّر الظروف', 'القيم', 'وجهة نظر', 'إعادة التفكير'][
-                                                  i
-                                              ]
-                                            : v.replace('-', ' ')}
-                                    </option>
-                                )
-                            )}
-                        </select>
+                        />
                     </label>
+                    <button
+                        className="button secondary"
+                        aria-expanded={showFilters}
+                        onClick={() => setShowFilters(!showFilters)}
+                    >
+                        <SlidersHorizontal size={16} />
+                        {ar ? 'الفلاتر' : 'Filters'}
+                    </button>
+                    <button className="button secondary" onClick={() => random.mutate()}>
+                        <Shuffle size={16} />
+                        {ar ? 'سؤال عشوائي' : 'Random question'}
+                    </button>
                 </div>
-            )}
+                {showFilters && (
+                    <div className="library-controls explore-filters">
+                        {' '}
+                        <label>
+                            {ar ? 'المجموعة' : 'Category'}
+                            <select
+                                value={category}
+                                onChange={(e) => {
+                                    setCategory(e.target.value);
+                                    setPage(1);
+                                    random.reset();
+                                }}
+                            >
+                                <option value="">{ar ? 'كل المجموعات' : 'All categories'}</option>
+                                {cat.data?.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {label(c.name, locale)} ({c.count})
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        <label>
+                            {ar ? 'زاوية النقاش' : 'Discussion angle'}
+                            <select
+                                value={angle}
+                                onChange={(e) => {
+                                    setPage(1);
+                                    setAngle(e.target.value);
+                                    random.reset();
+                                }}
+                            >
+                                <option value="">{ar ? 'الكل' : 'All angles'}</option>
+                                {['choice', 'changed-context', 'values', 'perspective', 'reconsider'].map(
+                                    (v, i) => (
+                                        <option key={v} value={v}>
+                                            {ar
+                                                ? [
+                                                      'اختيار',
+                                                      'تغيّر الظروف',
+                                                      'القيم',
+                                                      'وجهة نظر',
+                                                      'إعادة التفكير'
+                                                  ][i]
+                                                : v.replace('-', ' ')}
+                                        </option>
+                                    )
+                                )}
+                            </select>
+                        </label>
+                    </div>
+                )}
+            </div>
             {scenario && (
                 <button
                     className="button secondary"

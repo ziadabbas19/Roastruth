@@ -9,6 +9,7 @@ import { Brand } from './brand';
 import { InstallButton } from './install-button';
 import { Appearance, LanguageLink } from './preferences';
 import { useSite } from './providers';
+import { useOverlay } from './overlay';
 
 export function PublicHeader() {
     const locale = useLocale();
@@ -16,7 +17,8 @@ export function PublicHeader() {
     const home = useTranslations('home');
     const onHome = usePathname() === '/' + locale;
     const [open, setOpen] = useState(false);
-    const trigger = useRef<HTMLButtonElement>(null);
+    const menu = useRef<HTMLDivElement>(null);
+    useOverlay(open, () => setOpen(false), menu);
     // The admin host only signs staff in; the site's pages live on the main host.
     if (useSite().adminHost)
         return (
@@ -34,15 +36,10 @@ export function PublicHeader() {
         <header className="public-header">
             <div
                 className="container header-inner"
+                ref={menu}
                 onBlur={(event) => {
                     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
                         setOpen(false);
-                }}
-                onKeyDown={(event) => {
-                    if (open && event.key === 'Escape') {
-                        setOpen(false);
-                        trigger.current?.focus();
-                    }
                 }}
             >
                 <Brand href={'/' + locale} label={t('logo')} variant="navbar" />
@@ -52,7 +49,6 @@ export function PublicHeader() {
                     aria-label={t('menu')}
                     aria-controls="public-header-menu"
                     aria-expanded={open}
-                    ref={trigger}
                     onClick={() => setOpen((value) => !value)}
                 >
                     {open ? <X size={22} /> : <Menu size={22} />}

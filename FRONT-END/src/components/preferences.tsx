@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { ChevronDown, Check, Globe2, Laptop, Moon, Sun, Eclipse } from 'lucide-react';
-import { useRef, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
+import { Popover } from './overlay';
 
 const options = [
     { id: 'light', icon: Sun },
@@ -54,44 +55,30 @@ export function Appearance({ cards = false }: { cards?: boolean }) {
         () => false
     );
     const ThemeIcon = options.find((option) => option.id === (mounted ? theme : 'system'))?.icon || Laptop;
-    const popover = useRef<HTMLDetailsElement>(null);
     const selected = mounted ? theme || 'system' : 'system';
     if (!cards)
         return (
-            <details
+            <Popover
                 className="appearance-picker"
-                ref={popover}
-                onKeyDown={(e) => {
-                    if (e.key === 'Escape' && popover.current?.open) {
-                        e.stopPropagation();
-                        popover.current.open = false;
-                        popover.current.querySelector('summary')?.focus();
-                    }
-                }}
-                onBlur={(e) => {
-                    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))
-                        e.currentTarget.open = false;
-                }}
+                summaryClassName="quiet-button"
+                label={t('label')}
+                panelClassName="appearance-list"
+                summary={
+                    <>
+                        <ThemeIcon size={17} />
+                        <span>{t(selected)}</span>
+                        <ChevronDown size={14} />
+                    </>
+                }
             >
-                <summary className="quiet-button" aria-label={t('label')}>
-                    <ThemeIcon size={17} />
-                    <span>{t(selected)}</span>
-                    <ChevronDown size={14} />
-                </summary>
-                <div className="appearance-list" role="group" aria-label={t('label')}>
+                <div role="group" aria-label={t('label')}>
                     {options.map(({ id, icon: Icon }) => (
                         <button
                             key={id}
                             data-mode={id}
                             type="button"
                             aria-pressed={id === selected}
-                            onClick={() => {
-                                setTheme(id);
-                                if (popover.current) {
-                                    popover.current.open = false;
-                                    popover.current.querySelector('summary')?.focus();
-                                }
-                            }}
+                            onClick={() => setTheme(id)}
                         >
                             <Icon size={17} />
                             {t(id)}
@@ -99,7 +86,7 @@ export function Appearance({ cards = false }: { cards?: boolean }) {
                         </button>
                     ))}
                 </div>
-            </details>
+            </Popover>
         );
     return (
         <div className="theme-grid" role="group" aria-label={t('label')}>

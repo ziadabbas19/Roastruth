@@ -1,5 +1,6 @@
 'use client';
 
+import { useOverlay } from './overlay';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 export function Modal({
@@ -19,6 +20,10 @@ export function Modal({
 }) {
     const ref = useRef<HTMLDialogElement>(null);
     const label = useId();
+    const dismiss = () => {
+        if (!busy) onClose();
+    };
+    useOverlay(true, dismiss, ref, 'dialog');
     useEffect(() => {
         const dialog = ref.current;
         dialog?.showModal();
@@ -31,7 +36,7 @@ export function Modal({
             aria-labelledby={label}
             onCancel={(event) => {
                 event.preventDefault();
-                if (!busy) onClose();
+                dismiss();
             }}
         >
             {headerAction ? (

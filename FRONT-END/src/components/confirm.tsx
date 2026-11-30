@@ -1,5 +1,6 @@
 'use client';
 
+import { useOverlay } from './overlay';
 import { useEffect, useId, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { animate } from 'motion/mini';
@@ -31,6 +32,10 @@ export function Confirm({
     const ref = useRef<HTMLDialogElement>(null);
     const titleId = useId();
     const bodyId = useId();
+    const dismiss = () => {
+        if (!busy) onClose();
+    };
+    useOverlay(true, dismiss, ref, 'dialog');
     useEffect(() => {
         const dialog = ref.current;
         dialog?.showModal();
@@ -51,7 +56,7 @@ export function Confirm({
             aria-describedby={bodyId}
             onCancel={(event) => {
                 event.preventDefault();
-                if (!busy) onClose();
+                dismiss();
             }}
         >
             <h2 id={titleId}>{title}</h2>

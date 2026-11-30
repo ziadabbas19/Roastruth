@@ -24,6 +24,7 @@ import { useLive } from '@/lib/live';
 import { NotificationBell } from '@/features/notifications/notifications';
 import { Avatar } from '@/components/avatar';
 import { Brand } from '@/components/brand';
+import { Popover } from '@/components/overlay';
 import { Appearance, LanguageLink } from '@/components/preferences';
 import { Failure, Loading } from '@/components/feedback';
 import { getAccess, httpStatus, listenForSessionChanges, signOut } from '@/lib/api';
@@ -146,40 +147,43 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                         <LanguageLink compact />
                     </div>
                     <NotificationBell />
-                    <details className="account-menu">
-                        <summary>
-                            <Avatar
-                                name={account.data.displayName || account.data.username}
-                                avatarKey={account.data.avatarKey}
-                            />
-                            <span className="account-label">
-                                <bdi>{account.data.username}</bdi>
-                            </span>
-                            <span className="sr-only">{t('account')}</span>
-                        </summary>
-                        <div className="account-popover">
-                            <strong className="account-popover-name">
-                                <bdi>{account.data.username}</bdi>
-                            </strong>
-                            <Link href={base + '/app/profile'}>{t('myProfile')}</Link>
-                            <Link href={base + '/app/settings'}>{t('settings')}</Link>
-                            {access.data?.canModerate && (
-                                <Link className="mobile-moderation" href={adminEntry} prefetch={false}>
-                                    {t('admin')}
-                                </Link>
-                            )}
-                            <button
-                                type="button"
-                                className="quiet-button"
-                                disabled={logout.isPending}
-                                onClick={() => logout.mutate()}
-                            >
-                                <LogOut size={18} />
-                                {labels('signOut')}
-                            </button>
-                            {logout.isError && <Failure error={logout.error} />}
-                        </div>
-                    </details>
+                    <Popover
+                        className="account-menu"
+                        panelClassName="account-popover"
+                        summary={
+                            <>
+                                <Avatar
+                                    name={account.data.displayName || account.data.username}
+                                    avatarKey={account.data.avatarKey}
+                                />
+                                <span className="account-label">
+                                    <bdi>{account.data.username}</bdi>
+                                </span>
+                                <span className="sr-only">{t('account')}</span>
+                            </>
+                        }
+                    >
+                        <strong className="account-popover-name">
+                            <bdi>{account.data.username}</bdi>
+                        </strong>
+                        <Link href={base + '/app/profile'}>{t('myProfile')}</Link>
+                        <Link href={base + '/app/settings'}>{t('settings')}</Link>
+                        {access.data?.canModerate && (
+                            <Link className="mobile-moderation" href={adminEntry} prefetch={false}>
+                                {t('admin')}
+                            </Link>
+                        )}
+                        <button
+                            type="button"
+                            className="quiet-button"
+                            disabled={logout.isPending}
+                            onClick={() => logout.mutate()}
+                        >
+                            <LogOut size={18} />
+                            {labels('signOut')}
+                        </button>
+                        {logout.isError && <Failure error={logout.error} />}
+                    </Popover>
                 </header>
                 <main className="app-content" id="main">
                     {!account.data.emailVerified && <VerificationBanner key={account.data.publicLinkId} />}

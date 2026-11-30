@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { MessageMenu } from './message-menu';
+import { Popover } from '@/components/overlay';
 import { toast } from 'sonner';
 import { ReplyComposer } from '@/features/replies/composer';
 import { ShareReply } from '@/features/replies/share-reply';
@@ -205,8 +206,12 @@ export default function Inbox() {
                         </select>
                     </label>
                 </div>
-                <details className="inbox-advanced">
-                    <summary>{locale === 'ar' ? 'فلاتر أكتر' : 'More filters'}</summary>
+                <Popover
+                    className="inbox-advanced"
+                    panelClassName="inbox-filter-panel"
+                    keepOpen
+                    summary={t('moreFilters')}
+                >
                     <div className="library-controls">
                         <label>
                             {locale === 'ar' ? 'نوع الرسالة' : 'Message type'}
@@ -295,7 +300,7 @@ export default function Inbox() {
                             </select>
                         </label>
                     </div>
-                </details>
+                </Popover>
             </section>
             {unread.isError && <Failure error={unread.error} retry={() => void unread.refetch()} />}
             {change.isError && <Failure error={change.error} />}

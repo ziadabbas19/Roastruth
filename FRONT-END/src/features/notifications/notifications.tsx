@@ -6,6 +6,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useLocale, useTranslations } from 'next-intl';
 import { LocalTime } from '@/components/local-time';
 import { Failure, Loading } from '@/components/feedback';
+import { Popover } from '@/components/overlay';
 import { productApi } from '@/lib/api';
 import { notificationKey } from '@/lib/queries';
 
@@ -38,18 +39,26 @@ export function NotificationBell() {
                 <Bell size={21} />
                 {beta}
             </Link>
-            <details className="notification-desktop">
-                <summary className="icon-button" aria-label={title}>
-                    <Bell size={21} />
-                    {beta}
-                </summary>
-                <section className="notification-popover" aria-label={t('title')}>
+            <Popover
+                className="notification-desktop"
+                summaryClassName="icon-button"
+                label={title}
+                panelClassName="notification-popover"
+                keepOpen
+                summary={
+                    <>
+                        <Bell size={21} />
+                        {beta}
+                    </>
+                }
+            >
+                <section aria-label={t('title')}>
                     <NotificationList compact />
                     <Link href={link} className="button secondary">
                         {t('history')}
                     </Link>
                 </section>
-            </details>
+            </Popover>
         </div>
     );
 }
