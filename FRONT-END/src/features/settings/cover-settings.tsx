@@ -1,5 +1,6 @@
 'use client';
 
+import { SettingsGroup } from '@/features/settings/group';
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -33,8 +34,7 @@ export function CoverSettings({ profile }: { profile: Profile }) {
     });
 
     return (
-        <section className="panel settings-panel" id="cover">
-            <h2>{t('title')}</h2>
+        <SettingsGroup id="cover" title={t('title')}>
             <p>{t('help')}</p>
             <ProfileCover coverKey={profile.coverKey} coverPreset={profile.coverPreset} />
             <div className="button-row cover-controls">
@@ -140,6 +140,6 @@ export function CoverSettings({ profile }: { profile: Profile }) {
                     </div>
                 </Modal>
             )}
-        </section>
+        </SettingsGroup>
     );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { SettingsGroup } from '@/features/settings/group';
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -62,8 +63,7 @@ export function ConnectedAccounts() {
     });
     const data = methods.data;
     return (
-        <section className="panel settings-panel" id="connected-accounts">
-            <h2>{t('connected')}</h2>
+        <SettingsGroup id="connected-accounts" title={t('connected')}>
             {methods.isPending && <Loading />}
             {methods.isError && <Failure error={methods.error} />}
             {data && (
@@ -243,6 +243,6 @@ export function ConnectedAccounts() {
                     onConfirm={() => providerAction.mutate(target)}
                 />
             )}
-        </section>
+        </SettingsGroup>
     );
 }

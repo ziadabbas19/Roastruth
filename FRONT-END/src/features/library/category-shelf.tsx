@@ -9,7 +9,7 @@ export async function CategoryShelf({ locale }: { locale: 'en' | 'ar' }) {
         <section className="pack-shelf">
             <header>
                 <h2>{ar ? 'مجموعات الأسئلة' : 'Question packs'}</h2>
-                <Link href={`/${locale}/explore`}>
+                <Link className="text-link" href={`/${locale}/explore`}>
                     {ar ? 'عرض الكل' : 'View all'} <ArrowRight size={16} className="directional" />
                 </Link>
             </header>

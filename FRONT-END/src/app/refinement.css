@@ -23,7 +23,7 @@
     background-repeat: no-repeat;
     background-position: right 12px center;
     padding-inline: 12px 33px;
-    min-height: 43px;
+    min-height: 44px;
 }
 [dir='rtl'] :where(.library-controls, .studio-canvas-header, .studio-editor, .filters, .inbox-bar) select {
     background-position: left 12px center;
@@ -151,6 +151,7 @@
 .question-choices summary {
     display: flex;
     align-items: center;
+    min-height: 44px;
     gap: 9px;
     padding: 11px 0;
     list-style: none;
@@ -373,7 +374,7 @@
     justify-content: space-between;
     gap: 8px;
     width: 100%;
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
 }
 .studio-canvas-header select {
     border: 1px solid var(--editorial-line);
@@ -427,16 +428,19 @@
 }
 .studio-inspector-nav {
     display: flex;
-    flex-wrap: wrap;
     gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
     padding-block-end: 9px;
     border-block-end: 1px solid var(--editorial-line);
 }
 .studio-inspector-nav button {
-    font-size: 0.74rem;
-    padding: 7px 8px;
-    border-radius: 6px;
-    min-height: 34px;
+    flex: 0 0 auto;
+    font-size: var(--text-sm);
+    padding: 8px 12px;
+    border-radius: 8px;
+    min-height: 44px;
+    white-space: nowrap;
 }
 .studio-inspector-nav button[aria-pressed='true'] {
     background: var(--warm-tint);
@@ -462,37 +466,62 @@
     margin-block-start: 5px;
 }
 
-.inbox-refined {
-    background: transparent;
-    padding: 0;
-    border: 0;
-    display: grid;
-    gap: 0;
-}
 .inbox-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(96px, 0.24fr);
-    align-items: end;
-    gap: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
-.inbox-bar label {
+.inbox-bar .inbox-search {
+    flex: 1;
     min-width: 0;
 }
 .inbox-advanced {
-    margin-top: 8px;
-    border-block-end: 1px solid var(--editorial-line);
+    position: relative;
 }
-.inbox-advanced summary {
-    width: max-content;
-    max-width: 100%;
-    padding: 9px 0;
-    font-size: 0.84rem;
-    color: var(--accent-ink);
+.inbox-advanced > summary {
+    list-style: none;
 }
-.inbox-advanced > div {
-    margin-block: 4px 14px;
+.inbox-advanced > summary::-webkit-details-marker {
+    display: none;
 }
-.inbox-heading .unread-copy {
+.filter-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--action);
+    color: #fff;
+    font-size: var(--text-sm);
+}
+.inbox-filter-panel {
+    position: absolute;
+    z-index: 5;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + 6px);
+    display: grid;
+    gap: 12px;
+    width: min(330px, calc(100vw - 32px));
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--elevated);
+    box-shadow: var(--shadow-popover);
+}
+/* A page title with its status chip and a "…" menu for secondary actions. */
+.page-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.page-bar h1 {
+    margin: 0;
+    font-size: var(--text-2xl);
+}
+.page-bar .message-menu {
+    margin-inline-start: auto;
+}
+.page-bar .unread-copy {
     border-radius: 999px;
     padding: 3px 9px;
     background: var(--warm-tint);
@@ -544,8 +573,8 @@
     gap: 5px;
 }
 .duo-round-picker button {
-    min-width: 43px;
-    min-height: 43px;
+    min-width: 48px;
+    min-height: 44px;
     border: 1px solid var(--editorial-line);
     border-radius: 8px;
 }
@@ -925,7 +954,7 @@
         padding: 14px;
     }
     .studio-workspace .studio-stage {
-        block-size: clamp(128px, 49dvh, 470px);
+        block-size: clamp(128px, 40dvh, 380px);
     }
     .studio-template-toggle {
         display: flex;
@@ -939,9 +968,6 @@
     }
     .studio-template-gallery {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .studio-inspector-nav button {
-        min-height: 42px;
     }
     .duo-pack-picker {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -960,9 +986,6 @@
     }
     .mobile-nav .app-nav-link {
         min-height: 46px;
-    }
-    .workspace .mobile-tools .appearance-picker summary span {
-        display: none;
     }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1269,4 +1292,120 @@
 .notification-popover > section {
     display: grid;
     gap: 10px;
+}
+
+/* Account menu: theme and language on phones, where the sidebar is hidden. */
+.account-preferences {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-block: 6px;
+    border-block: 1px solid var(--border);
+}
+.theme-inline {
+    display: flex;
+    gap: 2px;
+}
+.theme-inline .icon-button[aria-pressed='true'] {
+    background: var(--wash);
+    color: var(--accent-ink);
+}
+@media (max-width: 900px) {
+    .account-preferences {
+        display: flex;
+    }
+    .account-popover {
+        min-width: 240px;
+    }
+}
+
+/* Settings: collapsible groups. */
+.settings-group > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 52px;
+    list-style: none;
+}
+.settings-group > summary::-webkit-details-marker {
+    display: none;
+}
+.settings-flow .settings-group {
+    padding: 6px 16px;
+}
+.settings-flow .settings-group[open] {
+    padding-block-end: 16px;
+}
+.settings-flow .settings-group > summary h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+.settings-group > summary svg {
+    color: var(--muted);
+    transition: rotate 0.18s;
+}
+.settings-group[open] > summary svg {
+    rotate: 180deg;
+}
+.settings-group-body {
+    display: grid;
+    gap: 14px;
+    padding-block-start: 12px;
+}
+.settings-group-body > .profile-cover {
+    border-radius: 12px;
+}
+.settings-flow {
+    gap: 10px;
+}
+
+/* Inbox cards: sender, unread dot and time on the start side, the "…" menu on the end side. */
+.message-card header {
+    flex-wrap: nowrap;
+}
+.message-card .message-sender {
+    flex: 1;
+}
+.message-card .message-sender > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 6px;
+    min-width: 0;
+}
+.message-card .message-sender time {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+}
+.message-card .state-dot {
+    width: 9px;
+    height: 9px;
+    margin: 0;
+}
+
+/* Share page: copy first and full width, then the other ways to share. */
+.share-panel {
+    display: grid;
+    gap: 12px;
+}
+.share-panel .share-url {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
+}
+.share-panel .share-url span {
+    flex: 1;
+}
+.share-panel > .button-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.share-panel > .button-row > .primary {
+    grid-column: 1 / -1;
 }

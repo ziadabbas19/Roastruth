@@ -191,14 +191,17 @@ test('a real anonymous message can be received, archived, restored and deleted',
             .fill('Browser report note');
         await page.getByRole('button', { name: 'Send report' }).click();
         await expect(page.getByText('Report submitted.', { exact: true })).toBeVisible();
+        await page.getByLabel('More actions').click();
         await page.getByRole('button', { name: 'Mark all as read' }).click();
         await expect(page.getByText('No unread messages')).toBeVisible();
         await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Archive', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Nothing here yet' })).toBeVisible();
+        await page.locator('.inbox-advanced summary').click();
         await page.getByLabel('Folder').selectOption('archive');
         await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Restore' }).click();
+        await page.locator('.inbox-advanced summary').click();
         await page.getByLabel('Folder').selectOption('inbox');
         await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -217,6 +220,7 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
         await page.getByRole('link', { name: 'Share link', exact: true }).click();
         await expect(page.getByRole('link', { name: 'Open public profile' })).toBeVisible();
+        await page.getByLabel('More actions').click();
         await page.getByRole('button', { name: 'Replace link', exact: true }).click();
         await page.getByRole('dialog').getByRole('button', { name: 'Replace link', exact: true }).click();
         await expect(shareLink).not.toHaveAttribute('href', link.href);
@@ -395,10 +399,11 @@ test('private and published replies, sharing, avatar and profile customization w
         await share.getByRole('button', { name: 'Close', exact: true }).click();
         await expect(firstCard.getByText('Replied privately')).toBeVisible();
 
-        await page.goto('/en/app/settings');
+        await page.goto('/en/app/settings#reply-preferences');
         await page.getByRole('radio', { name: 'Publish on my profile' }).check();
         await page.getByRole('button', { name: 'Save reply preferences' }).click();
         await expect(page.getByRole('button', { name: 'Save reply preferences' })).toBeDisabled();
+        await page.locator('#personal summary').click();
         await page.getByLabel('Display name').fill('Q&A Profile');
         await page.getByLabel('Bio').fill('محتوى بالعربي وEnglish');
         await page.getByRole('textbox', { name: 'X', exact: true }).fill('https://x.com/qa_profile');
@@ -437,6 +442,7 @@ test('private and published replies, sharing, avatar and profile customization w
         await crop.getByRole('button', { name: 'Save picture' }).click();
         await expect(page.getByRole('button', { name: 'Replace picture' })).toBeVisible();
         const cover = page.locator('#cover');
+        await cover.locator('summary').click();
         await cover.getByRole('button', { name: 'Choose a cover preset' }).click();
         const presets = page.getByRole('dialog', { name: 'Choose a cover preset' });
         await expect(presets.getByRole('radio')).toHaveCount(12);
@@ -446,12 +452,12 @@ test('private and published replies, sharing, avatar and profile customization w
             '/covers/ocean.svg'
         );
         await presets.getByRole('button', { name: 'Save cover' }).click();
-        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+        await expect(cover.locator('.settings-group-body > .profile-cover img')).toHaveAttribute(
             'src',
             '/covers/ocean.svg'
         );
         await page.reload();
-        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+        await expect(cover.locator('.settings-group-body > .profile-cover img')).toHaveAttribute(
             'src',
             '/covers/ocean.svg'
         );
@@ -464,11 +470,13 @@ test('private and published replies, sharing, avatar and profile customization w
         await expect(coverCrop.getByLabel('Preview of cropped profile cover')).toBeVisible();
         await coverCrop.getByRole('slider', { name: 'Horizontal position' }).press('ArrowRight');
         await coverCrop.getByRole('button', { name: 'Save cover' }).click();
-        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+        await expect(cover.locator('.settings-group-body > .profile-cover img')).toHaveAttribute(
             'src',
             /\/api\/me\/profile\/cover\//
         );
-        const coverSource = await cover.locator(':scope > .profile-cover img').getAttribute('src');
+        const coverSource = await cover
+            .locator('.settings-group-body > .profile-cover img')
+            .getAttribute('src');
         expect((await visitor.request.get(coverSource!)).status()).toBe(401);
         const avatar = await page.locator('.profile-avatar-settings .profile-avatar img').getAttribute('src');
         expect((await visitor.request.get(avatar!)).status()).toBe(401);
@@ -485,6 +493,7 @@ test('private and published replies, sharing, avatar and profile customization w
         await dialog.getByRole('textbox', { name: 'Reply', exact: true }).fill('Explicitly private');
         await dialog.getByRole('button', { name: 'Save reply', exact: true }).click();
         await expect(secondCard.getByText('Replied privately')).toBeVisible();
+        await firstCard.getByLabel('Message actions').click();
         await firstCard.getByRole('button', { name: 'Publish on my profile' }).click();
         await dialog.getByRole('button', { name: 'Publish on my profile' }).click();
         await expect(firstCard.getByText('Published publicly')).toBeVisible();
@@ -561,6 +570,7 @@ test('private and published replies, sharing, avatar and profile customization w
         const removedHtml = await (await visitor.request.get(replyUrl!)).text();
         expect(removedHtml).not.toContain('Updated public answer');
         expect(removedHtml).not.toContain('og:image');
+        await firstCard.getByLabel('Message actions').click();
         await firstCard.getByRole('button', { name: 'Delete reply' }).click();
         await dialog.getByRole('button', { name: 'Delete reply' }).click();
         await expect(firstCard.getByRole('button', { name: 'Reply', exact: true })).toBeVisible();
@@ -623,9 +633,9 @@ test('private and published replies, sharing, avatar and profile customization w
         await page.keyboard.press('Escape');
         await expect(full).toHaveCount(0);
         await expect(arabicShare.getByRole('button', { name: 'معاينة بملء الشاشة' })).toBeFocused();
-        await page.goto('/en/app/settings');
+        await page.goto('/en/app/settings#cover');
         await cover.getByRole('button', { name: 'Reset cover' }).click();
-        await expect(cover.locator(':scope > .profile-cover img')).toHaveAttribute(
+        await expect(cover.locator('.settings-group-body > .profile-cover img')).toHaveAttribute(
             'src',
             '/covers/mountains.svg'
         );

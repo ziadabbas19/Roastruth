@@ -5,13 +5,14 @@ import { Ellipsis } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Popover } from '@/components/overlay';
 
-export function MessageMenu({ children }: { children: ReactNode }) {
+/** The "…" menu for secondary and destructive actions. */
+export function MessageMenu({ children, label }: { children: ReactNode; label?: string }) {
     const t = useTranslations('inbox');
     return (
         <Popover
             className="message-menu"
             summaryClassName="icon-button"
-            label={t('actions')}
+            label={label ?? t('actions')}
             panelClassName="message-menu-items"
             summary={<Ellipsis size={21} aria-hidden="true" />}
         >

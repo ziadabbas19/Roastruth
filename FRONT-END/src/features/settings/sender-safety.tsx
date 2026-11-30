@@ -1,5 +1,6 @@
 'use client';
 
+import { SettingsGroup } from '@/features/settings/group';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -42,8 +43,7 @@ export function SenderSafety({ profile }: { profile: Profile }) {
         onSuccess: () => client.setQueryData(blocksKey, 0)
     });
     return (
-        <section className="panel settings-panel" id="safety">
-            <h2>{t('title')}</h2>
+        <SettingsGroup id="safety" title={t('title')}>
             <p>{t('help')}</p>
             <form
                 className="form-stack"
@@ -98,6 +98,6 @@ export function SenderSafety({ profile }: { profile: Profile }) {
             </div>
             {blocked.isError && <Failure error={blocked.error} retry={() => void blocked.refetch()} />}
             {unblock.isError && <Failure error={unblock.error} />}
-        </section>
+        </SettingsGroup>
     );
 }

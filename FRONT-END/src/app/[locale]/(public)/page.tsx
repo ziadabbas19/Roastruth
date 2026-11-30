@@ -175,7 +175,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                     <h2>{t.themes}</h2>
                     <p>{t.themesBody}</p>
                 </div>
-                <Appearance cards />
+                <Appearance variant="cards" />
             </section>
             <section className="container section faq" id="faq">
                 <h2>{t.faq}</h2>

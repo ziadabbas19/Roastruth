@@ -273,12 +273,7 @@ export default function Studio() {
     return (
         <div className="app-flow studio-workspace">
             <header className="page-heading">
-                <h1>{ar ? 'استوديو روستروث' : 'Roastruth Studio'}</h1>
-                <p>
-                    {ar
-                        ? 'اختار سؤالك، صمّم الكارت وشارك اللينك.'
-                        : 'Choose a prompt, design your card and share its link.'}
-                </p>
+                <h1>{ar ? 'الاستوديو' : 'Studio'}</h1>
             </header>
             {mobileTemplates && (
                 <Modal

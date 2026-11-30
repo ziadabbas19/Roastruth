@@ -20,6 +20,11 @@
     --shadow-panel: 0 10px 30px #41251d12;
     --shadow-popover: 0 16px 48px #361a1826;
     --panel-radius: 18px;
+    --text-sm: 0.875rem;
+    --text-md: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.375rem;
+    --text-2xl: clamp(1.5rem, 5vw, 2rem);
     --space-2: 8px;
     --space-3: 12px;
     --space-4: 16px;
@@ -200,8 +205,11 @@ html[dir='rtl'] :is(h1, h2, h3) {
     background: #a82136;
 }
 .button.small {
-    min-height: 40px;
+    min-height: 44px;
     padding-inline: 12px;
+}
+.icon-button {
+    min-width: 44px;
 }
 .quiet-button,
 .icon-button {
@@ -792,7 +800,6 @@ select option {
     justify-content: start;
 }
 .mobile-brand,
-.mobile-tools,
 .mobile-nav {
     display: none;
 }
@@ -918,17 +925,6 @@ select option {
 }
 .recent-list p {
     margin-block: 0 5px;
-}
-.inbox-heading {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 10px;
-}
-.inbox-heading .unread-copy {
-    color: var(--accent-ink);
-    font-weight: 620;
-    margin-block-start: 8px;
 }
 .filters {
     display: grid;
@@ -1087,7 +1083,7 @@ select option {
 @media (max-width: 900px) {
     .workspace {
         display: block;
-        padding-block-end: calc(66px + env(safe-area-inset-bottom));
+        padding-block-end: calc(80px + env(safe-area-inset-bottom));
     }
     .app-sidebar {
         display: none;
@@ -1096,17 +1092,14 @@ select option {
         justify-content: space-between;
         padding-inline: 16px;
     }
-    .mobile-brand,
-    .mobile-tools {
+    .mobile-brand {
         display: flex;
         align-items: center;
-    }
-    .mobile-tools {
-        margin-inline-start: auto;
+        margin-inline-end: auto;
     }
     .mobile-nav {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
         position: fixed;
         z-index: 4;
         inset-inline: 0;
@@ -1194,12 +1187,6 @@ select option {
     }
     .theme-select select {
         max-width: 64px;
-        font-size: 0.8rem;
-    }
-    .mobile-tools .theme-select {
-        display: none;
-    }
-    .mobile-tools .quiet-button {
         font-size: 0.8rem;
     }
     .account-menu summary {
@@ -1696,7 +1683,7 @@ select option {
 }
 .studio-color-inputs input {
     width: 100%;
-    min-height: 41px;
+    min-height: 44px;
     padding: 2px;
     border: 1px solid var(--border);
     border-radius: 5px;
@@ -2160,10 +2147,7 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
 .recent-list li > div {
     min-width: 0;
 }
-.inbox-heading {
-    align-items: center;
-}
-.inbox-heading .unread-copy {
+.page-bar .unread-copy {
     display: inline-flex;
     border-radius: 999px;
     padding: 4px 11px;
@@ -2805,20 +2789,6 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
 .question-entry .button-row {
     align-self: end;
 }
-@media (max-width: 800px) {
-    .mobile-nav {
-        display: flex;
-        overflow: auto;
-        justify-content: space-around;
-    }
-    .mobile-nav .app-nav-link {
-        min-width: 48px;
-        flex: 1;
-    }
-    .mobile-nav .app-nav-link:is([href$='/app'], [href$='/share']) {
-        display: none;
-    }
-}
 .question-reader {
     margin: auto;
     max-width: 640px;
@@ -2905,7 +2875,8 @@ input[type='checkbox'] {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.86rem;
+    min-height: 44px;
+    font-size: var(--text-sm);
     padding: 8px 12px;
     border: 1px solid var(--border);
     border-radius: 8px;

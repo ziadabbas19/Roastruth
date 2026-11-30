@@ -1,5 +1,6 @@
 'use client';
 
+import { SettingsGroup } from '@/features/settings/group';
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -91,8 +92,7 @@ export function NotificationPreferences() {
         if (prefs) setDraft({ ...prefs, [category]: { ...prefs[category], ...value } });
     }
     return (
-        <section className="panel settings-panel" id="notifications">
-            <h2>{t('preferences')}</h2>
+        <SettingsGroup id="notifications" title={t('preferences')}>
             {settings.isPending && <Loading />}
             {settings.isError && <Failure error={settings.error} />}
             {prefs && (
@@ -202,6 +202,6 @@ export function NotificationPreferences() {
                     ))}
                 </section>
             )}
-        </section>
+        </SettingsGroup>
     );
 }

@@ -46,7 +46,8 @@ export function LanguageLink({ compact = false }: { compact?: boolean }) {
     );
 }
 
-export function Appearance({ cards = false }: { cards?: boolean }) {
+/** The theme picker: a menu by default, a row of icon buttons inside another menu, or cards. */
+export function Appearance({ variant = 'menu' }: { variant?: 'menu' | 'inline' | 'cards' }) {
     const t = useTranslations('theme');
     const { theme, setTheme } = useTheme();
     const mounted = useSyncExternalStore(
@@ -56,7 +57,25 @@ export function Appearance({ cards = false }: { cards?: boolean }) {
     );
     const ThemeIcon = options.find((option) => option.id === (mounted ? theme : 'system'))?.icon || Laptop;
     const selected = mounted ? theme || 'system' : 'system';
-    if (!cards)
+    if (variant === 'inline')
+        return (
+            <div className="theme-inline" role="group" aria-label={t('label')}>
+                {options.map(({ id, icon: Icon }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        className="icon-button"
+                        aria-label={t(id)}
+                        title={t(id)}
+                        aria-pressed={id === selected}
+                        onClick={() => setTheme(id)}
+                    >
+                        <Icon size={18} />
+                    </button>
+                ))}
+            </div>
+        );
+    if (variant === 'menu')
         return (
             <Popover
                 className="appearance-picker"

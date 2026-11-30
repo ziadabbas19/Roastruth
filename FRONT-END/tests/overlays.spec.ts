@@ -79,7 +79,7 @@ test('menus and dialogs share one dismissal behaviour', async ({ page, browser }
     await checkDismissal(page, account, accountPanel, heading);
 
     const messageMenu = page.getByLabel('Message actions').first();
-    const messagePanel = page.locator('.message-menu-items').first();
+    const messagePanel = page.locator('.message-card .message-menu-items').first();
     await checkDismissal(page, messageMenu, messagePanel, heading);
 
     const filters = page.locator('.inbox-advanced summary');
@@ -114,8 +114,14 @@ test('menus and dialogs share one dismissal behaviour', async ({ page, browser }
 
     // Dialogs: Escape, back button and a tap on the backdrop.
     await page.goto('/en/app/share');
-    const replace = page.getByRole('button', { name: 'Replace link' });
     const dialog = page.getByRole('dialog');
+    const replace = {
+        // The action sits in the page's "more" menu, which hands over to the dialog.
+        click: async () => {
+            await page.getByLabel('More actions').click();
+            await page.getByRole('button', { name: 'Replace link' }).click();
+        }
+    };
     await replace.click();
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');

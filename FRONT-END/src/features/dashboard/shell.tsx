@@ -88,21 +88,31 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
         ['/share', 'share', Link2],
         ['/settings', 'settings', Settings2]
     ] as const;
-    const nav = routes.map(([suffix, label, Icon]) => {
-        const href = base + '/app' + suffix;
-        const current = path === href;
-        return (
-            <Link key={href} href={href} className="app-nav-link" aria-current={current ? 'page' : undefined}>
-                <Icon size={20} aria-hidden="true" />
-                <span className="app-nav-label">{t(label)}</span>
-                {label === 'inbox' && Boolean(unread.data) && (
-                    <span className="nav-count" aria-hidden="true">
-                        {unread.data}
-                    </span>
-                )}
-            </Link>
-        );
-    });
+    // Phones keep five destinations in the bottom bar; the rest live in the account menu.
+    const mobileRoutes = routes.filter(([suffix]) =>
+        ['', '/inbox', '/studio', '/explore', '/duo'].includes(suffix)
+    );
+    const links = (list: readonly (typeof routes)[number][]) =>
+        list.map(([suffix, label, Icon]) => {
+            const href = base + '/app' + suffix;
+            const current = path === href;
+            return (
+                <Link
+                    key={href}
+                    href={href}
+                    className="app-nav-link"
+                    aria-current={current ? 'page' : undefined}
+                >
+                    <Icon size={20} aria-hidden="true" />
+                    <span className="app-nav-label">{t(label)}</span>
+                    {label === 'inbox' && Boolean(unread.data) && (
+                        <span className="nav-count" aria-hidden="true">
+                            {unread.data}
+                        </span>
+                    )}
+                </Link>
+            );
+        });
     return (
         <div className="workspace" data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
             <aside className="app-sidebar">
@@ -115,7 +125,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                     <Brand href={base + '/app'} label={t('logo')} variant="navbar" />
                 )}
                 <nav aria-label={t('menu')}>
-                    {nav}
+                    {links(routes)}
                     {access.data?.canModerate && (
                         <Link className="app-nav-link" href={adminEntry} prefetch={false}>
                             <ShieldCheck size={20} aria-hidden="true" />
@@ -142,10 +152,6 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                     <div className="mobile-brand">
                         <Brand href={base + '/app'} label={t('logo')} variant="navbar" />
                     </div>
-                    <div className="mobile-tools">
-                        <Appearance />
-                        <LanguageLink compact />
-                    </div>
                     <NotificationBell />
                     <Popover
                         className="account-menu"
@@ -167,12 +173,17 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                             <bdi>{account.data.username}</bdi>
                         </strong>
                         <Link href={base + '/app/profile'}>{t('myProfile')}</Link>
+                        <Link href={base + '/app/share'}>{t('share')}</Link>
                         <Link href={base + '/app/settings'}>{t('settings')}</Link>
                         {access.data?.canModerate && (
                             <Link className="mobile-moderation" href={adminEntry} prefetch={false}>
                                 {t('admin')}
                             </Link>
                         )}
+                        <div className="account-preferences">
+                            <Appearance variant="inline" />
+                            <LanguageLink compact />
+                        </div>
                         <button
                             type="button"
                             className="quiet-button"
@@ -191,7 +202,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                 </main>
             </div>
             <nav className="mobile-nav" aria-label={t('menu')}>
-                {nav}
+                {links(mobileRoutes)}
             </nav>
         </div>
     );

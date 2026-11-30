@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Link2, RefreshCw } from 'lucide-react';
+import { ExternalLink, RefreshCw } from 'lucide-react';
+import { MessageMenu } from '@/features/messages/message-menu';
 import { Confirm } from '@/components/confirm';
 import { Failure, Loading } from '@/components/feedback';
 import { usePublicOrigin } from '@/components/providers';
@@ -16,6 +17,7 @@ import { LinkTools } from './link-tools';
 
 export default function SharePage() {
     const t = useTranslations('share');
+    const common = useTranslations('common');
     const origin = usePublicOrigin();
     const client = useQueryClient();
     const account = useQuery(profileQuery);
@@ -33,14 +35,29 @@ export default function SharePage() {
     if (!account.data || !id) return <Loading block />;
     return (
         <div className="app-flow narrow-flow">
-            <header className="page-heading">
+            <header className="page-bar">
                 <h1>{t('title')}</h1>
-                <p>{t('body')}</p>
+                <MessageMenu label={common('more')}>
+                    {account.data.profilePublic && (
+                        <Link className="quiet-button" href={url}>
+                            <ExternalLink size={17} />
+                            {t('profile')}
+                        </Link>
+                    )}
+                    <button
+                        type="button"
+                        className="quiet-button"
+                        onClick={() => {
+                            regenerate.reset();
+                            setConfirm(true);
+                        }}
+                    >
+                        <RefreshCw size={17} />
+                        {t('regenerate')}
+                    </button>
+                </MessageMenu>
             </header>
             <section className="panel share-panel">
-                <span className="line-icon">
-                    <Link2 size={24} />
-                </span>
                 <Link className="share-url" href={url} target="_blank" rel="noopener noreferrer" dir="ltr">
                     <span>{url}</span>
                     <ExternalLink size={16} />
@@ -57,25 +74,6 @@ export default function SharePage() {
                     onClose={() => setDestination(undefined)}
                 />
             )}
-            <div className="button-row">
-                {account.data.profilePublic && (
-                    <Link className="button secondary" href={url}>
-                        {t('profile')}
-                        <ExternalLink size={16} />
-                    </Link>
-                )}
-                <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => {
-                        regenerate.reset();
-                        setConfirm(true);
-                    }}
-                >
-                    <RefreshCw size={17} />
-                    {t('regenerate')}
-                </button>
-            </div>
             {confirm && (
                 <Confirm
                     title={t('regenerateTitle')}

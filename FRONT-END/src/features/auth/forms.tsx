@@ -101,6 +101,7 @@ function Shell({ children, signup }: { children: React.ReactNode; signup: boolea
                     <p className="form-footer">
                         {t(signup ? 'hasAccount' : 'noAccount')}{' '}
                         <Link
+                            className="text-link"
                             href={
                                 `/${locale}/${signup ? 'login' : 'register'}` +
                                 (target ? '?next=' + encodeURIComponent(target) : '')

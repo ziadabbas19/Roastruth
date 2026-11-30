@@ -1,26 +1,14 @@
 'use client';
 
-import Link from 'next/link';
+import { SettingsGroup } from '@/features/settings/group';
 import { ActiveSessions } from './active-sessions';
 import { ConnectedAccounts } from './connected-accounts';
 import { NotificationPreferences } from '@/features/notifications/preferences';
 import { useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import {
-    LockKeyhole,
-    LogOut,
-    Globe,
-    Lock,
-    Image,
-    Ban,
-    Languages,
-    Palette,
-    Reply,
-    ShieldCheck,
-    UserRound
-} from 'lucide-react';
+import { LogOut, Globe, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { Appearance, LanguageLink } from '@/components/preferences';
 import { Confirm } from '@/components/confirm';
@@ -55,8 +43,7 @@ function PrivacySettings({ profile }: { profile: Profile }) {
     });
     useUnsavedChanges(form.formState.isDirty, edit('unsaved'));
     return (
-        <section className="panel settings-panel" id="privacy">
-            <h2>{edit('privacy')}</h2>
+        <SettingsGroup id="privacy" title={edit('privacy')}>
             <p>{t('profileHelp')}</p>
             <form
                 className="form-stack"
@@ -99,7 +86,7 @@ function PrivacySettings({ profile }: { profile: Profile }) {
                     onConfirm={() => save.mutate(form.getValues())}
                 />
             )}
-        </section>
+        </SettingsGroup>
     );
 }
 
@@ -119,8 +106,7 @@ function ReplyPreferences({ profile }: { profile: Profile }) {
     });
     useUnsavedChanges(form.formState.isDirty, edit('unsaved'));
     return (
-        <section className="panel settings-panel" id="reply-preferences">
-            <h2>{t('preferences')}</h2>
+        <SettingsGroup id="reply-preferences" title={t('preferences')}>
             <p>{t('preferencesHelp')}</p>
             <form className="form-stack" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
                 <fieldset className="visibility-options">
@@ -152,73 +138,34 @@ function ReplyPreferences({ profile }: { profile: Profile }) {
                     </button>
                 </div>
             </form>
-        </section>
+        </SettingsGroup>
     );
 }
 
 export default function Settings() {
     const t = useTranslations('settings');
     const edit = useTranslations('profileEdit');
-    const cover = useTranslations('covers');
-    const reply = useTranslations('reply');
     const dashboard = useTranslations('dashboard');
-    const share = useTranslations('share');
-    const safety = useTranslations('safety');
-    const locale = useLocale();
     const account = useQuery(profileQuery);
     const [confirm, setConfirm] = useState(false);
     const logout = useMutation({ mutationFn: signOut });
-    const sections = [
-        ['personal', UserRound, edit('title')],
-        ['cover', Image, cover('title')],
-        ['privacy', ShieldCheck, edit('privacy')],
-        ['safety', Ban, safety('title')],
-        ['reply-preferences', Reply, reply('preferences')],
-        ['appearance', Palette, t('appearance')],
-        ['language', Languages, t('language')],
-        ['security', LockKeyhole, t('sessions')]
-    ] as const;
     if (account.isError) return <Failure error={account.error} retry={() => void account.refetch()} />;
     if (!account.data) return <Loading block />;
     return (
         <div className="app-flow narrow-flow settings-flow">
             <header className="page-heading">
                 <h1>{t('title')}</h1>
-                <p>{t('intro')}</p>
             </header>
-            <nav className="settings-sections" aria-label={t('title')}>
-                {sections.map(([id, Icon, label]) => (
-                    <a key={id} href={`#${id}`} className="quiet-button">
-                        <Icon size={16} aria-hidden="true" />
-                        {label}
-                    </a>
-                ))}
-            </nav>
             <EditProfile profile={account.data} />
             <CoverSettings profile={account.data} />
             <PrivacySettings profile={account.data} />
             <SenderSafety profile={account.data} />
             <ReplyPreferences profile={account.data} />
-            <section className="panel settings-panel">
-                <h2>{share('title')}</h2>
-                <p>{share('body')}</p>
-                <Link className="button secondary" href={`/${locale}/app/share`}>
-                    {share('title')}
-                </Link>
-            </section>
-            <section className="panel settings-panel" id="appearance">
-                <h2>{t('appearance')}</h2>
-                <Appearance cards />
-            </section>
-            <section className="panel settings-panel" id="language">
-                <h2>{t('language')}</h2>
+            <SettingsGroup id="appearance" title={t('display')}>
+                <Appearance variant="cards" />
                 <LanguageLink />
-            </section>
-            <section className="panel settings-panel" id="security">
-                <div className="panel-heading">
-                    <h2>{t('sessions')}</h2>
-                    <LockKeyhole size={21} />
-                </div>
+            </SettingsGroup>
+            <SettingsGroup id="security" title={t('sessions')}>
                 <p>
                     {t('account')}{' '}
                     <bdi>
@@ -250,7 +197,7 @@ export default function Settings() {
                     </button>
                 </div>
                 {!confirm && logout.isError && <Failure error={logout.error} />}
-            </section>
+            </SettingsGroup>
             <ConnectedAccounts />
             <NotificationPreferences />
             {confirm && (

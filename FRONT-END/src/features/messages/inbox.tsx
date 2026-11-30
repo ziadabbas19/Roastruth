@@ -22,7 +22,8 @@ import {
     Mail,
     MailOpen,
     Trash2,
-    Search
+    Search,
+    SlidersHorizontal
 } from 'lucide-react';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { MessageMenu } from './message-menu';
@@ -152,154 +153,130 @@ export default function Inbox() {
             if (!seen.has(message.id)) seen.set(message.id, message);
         }
 
+    const filterCount = [
+        filters.folder !== 'inbox',
+        filters.type,
+        filters.prompt,
+        filters.status !== 'all',
+        filters.reply !== 'all',
+        filters.sort !== 'newest'
+    ].filter(Boolean).length;
+    const select = <K extends keyof InboxFilters>(key: K, value: string, extra?: Partial<InboxFilters>) =>
+        setFilters({ ...filters, [key]: (value || undefined) as InboxFilters[K], ...extra });
+
     return (
         <div className="app-flow">
-            <header className="page-heading inbox-heading">
-                <div>
-                    <h1>{t('title')}</h1>
-                    <p>{t('intro')}</p>
-                    {unread.data !== undefined && (
-                        <p role="status" className="unread-copy">
-                            {t('unread', { count: unread.data })}
-                        </p>
-                    )}
-                </div>
-                <button
-                    type="button"
-                    className="button secondary"
-                    disabled={!unread.data || change.isPending}
-                    onClick={() => change.mutate('all')}
-                >
-                    <CheckCheck size={18} />
-                    {t('readAll')}
-                </button>
+            <header className="page-bar">
+                <h1>{t('title')}</h1>
+                {Boolean(unread.data) && (
+                    <span role="status" className="unread-copy">
+                        {t('unread', { count: unread.data ?? 0 })}
+                    </span>
+                )}
+                <MessageMenu label={common('more')}>
+                    <button
+                        type="button"
+                        className="quiet-button"
+                        disabled={!unread.data || change.isPending}
+                        onClick={() => change.mutate('all')}
+                    >
+                        <CheckCheck size={17} />
+                        {t('readAll')}
+                    </button>
+                </MessageMenu>
             </header>
             {target && (
                 <Link className="button secondary" href={`/${locale}/app/inbox`}>
                     {notifications('allMessages')}
                 </Link>
             )}
-            <section className="inbox-controls inbox-refined" hidden={Boolean(target)}>
-                <div className="inbox-bar">
-                    <label className="field inbox-search">
-                        <span className="sr-only">{t('search')}</span>
-                        <Search size={19} aria-hidden="true" />
-                        <input
-                            type="search"
-                            placeholder={t('search')}
-                            value={searchInput}
-                            maxLength={100}
-                            onChange={(event) => setSearchInput(event.target.value)}
-                        />
-                    </label>
+            <section className="inbox-bar" hidden={Boolean(target)}>
+                <label className="field inbox-search">
+                    <span className="sr-only">{t('search')}</span>
+                    <Search size={19} aria-hidden="true" />
+                    <input
+                        type="search"
+                        placeholder={t('search')}
+                        value={searchInput}
+                        maxLength={100}
+                        onChange={(event) => setSearchInput(event.target.value)}
+                    />
+                </label>
+                <Popover
+                    className="inbox-advanced"
+                    summaryClassName="button secondary"
+                    panelClassName="inbox-filter-panel"
+                    keepOpen
+                    summary={
+                        <>
+                            <SlidersHorizontal size={18} aria-hidden="true" />
+                            {t('filters')}
+                            {Boolean(filterCount) && <span className="filter-count">{filterCount}</span>}
+                        </>
+                    }
+                >
                     <label className="field">
                         {t('folder')}
-                        <select
-                            value={filters.folder}
-                            onChange={(e) =>
-                                setFilters({ ...filters, folder: e.target.value as InboxFilters['folder'] })
-                            }
-                        >
+                        <select value={filters.folder} onChange={(e) => select('folder', e.target.value)}>
                             <option value="inbox">{t('active')}</option>
                             <option value="archive">{t('archive')}</option>
                             <option value="all">{t('all')}</option>
                         </select>
                     </label>
-                </div>
-                <Popover
-                    className="inbox-advanced"
-                    panelClassName="inbox-filter-panel"
-                    keepOpen
-                    summary={t('moreFilters')}
-                >
-                    <div className="library-controls">
-                        <label>
-                            {locale === 'ar' ? 'نوع الرسالة' : 'Message type'}
-                            <select
-                                value={filters.type || ''}
-                                onChange={(e) =>
-                                    setFilters({
-                                        ...filters,
-                                        type: (e.target.value as InboxFilters['type']) || undefined,
-                                        prompt: undefined
-                                    })
-                                }
-                            >
-                                <option value="">{locale === 'ar' ? 'الكل' : 'All types'}</option>
-                                <option value="message">
-                                    {locale === 'ar' ? 'رسايل' : 'Anonymous messages'}
+                    <label className="field">
+                        {t('messageType')}
+                        <select
+                            value={filters.type || ''}
+                            onChange={(e) => select('type', e.target.value, { prompt: undefined })}
+                        >
+                            <option value="">{t('allTypes')}</option>
+                            <option value="message">{t('typeMessages')}</option>
+                            <option value="response">{t('typeResponses')}</option>
+                        </select>
+                    </label>
+                    <label className="field">
+                        {t('question')}
+                        <select
+                            value={filters.prompt || ''}
+                            onChange={(e) =>
+                                select('prompt', e.target.value, {
+                                    type: e.target.value ? 'response' : undefined
+                                })
+                            }
+                        >
+                            <option value="">{t('allQuestions')}</option>
+                            {prompts.data?.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                    {label(p.snapshot.question, locale)}
                                 </option>
-                                <option value="response">
-                                    {locale === 'ar' ? 'إجابات' : 'Question responses'}
-                                </option>
-                            </select>
-                        </label>
-                        <label>
-                            {locale === 'ar' ? 'السؤال' : 'Question'}
-                            <select
-                                value={filters.prompt || ''}
-                                onChange={(e) =>
-                                    setFilters({
-                                        ...filters,
-                                        prompt: e.target.value || undefined,
-                                        type: e.target.value ? 'response' : undefined
-                                    })
-                                }
-                            >
-                                <option value="">{locale === 'ar' ? 'كل الأسئلة' : 'All questions'}</option>
-                                {prompts.data?.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {label(p.snapshot.question, locale)}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                    </div>
-                    <div className="filters">
-                        <label className="field">
-                            {t('state')}
-                            <select
-                                value={filters.status}
-                                onChange={(e) =>
-                                    setFilters({
-                                        ...filters,
-                                        status: e.target.value as InboxFilters['status']
-                                    })
-                                }
-                            >
-                                <option value="all">{t('allStates')}</option>
-                                <option value="unread">{t('unreadState')}</option>
-                                <option value="read">{t('readState')}</option>
-                            </select>
-                        </label>
-                        <label className="field">
-                            {replyText('filter')}
-                            <select
-                                value={filters.reply}
-                                onChange={(e) =>
-                                    setFilters({ ...filters, reply: e.target.value as InboxFilters['reply'] })
-                                }
-                            >
-                                <option value="all">{t('allStates')}</option>
-                                <option value="unreplied">{replyText('unreplied')}</option>
-                                <option value="replied">{replyText('replied')}</option>
-                                <option value="published">{replyText('published')}</option>
-                                <option value="private">{replyText('private')}</option>
-                            </select>
-                        </label>
-                        <label className="field">
-                            {t('sort')}
-                            <select
-                                value={filters.sort}
-                                onChange={(e) =>
-                                    setFilters({ ...filters, sort: e.target.value as InboxFilters['sort'] })
-                                }
-                            >
-                                <option value="newest">{t('newest')}</option>
-                                <option value="oldest">{t('oldest')}</option>
-                            </select>
-                        </label>
-                    </div>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="field">
+                        {t('state')}
+                        <select value={filters.status} onChange={(e) => select('status', e.target.value)}>
+                            <option value="all">{t('allStates')}</option>
+                            <option value="unread">{t('unreadState')}</option>
+                            <option value="read">{t('readState')}</option>
+                        </select>
+                    </label>
+                    <label className="field">
+                        {replyText('filter')}
+                        <select value={filters.reply} onChange={(e) => select('reply', e.target.value)}>
+                            <option value="all">{t('allStates')}</option>
+                            <option value="unreplied">{replyText('unreplied')}</option>
+                            <option value="replied">{replyText('replied')}</option>
+                            <option value="published">{replyText('published')}</option>
+                            <option value="private">{replyText('private')}</option>
+                        </select>
+                    </label>
+                    <label className="field">
+                        {t('sort')}
+                        <select value={filters.sort} onChange={(e) => select('sort', e.target.value)}>
+                            <option value="newest">{t('newest')}</option>
+                            <option value="oldest">{t('oldest')}</option>
+                        </select>
+                    </label>
                 </Popover>
             </section>
             {unread.isError && <Failure error={unread.error} retry={() => void unread.refetch()} />}
@@ -340,13 +317,14 @@ export default function Inbox() {
                                             ) : (
                                                 <strong>{t('anonymous')}</strong>
                                             )}
-                                            <span className="message-state">
-                                                <span className="state-dot" />
-                                                {t(message.readAt ? 'readState' : 'unreadState')}
-                                            </span>
+                                            {!message.readAt && (
+                                                <span className="state-dot">
+                                                    <span className="sr-only">{t('unreadState')}</span>
+                                                </span>
+                                            )}
+                                            <LocalTime value={message.createdAt} />
                                         </div>
                                     </div>
-                                    <LocalTime value={message.createdAt} />
                                     <MessageMenu>
                                         <button
                                             type="button"
@@ -396,6 +374,47 @@ export default function Inbox() {
                                             >
                                                 <Ban size={17} />
                                                 {t('block')}
+                                            </button>
+                                        )}
+                                        {message.reply && (
+                                            <button
+                                                type="button"
+                                                className="quiet-button"
+                                                disabled={message.publicationRestricted}
+                                                onClick={() => {
+                                                    replyAction.reset();
+                                                    setReplyTarget({
+                                                        message,
+                                                        action:
+                                                            message.reply?.visibility === 'public'
+                                                                ? 'private'
+                                                                : 'public'
+                                                    });
+                                                }}
+                                            >
+                                                {message.reply.visibility === 'public' ? (
+                                                    <Lock size={17} />
+                                                ) : (
+                                                    <Globe size={17} />
+                                                )}
+                                                {replyText(
+                                                    message.reply.visibility === 'public'
+                                                        ? 'unpublish'
+                                                        : 'publish'
+                                                )}
+                                            </button>
+                                        )}
+                                        {message.reply && (
+                                            <button
+                                                type="button"
+                                                className="quiet-button destructive"
+                                                onClick={() => {
+                                                    replyAction.reset();
+                                                    setReplyTarget({ message, action: 'delete' });
+                                                }}
+                                            >
+                                                <Trash2 size={17} />
+                                                {replyText('delete')}
                                             </button>
                                         )}
                                         <button
@@ -463,27 +482,24 @@ export default function Inbox() {
                                         <p className="message-content" dir="auto">
                                             {message.reply.content}
                                         </p>
-                                        <div className="reply-dates">
-                                            <LocalTime value={message.reply.createdAt}>
-                                                {(time) => replyText('createdAt', { time })}
-                                            </LocalTime>
-                                            {message.reply.updatedAt !== message.reply.createdAt && (
-                                                <LocalTime value={message.reply.updatedAt}>
-                                                    {(time) => replyText('updatedAt', { time })}
-                                                </LocalTime>
-                                            )}
-                                            {message.reply.publishedAt && (
-                                                <LocalTime value={message.reply.publishedAt}>
-                                                    {(time) => replyText('publishedAt', { time })}
-                                                </LocalTime>
-                                            )}
-                                        </div>
+                                        <LocalTime
+                                            className="reply-dates"
+                                            value={message.reply.publishedAt || message.reply.updatedAt}
+                                        >
+                                            {(time) =>
+                                                replyText(
+                                                    message.reply?.publishedAt
+                                                        ? 'publishedAt'
+                                                        : message.reply?.updatedAt !==
+                                                            message.reply?.createdAt
+                                                          ? 'updatedAt'
+                                                          : 'createdAt',
+                                                    { time }
+                                                )
+                                            }
+                                        </LocalTime>
                                     </div>
-                                ) : (
-                                    <span className="message-state reply-status">
-                                        {replyText('unreplied')}
-                                    </span>
-                                )}
+                                ) : null}
                                 {message.publicationRestricted && (
                                     <p className="fine-print">{replyText('restricted')}</p>
                                 )}
@@ -498,59 +514,15 @@ export default function Inbox() {
                                         {replyText(message.reply ? 'edit' : 'compose')}
                                     </button>
                                     {message.reply && (
-                                        <>
-                                            <button
-                                                type="button"
-                                                className="quiet-button"
-                                                disabled={!account.data}
-                                                onClick={() =>
-                                                    setSharing({
-                                                        message,
-                                                        reply: message.reply!
-                                                    })
-                                                }
-                                            >
-                                                <Share2 size={17} />
-                                                {replyText('share')}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="quiet-button"
-                                                disabled={message.publicationRestricted}
-                                                onClick={() => {
-                                                    replyAction.reset();
-                                                    setReplyTarget({
-                                                        message,
-                                                        action:
-                                                            message.reply?.visibility === 'public'
-                                                                ? 'private'
-                                                                : 'public'
-                                                    });
-                                                }}
-                                            >
-                                                {message.reply.visibility === 'public' ? (
-                                                    <Lock size={17} />
-                                                ) : (
-                                                    <Globe size={17} />
-                                                )}
-                                                {replyText(
-                                                    message.reply.visibility === 'public'
-                                                        ? 'unpublish'
-                                                        : 'publish'
-                                                )}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="quiet-button destructive"
-                                                onClick={() => {
-                                                    replyAction.reset();
-                                                    setReplyTarget({ message, action: 'delete' });
-                                                }}
-                                            >
-                                                <Trash2 size={17} />
-                                                {replyText('delete')}
-                                            </button>
-                                        </>
+                                        <button
+                                            type="button"
+                                            className="quiet-button"
+                                            disabled={!account.data}
+                                            onClick={() => setSharing({ message, reply: message.reply! })}
+                                        >
+                                            <Share2 size={17} />
+                                            {replyText('share')}
+                                        </button>
                                     )}
                                 </div>
                             </article>

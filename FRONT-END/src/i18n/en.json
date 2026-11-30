@@ -162,7 +162,8 @@
         "conflict": "This change conflicted with another request. Try again.",
         "unavailable": "Unavailable",
         "offlineAction": "Try the action again once you’re connected.",
-        "retryAction": "Your session was restored. Try the action again."
+        "retryAction": "Your session was restored. Try the action again.",
+        "more": "More actions"
     },
     "home": {
         "kicker": "Anonymous messaging & Q&A",
@@ -340,7 +341,13 @@
         "blockTitle": "Block this sender?",
         "blockBody": "New messages and follow-ups from the browser that sent this will be dropped quietly. The sender isn’t told, and blocking reveals nothing about who they are. Manage blocks in Settings.",
         "blocked": "Sender blocked.",
-        "moreFilters": "More filters"
+        "filters": "Filters",
+        "messageType": "Message type",
+        "allTypes": "All types",
+        "typeMessages": "Anonymous messages",
+        "typeResponses": "Question answers",
+        "question": "Question",
+        "allQuestions": "All questions"
     },
     "share": {
         "title": "Share your link",
@@ -361,7 +368,7 @@
         "intro": "Manage how your account appears and who can send you messages.",
         "profileTitle": "Public profile",
         "profileHelp": "When enabled, visitors can view your public profile through your messaging link.",
-        "display": "Display name",
+        "display": "Appearance and language",
         "bio": "Bio",
         "public": "Show public profile",
         "receive": "Accept anonymous messages",
