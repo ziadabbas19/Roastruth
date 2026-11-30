@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useTranslations, useFormatter } from 'next-intl';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Send, ShieldCheck, Check, Info } from 'lucide-react';
-import { Challenge } from '@/components/challenge';
-import { authOptions } from '@/lib/account-api';
+import { useChallenge } from '@/components/challenge';
 import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
 
 /**
@@ -26,9 +25,7 @@ export default function PublicMessage({
     const common = useTranslations('common');
     const format = useFormatter();
     const [content, setContent] = useState('');
-    const [challenge, setChallenge] = useState<string>();
-    const [attempt, setAttempt] = useState(0);
-    const { data: options } = useQuery(authOptions);
+    const challenge = useChallenge('anonymous');
     const [invalid, setInvalid] = useState(false);
     const [badge, setBadge] = useState(true);
     const [badgeInfo, setBadgeInfo] = useState(false);
@@ -38,13 +35,11 @@ export default function PublicMessage({
         enabled: !thread
     });
     const message = useMutation({
-        mutationFn: (value: string) =>
-            submitMessage(thread ? { thread: id } : { link: id }, { content: value, badge }, challenge),
-        onSettled: () => {
-            setChallenge(undefined);
-            setAttempt((n) => n + 1);
-        }
+        mutationFn: ({ value, token }: { value: string; token?: string }) =>
+            submitMessage(thread ? { thread: id } : { link: id }, { content: value, badge }, token),
+        onSettled: challenge.reset
     });
+    const busy = message.isPending || challenge.checking;
     const paused = thread ? thread.paused : profile.data?.receiveMessages === false;
     const status = httpStatus(message.error);
     const count = Array.from(content.trim()).length;
@@ -93,7 +88,7 @@ export default function PublicMessage({
                                         setInvalid(true);
                                         return;
                                     }
-                                    message.mutate(trimmed);
+                                    challenge.run((token) => message.mutate({ value: trimmed, token }));
                                 }}
                                 noValidate
                             >
@@ -107,6 +102,7 @@ export default function PublicMessage({
                                         value={content}
                                         placeholder={t('placeholder')}
                                         aria-invalid={invalid}
+                                        readOnly={busy}
                                         aria-describedby="message-help"
                                         onChange={(event) => {
                                             setContent(event.target.value);
@@ -148,15 +144,18 @@ export default function PublicMessage({
                                         {status === 404 ? t('missing') : common(errorKey(message.error))}
                                     </div>
                                 )}
-                                <Challenge action="anonymous" attempt={attempt} onToken={setChallenge} />
+                                {challenge.widget}
                                 <button
                                     type="submit"
                                     className="button primary"
-                                    disabled={
-                                        message.isPending || Boolean(options?.captchaSiteKey && !challenge)
-                                    }
+                                    disabled={busy}
+                                    aria-busy={busy}
                                 >
-                                    {message.isPending ? common('loading') : t('submit')}
+                                    {challenge.checking
+                                        ? common('checking')
+                                        : message.isPending
+                                          ? common('loading')
+                                          : t('submit')}
                                     <Send size={17} className="directional" />
                                 </button>
                             </form>

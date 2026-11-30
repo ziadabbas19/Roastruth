@@ -163,7 +163,9 @@
         "unavailable": "Unavailable",
         "offlineAction": "Try the action again once you’re connected.",
         "retryAction": "Your session was restored. Try the action again.",
-        "more": "More actions"
+        "more": "More actions",
+        "checking": "Checking…",
+        "moreInfo": "More info"
     },
     "home": {
         "kicker": "Anonymous messaging & Q&A",

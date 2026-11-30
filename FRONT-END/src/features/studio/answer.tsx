@@ -1,9 +1,9 @@
 'use client';
 import { useState, useSyncExternalStore } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Challenge } from '@/components/challenge';
-import { authOptions, challengeHeader } from '@/lib/account-api';
+import { useMutation } from '@tanstack/react-query';
+import { useChallenge } from '@/components/challenge';
+import { challengeHeader } from '@/lib/account-api';
 import { publicApi } from '@/lib/api';
 import Link from 'next/link';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
@@ -50,14 +50,13 @@ export function AnswerForm({
 }) {
     const locale = useLocale(),
         ar = locale === 'ar';
+    const common = useTranslations('common');
     const stored = useSyncExternalStore(
         subscribeDraft,
         () => storedDraft(draftKey),
         () => ''
     );
-    const { data: options } = useQuery({ ...authOptions, enabled: Boolean(challengeAction) });
-    const [token, setToken] = useState<string>();
-    const [attempt, setAttempt] = useState(0);
+    const challenge = useChallenge(challengeAction);
     const [edited, setEdited] = useState<{ choice: string; text: string } | null>(null);
     const draft = edited ||
         readDraft(stored) || { choice: initial?.optionId || '', text: initial?.text || '' };
@@ -71,11 +70,8 @@ export function AnswerForm({
             } catch {}
     }
     const mutation = useMutation({
-        mutationFn: (value: Answer) => submit(value, token),
-        onSettled: () => {
-            setToken(undefined);
-            setAttempt((n) => n + 1);
-        },
+        mutationFn: ({ value, token }: { value: Answer; token?: string }) => submit(value, token),
+        onSettled: challenge.reset,
         onSuccess: () => {
             if (draftKey)
                 try {
@@ -96,11 +92,12 @@ export function AnswerForm({
             className="answer-form"
             onSubmit={(e) => {
                 e.preventDefault();
-                mutation.mutate({
+                const value = {
                     locale,
                     optionId: choice || undefined,
                     text: field ? text.trim() : undefined
-                });
+                };
+                challenge.run((token) => mutation.mutate({ value, token }));
             }}
         >
             <fieldset>
@@ -133,18 +130,19 @@ export function AnswerForm({
                     />
                 </label>
             )}
-            {challengeAction && <Challenge action={challengeAction} attempt={attempt} onToken={setToken} />}
+            {challenge.widget}
             {mutation.isError && <Failure error={mutation.error} />}
             <button
                 className="button primary"
                 disabled={
                     mutation.isPending ||
+                    challenge.checking ||
                     !!(field && !text.trim()) ||
-                    !!(q.options.length && !choice) ||
-                    Boolean(challengeAction && options?.captchaSiteKey && !token)
+                    !!(q.options.length && !choice)
                 }
+                aria-busy={mutation.isPending || challenge.checking}
             >
-                {button || (ar ? 'ابعت الإجابة' : 'Send answer')}
+                {challenge.checking ? common('checking') : button || (ar ? 'ابعت الإجابة' : 'Send answer')}
             </button>
         </form>
     );
