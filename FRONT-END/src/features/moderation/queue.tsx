@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { LocalTime } from '@/components/local-time';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
 import { Failure, Loading } from '@/components/feedback';
@@ -18,7 +19,6 @@ import {
 export default function ModerationQueue() {
     const t = useTranslations('moderation');
     const common = useTranslations('common');
-    const format = useFormatter();
     const client = useQueryClient();
     const [status, setStatus] = useState<ReportStatus | 'all'>('pending');
     const [selection, setSelection] = useState<string>();
@@ -44,12 +44,6 @@ export default function ModerationQueue() {
             await client.invalidateQueries({ queryKey: ['private', 'moderation'] });
         }
     });
-    const formatDate = (date: string) =>
-        format.dateTime(new Date(date), {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-        });
     const items = Array.from(
         new Map(
             reports.data?.pages.flatMap((page) => page.reports.map((item) => [item.id, item] as const))
@@ -98,9 +92,7 @@ export default function ModerationQueue() {
                                             {report.target === 'publicReply' && <>{t('publicTarget')} · </>}
                                             <strong>{t(report.category)}</strong> · {t(report.status)}
                                         </div>
-                                        <time dateTime={report.createdAt}>
-                                            {formatDate(report.createdAt)}
-                                        </time>
+                                        <LocalTime value={report.createdAt} />
                                     </header>
                                     <button
                                         className="text-link"

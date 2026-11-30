@@ -1,11 +1,14 @@
 const { QueryTypes, Transaction } = require('sequelize');
 
 const transactionOptions = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
+// Timestamps built into JSON by PostgreSQL follow the session time zone, so pin them to UTC ISO strings.
+const isoTime = column => `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const replyView = alias => `jsonb_build_object(
     'content', ${alias}.content, 'visibility', ${alias}.visibility,
     'publicReplyId', CASE WHEN ${alias}.visibility = 'public' THEN ${alias}.public_reply_id END,
     'slug', CASE WHEN ${alias}.visibility = 'public' THEN ${alias}.slug END,
-    'createdAt', ${alias}.created_at, 'updatedAt', ${alias}.updated_at, 'publishedAt', ${alias}.published_at
+    'createdAt', ${isoTime(alias + '.created_at')}, 'updatedAt', ${isoTime(alias + '.updated_at')},
+    'publishedAt', ${isoTime(alias + '.published_at')}
 )`;
 const published = alias => `EXISTS (SELECT FROM replies pr JOIN messages pm ON pm.id = pr.message_id
     WHERE pm.id = ${alias} AND pr.visibility = 'public' AND pm.public_restricted_at IS NULL)`;
@@ -23,7 +26,7 @@ const publicFields = `
     r.public_reply_id AS "publicReplyId", r.slug, m.content AS question, r.content AS answer,
     -- A prompt is the question only when the sender picked one of its choices; written messages are the question.
     CASE WHEN qr.option_id IS NOT NULL THEN p.snapshot->'question' END AS "promptQuestion",
-    r.published_at AS "publishedAt"
+    ${isoTime('r.published_at')} AS "publishedAt"
 `;
 const timeFormat = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -39,9 +42,9 @@ const threadFields = `
         WHERE tm.id = m.thread_id
     ) END AS parent,
     CASE WHEN m.thread_id IS NULL THEN COALESCE((
-        SELECT jsonb_agg(f ORDER BY f."publishedAt", f.slug) FROM (
+        SELECT jsonb_agg(to_jsonb(f) - 'at' ORDER BY f.at, f.slug) FROM (
             SELECT fr.slug, fr.public_reply_id AS "publicReplyId", fm.content AS question, fr.content AS answer,
-                fm.original_asker AS "originalAsker", fr.published_at AS "publishedAt"
+                fm.original_asker AS "originalAsker", fr.published_at AS at, ${isoTime('fr.published_at')} AS "publishedAt"
             FROM messages fm JOIN replies fr ON fr.message_id = fm.id
             WHERE fm.thread_id = m.id AND fr.visibility = 'public' AND fm.public_restricted_at IS NULL
             ORDER BY fr.published_at LIMIT 100

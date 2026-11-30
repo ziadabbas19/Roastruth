@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { LocalTime } from '@/components/local-time';
 import { BadgeCheck, Download, Flag, Reply, Share2 } from 'lucide-react';
 import { avatarPath, type PublicAnswer, type PublicAuthor } from '@/lib/api';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
@@ -25,7 +26,6 @@ export function PublicAnswerCard({
     const t = useTranslations('reply');
     const thread = useTranslations('followUp');
     const moderation = useTranslations('moderation');
-    const format = useFormatter();
     const locale = useLocale();
     const [share, setShare] = useState(false);
     const [report, setReport] = useState(false);
@@ -57,12 +57,7 @@ export function PublicAnswerCard({
                 </p>
             </div>
             <footer className="public-answer-footer">
-                <time dateTime={answer.publishedAt}>
-                    {format.dateTime(new Date(answer.publishedAt), {
-                        dateStyle: 'medium',
-                        timeStyle: 'short'
-                    })}
-                </time>
+                <LocalTime value={answer.publishedAt} />
                 <div className="button-row">
                     {!standalone && (
                         <Link className="quiet-button" href={qaPath(locale, answer.slug)} prefetch={false}>

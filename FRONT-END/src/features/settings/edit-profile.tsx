@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { LocalTime } from '@/components/local-time';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
@@ -82,7 +83,6 @@ const httpsUrl = z
 function UsernameSettings({ profile }: { profile: Profile }) {
     const t = useTranslations('profileEdit');
     const common = useTranslations('common');
-    const format = useFormatter();
     const client = useQueryClient();
     const [confirmed, setConfirmed] = useState<string>();
     const form = useForm({
@@ -119,13 +119,7 @@ function UsernameSettings({ profile }: { profile: Profile }) {
             <p>{t('usernameHelp', { days: profile.limits.usernameCooldownDays })}</p>
             {cooldown && (
                 <p className="notice">
-                    {t('cooldown', {
-                        date: format.dateTime(cooldown, {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-                        })
-                    })}
+                    <LocalTime value={cooldown.toISOString()}>{(date) => t('cooldown', { date })}</LocalTime>
                 </p>
             )}
             <form
