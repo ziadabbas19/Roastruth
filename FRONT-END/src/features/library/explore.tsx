@@ -149,7 +149,7 @@ export default function Explore({
     return (
         <div className={'app-flow explore-flow ' + (privateView ? '' : 'container section')}>
             <header className="page-heading explore-heading">
-                <h1>{ar ? 'استكشف الأسئلة' : 'Explore questions'}</h1>
+                <h1>{ar ? 'اكتشف الأسئلة' : 'Explore questions'}</h1>
                 <p>
                     {ar
                         ? 'اختار سؤال يفتح كلام جديد.'
@@ -275,7 +275,7 @@ export default function Explore({
                                                       'تغيّر الظروف',
                                                       'القيم',
                                                       'وجهة نظر',
-                                                      'إعادة التفكير'
+                                                      'تفكير من جديد'
                                                   ][i]
                                                 : v.replace('-', ' ')}
                                         </option>
@@ -349,7 +349,7 @@ export default function Explore({
                             disabled={!newName.trim() || save.isPending}
                             onClick={() => save.mutate(undefined)}
                         >
-                            {ar ? 'إنشاء' : 'Create collection'}
+                            {ar ? 'اعملها' : 'Create collection'}
                         </button>
                     </div>
                 </details>

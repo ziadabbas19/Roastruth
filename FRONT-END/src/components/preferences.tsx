@@ -7,6 +7,7 @@ import { useTheme } from 'next-themes';
 import { ChevronDown, Check, Globe2, Laptop, Moon, Sun, Eclipse } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { Popover } from './overlay';
+import { localeCookie } from '@/i18n/locales';
 
 const options = [
     { id: 'light', icon: Sun },
@@ -36,7 +37,7 @@ export function LanguageLink({ compact = false }: { compact?: boolean }) {
             }}
             onClick={() => {
                 document.cookie =
-                    `roastruth_locale=${next}; Path=/; SameSite=Lax; Max-Age=31536000` +
+                    `${localeCookie}=${next}; Path=/; SameSite=Lax; Max-Age=31536000` +
                     (location.protocol === 'https:' ? '; Secure' : '');
             }}
         >

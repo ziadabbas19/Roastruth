@@ -225,11 +225,11 @@ export function DuoBuilder() {
 }
 function statusLabel(status: Session['status'], ar: boolean) {
     return {
-        waiting: ar ? 'في انتظار صاحبك' : 'Waiting for your partner',
+        waiting: ar ? 'مستنيين صاحبك' : 'Waiting for your partner',
         active: ar ? 'جلسة شغالة' : 'In progress',
         ended: ar ? 'الجلسة اتقفلت' : 'Session ended',
         complete: ar ? 'خلّصتوا الجولات' : 'Session complete',
-        expired: ar ? 'انتهت الصلاحية' : 'Session expired'
+        expired: ar ? 'خلص وقتها' : 'Session expired'
     }[status];
 }
 export function DuoRoom({
@@ -534,7 +534,7 @@ export function DuoRoom({
                         disabled={transition.isPending}
                         onClick={() => transition.mutate('end')}
                     >
-                        {ar ? 'إنهاء الجلسة' : 'End session'}
+                        {ar ? 'اقفل الجلسة' : 'End session'}
                     </button>
                 )}
                 {transition.isError && <Failure error={transition.error} />}

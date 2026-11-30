@@ -11,7 +11,7 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { locale } = await params;
     return {
-        title: locale === 'ar' ? 'استكشف الأسئلة' : 'Explore questions',
+        title: locale === 'ar' ? 'اكتشف الأسئلة' : 'Explore questions',
         alternates: localizedAlternates(locale, '/explore')
     };
 }

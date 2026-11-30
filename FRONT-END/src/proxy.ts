@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isLocale } from '@/i18n/locales';
+import { isLocale, localeCookie, preferredLocale } from '@/i18n/locales';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { adminHostHeader, adminHostMark, adminOrigin, isAdminHost, markedForAdminHost } from '@/lib/site';
@@ -25,13 +25,8 @@ function apiAllowed({ method, nextUrl: { pathname } }: NextRequest, host: Host) 
     return adminApi.test(pathname) || (method === 'GET' && pathname === '/api/me/profile');
 }
 
-function preferredLocale(request: NextRequest) {
-    const preferred = request.cookies.get('roastruth_locale')?.value;
-    return preferred === 'ar' ||
-        (!preferred && request.headers.get('accept-language')?.toLowerCase().startsWith('ar'))
-        ? 'ar'
-        : 'en';
-}
+const visitorLocale = (request: NextRequest) =>
+    preferredLocale(request.cookies.get(localeCookie)?.value, request.headers.get('accept-language'));
 
 /** Redirects within the admin host; the proxy needs an absolute location. */
 function adminRedirect(path: string) {
@@ -91,7 +86,7 @@ export function proxy(request: NextRequest) {
         if (first.includes('.')) return new NextResponse(null, { status: 404, headers: privateHeaders });
         if (!isLocale(first))
             return adminRedirect(
-                '/' + preferredLocale(request) + (first ? pathname : '') + request.nextUrl.search
+                '/' + visitorLocale(request) + (first ? pathname : '') + request.nextUrl.search
             );
         // Clean paths: /en/users is the console page /en/admin/users.
         if (segments[0] === 'admin') return adminRedirect(['', first, ...segments.slice(1)].join('/'));
@@ -106,7 +101,7 @@ export function proxy(request: NextRequest) {
             first.includes('.')
         )
             return NextResponse.next();
-        const lang = preferredLocale(request);
+        const lang = visitorLocale(request);
         rewrite = new URL(request.url);
         rewrite.pathname =
             first === 'duo'
@@ -148,6 +143,20 @@ export function proxy(request: NextRequest) {
         if (host !== 'admin') response.headers.set('Referrer-Policy', 'no-referrer');
     }
     response.headers.set('Content-Security-Policy', policy);
+    // Browsing /ar or /en saves that language, so short links such as /{handle} keep it.
+    // Pages only: image and card responses stay free of cookies, so they remain cacheable.
+    if (
+        host !== 'admin' &&
+        isLocale(first) &&
+        request.headers.get('accept')?.includes('text/html') &&
+        request.cookies.get(localeCookie)?.value !== first
+    )
+        response.cookies.set(localeCookie, first, {
+            path: '/',
+            sameSite: 'lax',
+            maxAge: 31536000,
+            secure: request.nextUrl.protocol === 'https:'
+        });
     return response;
 }
 

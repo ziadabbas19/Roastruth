@@ -502,7 +502,7 @@ export default function Studio() {
                                 )}
                                 <details>
                                     <summary>
-                                        {ar ? 'أضف نسخة بالإنجليزي' : 'Add Egyptian Arabic version'}
+                                        {ar ? 'ضيف نسخة بالإنجليزي' : 'Add Egyptian Arabic version'}
                                     </summary>
                                     <label>
                                         {ar ? 'السؤال بالإنجليزي' : 'Arabic question'}

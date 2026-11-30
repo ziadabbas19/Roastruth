@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hasSession } from '@/lib/site';
+import { localeCookie, preferredLocale } from '@/i18n/locales';
 
 export function GET(request: NextRequest) {
-    const preferred = request.cookies.get('roastruth_locale')?.value;
-    const browserLocale = request.headers.get('accept-language')?.split(',')[0]?.trim().toLowerCase();
-    const locale = preferred === 'ar' || (!preferred && browserLocale?.startsWith('ar')) ? 'ar' : 'en';
+    const locale = preferredLocale(
+        request.cookies.get(localeCookie)?.value,
+        request.headers.get('accept-language')
+    );
     return new NextResponse(null, {
         status: 307,
         headers: {

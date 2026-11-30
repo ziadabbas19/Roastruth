@@ -48,7 +48,7 @@ test('follow-ups form a collapsible thread with a verified original asker and ow
     try {
         const asker = await askerContext.newPage();
         await asker.goto('/en/send/' + profile.publicLinkId);
-        await expect(asker.getByLabel('Let me show as the original asker')).toBeChecked();
+        await expect(asker.getByLabel('Show me as the original asker if I follow up')).toBeChecked();
         await asker.getByLabel('Your message').fill('Original question for the thread');
         await asker.getByRole('button', { name: 'Send message' }).click();
         await expect(asker.getByText('Message sent.')).toBeVisible();
@@ -62,7 +62,7 @@ test('follow-ups form a collapsible thread with a verified original asker and ow
         await asker.goto('/en/r/' + root.slug);
         const form = asker.locator('#follow-up');
         await expect(form.getByText('It appears here only if they answer and publish it.')).toBeVisible();
-        await expect(form.getByLabel('Show the “Original asker” badge')).toBeChecked();
+        await expect(form.getByLabel('Show me as the original asker')).toBeChecked();
         await form.getByLabel('Your follow-up').fill('Asker follow-up');
         await form.getByRole('button', { name: 'Send follow-up' }).click();
         await expect(form.getByText('Follow-up sent.')).toBeVisible();
