@@ -159,7 +159,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         JWT_SECRET: secret.toString('base64url')
     };
     const run = (command, args) => exec(command, args, { cwd: root, env, timeout: 60000 });
-    const hotfixMigration = '20261129000400-admin-console.js';
+    const hotfixMigration = '20261130000100-admin-details.js';
     const cli = (...args) =>
         run(process.execPath, [
             require.resolve('sequelize-cli/lib/sequelize'),

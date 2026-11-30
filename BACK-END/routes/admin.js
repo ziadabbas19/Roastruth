@@ -2,12 +2,27 @@ const express = require('express');
 const validate = require('../middleware/validator');
 const createLimiter = require('../middleware/rateLimiter');
 const schemas = require('../validations/admin');
+const { toCsv } = require('../services/admin/csv');
+
+const exportColumns = [
+    'id',
+    'username',
+    'displayName',
+    'email',
+    'emailStatus',
+    'status',
+    'role',
+    'signIn',
+    'createdAt',
+    'lastActiveAt',
+    'profilePublic'
+];
 
 /**
  * Admin console API. Everyone without a staff role gets the generic 404, and every endpoint
  * checks its own permission on the server. Writes run through one audited transaction.
  */
-module.exports = function adminRoutes(admin, data, security) {
+module.exports = function adminRoutes(admin, data, security, media = {}) {
     const router = express.Router();
     const notFound = res => res.status(404).json({ error: 'Route not found.' });
     const actorKey = (req, res) => res.locals.actor.userId;
@@ -92,27 +107,67 @@ module.exports = function adminRoutes(admin, data, security) {
         read('overview', (req, res) => data.overview(res.locals.input))
     );
 
-    // Users.
+    // Users. Owners and admins see full email addresses; each distinct view is audited.
+    const emails = session => session.permissions.includes('users.email');
     router.get(
         '/users',
         query(schemas.users),
-        read('users.read', (req, res, session) =>
-            data.users(res.locals.input, session.permissions.includes('users.email'))
-        )
+        read('users.read', async (req, res, session) => {
+            const result = await data.users(res.locals.input, emails(session));
+            if (emails(session)) await data.emailViewed(session.userId, result.users);
+            return result;
+        })
     );
+    router.post('/users/export', createLimiter(5, actorKey), body(schemas.exportUsers), async (req, res) => {
+        const { reason, ...filters } = req.body;
+        const csv = await admin.mutation(
+            res.locals.actor,
+            res.locals.token,
+            { permission: 'users.export', elevated: true, action: 'user.export', reason },
+            async q => {
+                const { users, truncated } = await data.exportUsers(q, filters);
+                return {
+                    after: { rows: users.length, truncated, filters },
+                    data: toCsv(exportColumns, users)
+                };
+            }
+        );
+        res.attachment('users.csv').type('text/csv; charset=utf-8').send(csv);
+    });
     router.get(
         '/users/:id',
         params,
-        read('users.read', req => data.user(req.params.id))
+        read('users.read', async (req, res, session) => {
+            const result = await data.user(req.params.id, {
+                emails: emails(session),
+                audit: session.permissions.includes('audit.read')
+            });
+            if (result && emails(session))
+                await data.emailViewed(session.userId, [result.user], 'user:' + req.params.id);
+            return result;
+        })
     );
+    router.get(
+        '/users/:id/activity',
+        params,
+        query(schemas.activity),
+        read('users.read', (req, res) => data.userActivity(req.params.id, res.locals.input))
+    );
+    router.get(
+        '/users/:id/published',
+        params,
+        query(schemas.published),
+        read('users.read', (req, res) => data.userPublished(req.params.id, res.locals.input))
+    );
+    // Profile images, including those of hidden profiles, for staff review.
+    for (const kind of ['avatar', 'cover'])
+        router.get('/users/:id/' + kind + '/:key', validate(schemas.image, 'params'), async (req, res) => {
+            await admin.check(res.locals.actor, res.locals.token, 'users.read');
+            const image = await media[kind + 's']?.privateImage(req.params.id, req.params.key);
+            return image ? res.type('image/webp').send(image) : res.status(404).json({ error: 'Not found.' });
+        });
     const userAction = (path, schema, spec, perform) =>
         router.post('/users/:id/' + path, mutations, params, body(schema), write(spec, perform));
-    userAction(
-        'email',
-        schemas.reason,
-        { permission: 'users.email', action: 'user.email.reveal', elevated: true },
-        (q, session, req) => data.writes.revealEmail(q, session, req.params.id)
-    );
     userAction(
         'suspend',
         schemas.suspend,
@@ -127,9 +182,9 @@ module.exports = function adminRoutes(admin, data, security) {
     );
     userAction(
         'sessions/revoke',
-        schemas.reason,
+        schemas.revoke,
         { permission: 'users.manage', action: 'user.sessions.revoke', elevated: true },
-        (q, session, req) => data.writes.revokeSessions(q, session, req.params.id)
+        (q, session, req) => data.writes.revokeSessions(q, session, req.params.id, req.body)
     );
     userAction(
         'messaging',

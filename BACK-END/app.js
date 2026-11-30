@@ -58,7 +58,11 @@ function createApp({
         '/api/me',
         privateRoutes(messaging, moderation, security, { replies, avatars, covers, usernames, limits })
     );
-    if (admin) app.use('/api/admin', require('./routes/admin')(admin.security, admin.data, security));
+    if (admin)
+        app.use(
+            '/api/admin',
+            require('./routes/admin')(admin.security, admin.data, security, { avatars, covers })
+        );
     app.get('/api/addresses/:handle', security.noStore, async (req, res) => {
         const handle = req.params.handle;
         const data = handle.length <= 128 && (await messaging.resolveAddress(handle));

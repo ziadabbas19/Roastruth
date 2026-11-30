@@ -19,8 +19,25 @@ const timeZone = Joi.string()
         }
     });
 
+// A real calendar date written as YYYY-MM-DD.
+const day = Joi.string()
+    .pattern(/^\d{4}-\d\d-\d\d$/)
+    .custom((value, helpers) =>
+        new Date(value + 'T00:00:00Z').toISOString().startsWith(value) ? value : helpers.error('any.invalid')
+    );
+const userFilters = {
+    q: Joi.string().trim().max(254).allow(''),
+    status: Joi.string().valid('all', 'active', 'suspended').default('all'),
+    role: Joi.string().valid('all', 'staff').default('all'),
+    email: Joi.string().valid('all', 'verified', 'pending', 'none').default('all'),
+    method: Joi.string().valid('all', 'password', 'google', 'x').default('all'),
+    profile: Joi.string().valid('all', 'public', 'hidden').default('all'),
+    sort: Joi.string().valid('newest', 'oldest', 'username').default('newest')
+};
+
 module.exports = {
     params: Joi.object({ id: uuid }).required(),
+    image: Joi.object({ id: uuid, key: uuid }).required(),
     questionParams: Joi.object({ id: questionId.required() }).required(),
     password: Joi.object({ password: Joi.string().min(1).max(200).required() }).required(),
     confirm: Joi.object({
@@ -37,19 +54,33 @@ module.exports = {
     })
         .xor('code', 'recoveryCode')
         .required(),
+    // A preset number of days ending today, or explicit first and last days of up to a year.
     overview: Joi.object({
-        days: Joi.number().integer().valid(7, 30, 90).default(30),
+        days: Joi.number().integer().valid(7, 30, 90, 365).default(30),
+        from: day,
+        to: day,
         timeZone: timeZone.default('UTC')
-    }).required(),
+    })
+        .and('from', 'to')
+        .custom((value, helpers) => {
+            if (!value.from) return value;
+            const span = (Date.parse(value.to) - Date.parse(value.from)) / 86400000;
+            return span >= 0 && span < 366 ? value : helpers.error('any.invalid');
+        })
+        .required(),
     users: Joi.object({
-        q: Joi.string().trim().max(254).allow(''),
-        status: Joi.string().valid('all', 'active', 'suspended').default('all'),
-        role: Joi.string().valid('all', 'staff').default('all'),
-        sort: Joi.string().valid('newest', 'oldest', 'username').default('newest'),
+        ...userFilters,
         page: Joi.number().integer().min(1).max(1000).default(1),
         limit: Joi.number().integer().min(1).max(50).default(25)
     }).required(),
+    exportUsers: Joi.object({ ...userFilters, reason }).required(),
+    activity: Joi.object({
+        days: Joi.number().integer().valid(7, 30, 90).default(30),
+        timeZone: timeZone.default('UTC')
+    }).required(),
+    published: Joi.object({ page: Joi.number().integer().min(1).max(1000).default(1) }).required(),
     reason: Joi.object({ reason }).required(),
+    revoke: Joi.object({ reason, session: Joi.string().guid() }).required(),
     suspend: Joi.object({
         reason,
         days: Joi.number().integer().min(1).max(365).allow(null).default(null)

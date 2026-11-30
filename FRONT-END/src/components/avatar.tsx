@@ -6,13 +6,16 @@ import { avatarPath } from '@/lib/api';
 export function Avatar({
     name,
     avatarKey,
-    linkId
+    linkId,
+    path = avatarPath
 }: {
     name: string;
     avatarKey: string | null;
     linkId?: string;
+    /** Builds the image URL from the key; the staff console serves its own route. */
+    path?: (key: string, linkId?: string) => string;
 }) {
-    const src = avatarKey ? avatarPath(avatarKey, linkId) : null;
+    const src = avatarKey ? path(avatarKey, linkId) : null;
     const [failed, setFailed] = useState<string>();
     const initials = name
         .trim()

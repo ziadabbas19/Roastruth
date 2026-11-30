@@ -8,7 +8,7 @@ import { getAudit, type AuditFilters } from '@/lib/admin-api';
 import { LocalTime } from '@/components/local-time';
 
 const empty: AuditFilters = { actor: '', action: '', target: '', outcome: '' };
-const changes = (value: Record<string, unknown> | null) =>
+export const changes = (value: Record<string, unknown> | null) =>
     value
         ? Object.entries(value)
               .map(([key, item]) => key + ': ' + JSON.stringify(item))

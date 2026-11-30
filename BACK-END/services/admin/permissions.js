@@ -9,7 +9,8 @@ const admin = [
     'audit.read',
     'system.read'
 ];
-const roles = Object.freeze({ owner: admin, admin, moderator });
+// Full email addresses are shown to admins and owners; only owners export the account list.
+const roles = Object.freeze({ owner: [...admin, 'users.export'], admin, moderator });
 const rank = Object.freeze({ owner: 3, admin: 2, moderator: 1 });
 
 // Staff need a verified address so an account can't be claimed through an unconfirmed email.

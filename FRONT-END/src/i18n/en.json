@@ -382,7 +382,8 @@
         "privacy2": "The service uses session cookies for sign-in and limits requests using network information that isn’t stored with messages. Recipients can pause incoming messages, replace their link, block a sender, or filter words. When you report a message, a copy remains with the report for moderation after inbox deletion.",
         "guidelines1": "Keep messages respectful. Harassment, threats, hate speech, spam, and sharing personal information without permission don’t belong here.",
         "guidelines2": "If a message crosses a line, report it from your inbox. Moderators receive only the selected message and any note you add. You can also delete it, pause reception, or replace the link.",
-        "privacy3": "When you send a question or follow-up, your browser keeps a random token in a private cookie. We store only one-way codes derived from it: one tied to that question, so a later follow-up from the same browser can show an “Original asker” badge, and one tied to the recipient, so they can block that browser without learning who you are. The token is never shown to anyone, and none of this uses your IP address or device fingerprinting. You can turn the badge off before sending; clearing cookies or switching devices removes it too. Follow-ups become public only if the recipient answers and publishes them."
+        "privacy3": "When you send a question or follow-up, your browser keeps a random token in a private cookie. We store only one-way codes derived from it: one tied to that question, so a later follow-up from the same browser can show an “Original asker” badge, and one tied to the recipient, so they can block that browser without learning who you are. The token is never shown to anyone, and none of this uses your IP address or device fingerprinting. You can turn the badge off before sending; clearing cookies or switching devices removes it too. Follow-ups become public only if the recipient answers and publishes them.",
+        "privacy4": "Staff access is limited. Owners and admins can see account email addresses to support and protect accounts, and every view or export is recorded in an internal audit log; moderators see masked addresses only. Staff can’t read private inbox messages unless they were reported or published, can’t see who sent an anonymous message, and never see passwords, sign-in tokens or network addresses. Staff can’t sign in as you."
     },
     "errors": {
         "notFound": "We couldn’t find that page.",
@@ -756,9 +757,6 @@
         "total": {
             "users": "Accounts",
             "suspended": "Suspended",
-            "messages": "Messages",
-            "followUps": "Follow-ups",
-            "published": "Published answers",
             "openReports": "Open reports"
         },
         "trend": {
@@ -766,25 +764,20 @@
             "messages": "Messages",
             "published": "Published answers",
             "followUps": "Follow-ups",
-            "reports": "New reports"
+            "reports": "New reports",
+            "activeUsers": "Active users",
+            "answers": "Answers written",
+            "deliveryFailures": "Delivery failures"
         },
-        "usersIntro": "Search accounts. Emails stay masked unless you reveal one, and every reveal is logged.",
+        "usersIntro": "Search accounts by username, display name or email. Full email addresses are visible to owners and admins, and each view is recorded in the audit log.",
         "search": "Search",
-        "searchUsers": "Username, or exact email",
+        "searchUsers": "Username, display name or email",
         "status": "Status",
-        "roleFilter": "Role",
-        "everyone": "Everyone",
-        "staffOnly": "Staff only",
         "sort": "Sort",
         "sortBy": {
             "newest": "Newest first",
             "oldest": "Oldest first",
             "username": "Username"
-        },
-        "accountStatus": {
-            "all": "All",
-            "active": "Active",
-            "suspended": "Suspended"
         },
         "username": "Username",
         "email": "Email",
@@ -807,15 +800,16 @@
         "count": {
             "received": "Messages received",
             "followUps": "Follow-ups",
-            "replies": "Answers",
+            "answered": "Answered",
             "published": "Published",
-            "sessions": "Active sessions",
-            "reportsFiled": "Reports filed"
+            "blockedSenders": "Blocked senders",
+            "reportsAbout": "Reports about",
+            "reportsFiled": "Reports filed",
+            "sessions": "Active sessions"
         },
         "bio": "Bio",
-        "privateProfile": "This profile is hidden, so its bio and images aren’t shown here.",
+        "privateProfile": "This profile is hidden from visitors. Staff still see its details here for review.",
         "actions": "Actions",
-        "revealEmail": "Reveal email",
         "suspend": "Suspend",
         "unsuspend": "Lift suspension",
         "revokeSessions": "Sign out everywhere",
@@ -828,7 +822,6 @@
         },
         "duration": "Duration",
         "confirm": {
-            "revealEmail": "The full address is shown once and the reveal is logged with your reason.",
             "suspend": "The account is signed out everywhere and can’t sign in. Its public profile, Q&A and messaging link are unavailable until the suspension ends.",
             "unsuspend": "The account can sign in again and its public pages come back.",
             "revokeSessions": "Every session of this account ends now. This can’t be undone, but the owner can sign in again.",
@@ -837,7 +830,9 @@
             "remove": "This removes the content from the profile. The owner can add new content later.",
             "grant": "Give {username} the {role} role? They’ll set up two-step verification on their first visit.",
             "changeRole": "Change {username}’s role to {role}?",
-            "removeRole": "Remove {username} from the team? They lose console access right away."
+            "removeRole": "Remove {username} from the team? They lose console access right away.",
+            "export": "Downloads every account that matches the current filters, with full email addresses. The export is recorded in the audit log with your reason. Store the file securely and delete it when you’re done.",
+            "revokeSession": "That device is signed out now. The owner can sign in again."
         },
         "reportsAbout": "Reports about public content",
         "noReports": "No reports about this account’s public content.",
@@ -949,6 +944,93 @@
             "push": "Push"
         },
         "notConfigured": "Not configured",
-        "systemActor": "System"
+        "systemActor": "System",
+        "usersIntroMasked": "Search accounts by username or display name. Email addresses stay masked for moderators.",
+        "searchUsersMasked": "Username or display name",
+        "any": "Any",
+        "filterLabel": {
+            "status": "Status",
+            "role": "Role",
+            "email": "Email",
+            "method": "Sign-in",
+            "profile": "Profile",
+            "sort": "Sort"
+        },
+        "filter": {
+            "status": {
+                "active": "Active",
+                "suspended": "Suspended"
+            },
+            "role": {
+                "staff": "Staff only"
+            },
+            "email": {
+                "verified": "Verified",
+                "pending": "Pending",
+                "none": "No email"
+            },
+            "method": {
+                "password": "Password",
+                "google": "Google",
+                "x": "X"
+            },
+            "profile": {
+                "public": "Public",
+                "hidden": "Hidden"
+            }
+        },
+        "emailState": {
+            "verified": "Verified",
+            "pending": "Pending",
+            "none": "No email"
+        },
+        "method": {
+            "password": "Password",
+            "google": "Google",
+            "x": "X"
+        },
+        "signIn": "Sign-in methods",
+        "lastActive": "Last active",
+        "notAvailable": "Not available",
+        "exportUsers": "Export CSV",
+        "customRange": "Custom dates",
+        "from": "From",
+        "to": "To",
+        "apply": "Apply",
+        "now": "Right now",
+        "inRange": "In this range",
+        "answerRate": "Answer rate",
+        "activeNote": "Active users count accounts with signed-in activity on that day.",
+        "sections": "Sections",
+        "section": {
+            "profile": "Profile",
+            "account": "Account",
+            "sessions": "Sessions",
+            "activity": "Activity",
+            "published": "Published Q&As",
+            "reports": "Reports",
+            "timeline": "Staff actions"
+        },
+        "displayName": "Display name",
+        "previousAddresses": "Previous addresses",
+        "usernameChanged": "Username last changed",
+        "publicLink": "Public link",
+        "replyDefault": "Default answer visibility",
+        "private": "Private",
+        "language": "Language",
+        "links": "Links",
+        "notifications": "Notifications",
+        "emailVerified": "Email verified",
+        "staffRole": "Staff role",
+        "blockedSenders": "Blocked senders",
+        "no": "No",
+        "noSessions": "No active sessions.",
+        "revokeSession": "Sign out this device",
+        "followUp": "Follow-up",
+        "openPublic": "Open public page",
+        "noPublished": "No published questions and answers.",
+        "reportsFiledBy": "Reports filed by this account",
+        "noReportsFiled": "This account hasn’t filed reports.",
+        "noTimeline": "No staff actions on this account yet."
     }
 }

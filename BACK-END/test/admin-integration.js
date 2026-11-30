@@ -24,7 +24,7 @@ module.exports = async function adminConsole(t, db, env, cli) {
         const call = who.call;
         who.call = async (path, options) => {
             const response = await call(path, options);
-            if (path.startsWith('/api/admin')) seen.push({ path, body: await response.clone().text() });
+            if (path.startsWith('/api/admin')) seen.push({ name, path, body: await response.clone().text() });
             return response;
         };
         const email = name.toLowerCase() + '@admin.example.test';
@@ -113,19 +113,47 @@ module.exports = async function adminConsole(t, db, env, cli) {
             const overview = await json(get(owner, '/overview?days=7&timeZone=America/Los_Angeles'));
             assert.equal(overview.timeZone, 'America/Los_Angeles');
             assert.deepEqual(Object.keys(overview.totals).sort(), [
-                'followUps',
-                'messages',
+                'emails',
                 'openReports',
-                'published',
+                'signIn',
                 'suspended',
                 'users'
             ]);
+            assert.deepEqual(Object.keys(overview.totals.signIn).sort(), ['google', 'password', 'x']);
+            assert.ok(overview.totals.signIn.password >= 5 && overview.totals.emails.verified >= 5);
             assert.equal(overview.daily.length, 7);
+            assert.deepEqual(Object.keys(overview.daily[0]).sort(), [
+                'activeUsers',
+                'answers',
+                'day',
+                'deliveryFailures',
+                'followUps',
+                'messages',
+                'published',
+                'reports',
+                'signups'
+            ]);
             assert.ok(overview.daily.at(-1).signups >= 5);
+            assert.ok(overview.period.activeUsers >= 5 && overview.period.signups >= 5);
+            assert.ok(
+                overview.period.answerRate === null ||
+                    (overview.period.answerRate >= 0 && overview.period.answerRate <= 1)
+            );
             const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(
                 new Date()
             );
             assert.equal(overview.daily.at(-1).day, today);
+            assert.deepEqual(overview.range, { from: overview.daily[0].day, to: today, days: 7 });
+            const custom = await json(get(owner, '/overview?from=2026-01-01&to=2026-01-31&timeZone=UTC'));
+            assert.deepEqual(custom.range, { from: '2026-01-01', to: '2026-01-31', days: 31 });
+            assert.equal(custom.period.signups, 0);
+            for (const range of [
+                'from=2026-02-01&to=2026-01-01',
+                'from=2025-01-01&to=2026-01-02',
+                'from=2026-01-01',
+                'from=2026-02-30&to=2026-03-01'
+            ])
+                await expectStatus(get(owner, '/overview?' + range), 400);
 
             await expectStatus(post(owner, '/logout'), 204);
             await expectStatus(get(owner, '/overview'), 403);
@@ -275,7 +303,10 @@ module.exports = async function adminConsole(t, db, env, cli) {
                 ['GET', '/overview', undefined, 'staff'],
                 ['GET', '/users', undefined, 'staff'],
                 ['GET', '/users/' + unknown, undefined, 'staff'],
-                ['POST', `/users/${unknown}/email`, reason, 'admin'],
+                ['GET', `/users/${unknown}/activity`, undefined, 'staff'],
+                ['GET', `/users/${unknown}/published`, undefined, 'staff'],
+                ['GET', `/users/${unknown}/avatar/${unknown}`, undefined, 'staff'],
+                ['POST', '/users/export', reason, 'owner'],
                 ['POST', `/users/${unknown}/suspend`, reason, 'admin'],
                 ['POST', `/users/${unknown}/unsuspend`, reason, 'admin'],
                 ['POST', `/users/${unknown}/sessions/revoke`, reason, 'admin'],
@@ -309,14 +340,14 @@ module.exports = async function adminConsole(t, db, env, cli) {
                 ['GET', '/audit', undefined, 'admin'],
                 ['GET', '/system', undefined, 'admin']
             ];
-            await elevate(admin);
-            await elevate(moderator);
+            await Promise.all([owner, admin, moderator].map(elevate));
             for (const [method, path, body, allowed] of endpoints) {
                 for (const [name, who, permitted] of [
                     ['visitor', visitor, false],
                     ['member', member, false],
                     ['moderator', moderator, allowed === 'staff'],
-                    ['admin', admin, true]
+                    ['admin', admin, allowed !== 'owner'],
+                    ['owner', owner, true]
                 ]) {
                     const response = await who.call('/api/admin' + path, { method, body });
                     const text = await response.text();
@@ -331,75 +362,185 @@ module.exports = async function adminConsole(t, db, env, cli) {
             assert.equal((await expired.json()).code, 'AUTH_REQUIRED');
         });
 
-        await t.test('user search, detail and email reveal stay masked until logged', async () => {
-            const page = await json(get(moderator, '/users?q=tar&status=all&sort=username'));
-            assert.deepEqual(
-                page.users.map(user => user.username),
-                ['Target']
-            );
-            assert.equal(page.users[0].email, 't***@a***.test');
-            const byEmail = await json(get(admin, '/users?q=' + encodeURIComponent(target.email)));
-            assert.deepEqual(
-                byEmail.users.map(user => user.id),
-                [target.id]
-            );
-            const moderatorEmail = await json(get(moderator, '/users?q=' + encodeURIComponent(target.email)));
-            assert.deepEqual(moderatorEmail.users, []);
-            const sorted = await json(get(admin, '/users?sort=oldest&limit=2'));
-            assert.equal(sorted.users.length, 2);
-            assert.equal(sorted.hasMore, true);
-            const staff = await json(get(admin, '/users?role=staff&sort=username'));
-            assert.deepEqual(
-                staff.users.map(user => user.role),
-                ['owner', 'admin', 'moderator']
-            );
+        await t.test(
+            'owners and admins see full emails, moderators masked ones, and views are audited',
+            async () => {
+                const earlier = (await audits('user.email.view')).length;
+                await expectStatus(
+                    target.call('/api/me/profile', { method: 'PATCH', body: { displayName: '=Tess' } }),
+                    200
+                );
+                const page = await json(get(moderator, '/users?q=tar&status=all&sort=username'));
+                assert.deepEqual(
+                    page.users.map(user => [user.username, user.email, user.emailStatus, user.signIn]),
+                    [['Target', 't***@a***.test', 'verified', ['password']]]
+                );
+                const moderatorEmail = await json(
+                    get(moderator, '/users?q=' + encodeURIComponent(target.email))
+                );
+                assert.deepEqual(moderatorEmail.users, []);
+                const byName = await json(get(moderator, '/users?q=' + encodeURIComponent('=te')));
+                assert.deepEqual(
+                    byName.users.map(user => user.id),
+                    [target.id]
+                );
+                // Masked views are not email access.
+                assert.equal((await audits('user.email.view')).length, earlier);
 
-            const { user } = await json(get(moderator, '/users/' + target.id));
-            assert.equal(user.email, 't***@a***.test');
-            assert.equal(user.bio, 'Visible biography');
-            assert.deepEqual(user.counts, {
-                received: 2,
-                followUps: 0,
-                replies: 1,
-                published: 1,
-                sessions: 1,
-                reportsFiled: 1
-            });
-            assert.deepEqual(
-                user.reports.map(item => item.id),
-                [publicReport.id]
-            );
-            for (const leak of [
-                'Private inbox note',
-                'password',
-                'passwordHash',
-                'senderKey',
-                'blockedWords'
-            ])
-                assert.equal(JSON.stringify(user).includes(leak), false, leak);
+                const byEmail = await json(get(admin, '/users?q=' + encodeURIComponent('TARGET@admin')));
+                assert.deepEqual(
+                    byEmail.users.map(user => [user.id, user.email]),
+                    [[target.id, target.email]]
+                );
+                await json(get(admin, '/users?q=' + encodeURIComponent('target@admin')));
+                assert.deepEqual(
+                    (await audits('user.email.view'))
+                        .slice(earlier)
+                        .map(entry => [entry.actor_id, entry.target, entry.after_state]),
+                    [[admin.id, null, { users: [target.id] }]]
+                );
 
-            await one('UPDATE admin_sessions SET recent_at = NULL WHERE user_id = $1 RETURNING user_id', [
-                admin.id
-            ]);
-            await expectStatus(
-                post(admin, `/users/${target.id}/email`, { reason: 'Support ticket 42' }),
-                428
-            );
-            await elevate(admin);
-            const revealed = await json(
-                post(admin, `/users/${target.id}/email`, { reason: 'Support ticket 42' })
-            );
-            assert.deepEqual(revealed, { email: target.email, verified: true });
-            const entries = await audits('user.email.reveal', 'user:' + target.id);
-            assert.deepEqual(
-                entries.map(entry => [entry.actor_id, entry.reason, entry.outcome]),
-                [
-                    [admin.id, 'Support ticket 42', 'rejected'],
-                    [admin.id, 'Support ticket 42', 'success']
-                ]
-            );
-            assert.equal(JSON.stringify(entries).includes(target.email), false);
-        });
+                await one(
+                    `UPDATE users SET pending_email = email, email = NULL, email_verified_at = NULL
+                 WHERE id = $1 RETURNING id`,
+                    [member.id]
+                );
+                const pending = await json(get(admin, '/users?email=pending&q=bystander'));
+                assert.deepEqual(
+                    pending.users.map(user => [user.id, user.emailStatus, user.email]),
+                    [[member.id, 'pending', member.email]]
+                );
+                await one(
+                    `UPDATE users SET email = pending_email, pending_email = NULL, email_verified_at = now()
+                 WHERE id = $1 RETURNING id`,
+                    [member.id]
+                );
+                assert.deepEqual((await json(get(admin, '/users?email=none&q=target'))).users, []);
+                assert.deepEqual((await json(get(admin, '/users?method=google&q=target'))).users, []);
+                assert.deepEqual((await json(get(admin, '/users?profile=hidden&q=target'))).users, []);
+                assert.deepEqual(
+                    (await json(get(admin, '/users?method=password&profile=public&q=target'))).users.map(
+                        user => user.id
+                    ),
+                    [target.id]
+                );
+                const sorted = await json(get(admin, '/users?sort=oldest&limit=2'));
+                assert.equal(sorted.users.length, 2);
+                assert.equal(sorted.hasMore, true);
+                const staff = await json(get(admin, '/users?role=staff&sort=username'));
+                assert.deepEqual(
+                    staff.users.map(user => user.role),
+                    ['owner', 'admin', 'moderator']
+                );
+
+                const { user } = await json(get(moderator, '/users/' + target.id));
+                assert.equal(user.email, 't***@a***.test');
+                assert.equal(user.bio, 'Visible biography');
+                assert.equal(user.timeline, undefined);
+                assert.deepEqual(user.counts, {
+                    received: 2,
+                    followUps: 0,
+                    answered: 1,
+                    published: 1,
+                    blockedSenders: 0,
+                    reportsAbout: 1,
+                    reportsFiled: 1,
+                    sessions: 1
+                });
+                assert.deepEqual(
+                    [user.reports.map(item => item.id), user.reportsFiled.map(item => item.id)],
+                    [[publicReport.id], [inboxReport.id]]
+                );
+                assert.deepEqual(user.signIn, ['password']);
+                assert.ok('language' in user && user.lastActiveAt);
+                assert.deepEqual(Object.keys(user.sessions[0]).sort(), [
+                    'createdAt',
+                    'device',
+                    'expiresAt',
+                    'id',
+                    'lastActiveAt'
+                ]);
+                const { password_hash: hash } = await one('SELECT password_hash FROM users WHERE id = $1', [
+                    target.id
+                ]);
+                for (const leak of [
+                    'Private inbox note',
+                    hash,
+                    'passwordHash',
+                    'password_hash',
+                    'senderKey',
+                    'blockedWords',
+                    'tokenHash',
+                    'deviceHash'
+                ])
+                    assert.equal(JSON.stringify(user).includes(leak), false, leak);
+
+                const detail = (await json(get(admin, '/users/' + target.id))).user;
+                assert.equal(detail.email, target.email);
+                assert.ok(Array.isArray(detail.timeline));
+                await json(get(admin, '/users/' + target.id));
+                assert.deepEqual(
+                    (await audits('user.email.view', 'user:' + target.id)).map(entry => entry.actor_id),
+                    [admin.id]
+                );
+                assert.equal(JSON.stringify(await audits('user.email.view')).includes('@'), false);
+
+                const activity = await json(
+                    get(moderator, `/users/${target.id}/activity?days=7&timeZone=UTC`)
+                );
+                assert.equal(activity.daily.length, 7);
+                assert.deepEqual(
+                    ['received', 'followUps', 'answered', 'published'].map(key =>
+                        activity.daily.reduce((sum, day) => sum + day[key], 0)
+                    ),
+                    [2, 0, 1, 1]
+                );
+                await expectStatus(get(moderator, `/users/${randomUUID()}/activity`), 404);
+                const published = await json(get(moderator, `/users/${target.id}/published`));
+                assert.deepEqual(
+                    published.items.map(item => [item.question, item.answer, item.slug]),
+                    [['Public question', 'Public answer', reply.slug]]
+                );
+                assert.equal(JSON.stringify(published).includes('Private inbox note'), false);
+                await expectStatus(get(moderator, `/users/${target.id}/avatar/${randomUUID()}`), 404);
+            }
+        );
+
+        await t.test(
+            'only owners export users, after a fresh confirmation, and exports are audited',
+            async () => {
+                await one('UPDATE admin_sessions SET recent_at = NULL WHERE user_id = $1 RETURNING user_id', [
+                    owner.id
+                ]);
+                const body = { reason: 'Quarterly review', profile: 'public', q: 'target' };
+                await expectStatus(post(owner, '/users/export', body), 428);
+                await expectStatus(post(admin, '/users/export', body), 404);
+                await expectStatus(post(moderator, '/users/export', body), 404);
+                await elevate(owner);
+                const response = await expectStatus(post(owner, '/users/export', body), 200);
+                assert.match(response.headers.get('content-type'), /^text\/csv/);
+                assert.match(
+                    response.headers.get('content-disposition'),
+                    /^attachment; filename="?users\.csv"?$/
+                );
+                const bytes = Buffer.from(await response.arrayBuffer());
+                assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+                const lines = bytes.toString('utf8').slice(1).trimEnd().split('\r\n');
+                assert.equal(lines.length, 2);
+                assert.match(lines[0], /^"id","username","displayName","email","emailStatus"/);
+                assert.ok(lines[1].includes(`"'=Tess"`) && lines[1].includes(target.email), lines[1]);
+                const entries = await audits('user.export');
+                const done = entries.filter(
+                    entry => entry.reason === 'Quarterly review' && entry.outcome === 'success'
+                );
+                assert.deepEqual(
+                    done.map(entry => [entry.actor_id, entry.reason, entry.after_state.rows]),
+                    [[owner.id, 'Quarterly review', 1]]
+                );
+                assert.ok(entries.some(entry => entry.outcome === 'rejected' && entry.actor_id === admin.id));
+                assert.equal(JSON.stringify(entries).includes('@'), false);
+            }
+        );
 
         await t.test('suspension closes sessions and public pages until lifted', async () => {
             await elevate(admin);
@@ -526,6 +667,29 @@ module.exports = async function adminConsole(t, db, env, cli) {
 
             await elevate(admin);
             await expectStatus(post(admin, `/users/${admin.id}/sessions/revoke`, { reason: 'Self' }), 409);
+            const sessionIds = async () =>
+                (await json(get(admin, '/users/' + target.id))).user.sessions.map(item => item.id);
+            const before = await sessionIds();
+            const phone = client(base);
+            await expectStatus(
+                phone.call('/api/auth/login', { method: 'POST', body: { identifier: 'Target', password } }),
+                200
+            );
+            const added = (await sessionIds()).find(id => !before.includes(id));
+            await expectStatus(
+                post(admin, `/users/${target.id}/sessions/revoke`, {
+                    reason: 'Lost phone',
+                    session: randomUUID()
+                }),
+                404
+            );
+            const single = await json(
+                post(admin, `/users/${target.id}/sessions/revoke`, { reason: 'Lost phone', session: added })
+            );
+            assert.equal(single.revoked, 1);
+            await expectStatus(phone.call('/api/me/profile'), 401);
+            await expectStatus(target.call('/api/me/profile'), 200);
+            await elevate(admin);
             const revoked = await json(
                 post(admin, `/users/${target.id}/sessions/revoke`, { reason: 'Compromised' })
             );
@@ -691,7 +855,7 @@ module.exports = async function adminConsole(t, db, env, cli) {
             const system = await json(get(admin, '/system'));
             assert.equal(system.version, require('../package.json').version);
             assert.deepEqual(system.migrations.pending, []);
-            assert.equal(system.migrations.latest, '20261129000400-admin-console.js');
+            assert.equal(system.migrations.latest, '20261130000100-admin-details.js');
             assert.equal(system.delivery.find(row => row.channel === 'email').failed24h, 1);
         });
 
@@ -713,14 +877,18 @@ module.exports = async function adminConsole(t, db, env, cli) {
                 'token_hash'
             ])
                 assert.equal(everything.includes(word), false, word);
+            // Moderators only ever receive masked addresses.
             const fullEmails = seen.filter(
-                entry => !entry.path.endsWith('/email') && entry.body.includes('@admin.example.test')
+                entry => entry.name === 'Reviewer' && entry.body.includes('@admin.example.test')
             );
             assert.deepEqual(fullEmails, []);
         });
 
         await t.test('rollback refuses to discard admin decisions', async () => {
+            // The index migration rolls back and reapplies cleanly; the console schema keeps its data.
+            await cli('db:migrate:undo');
             await assert.rejects(cli('db:migrate:undo'), /Admin console rollback would discard/);
+            await cli('db:migrate');
         });
     } finally {
         await server.stop();

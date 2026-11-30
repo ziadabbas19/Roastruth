@@ -12,7 +12,11 @@ async function resolve(params: Props['params']) {
         case 'about':
             return { title: t.about, copy: [t.about1, t.about2], draft: null };
         case 'privacy':
-            return { title: t.privacy, copy: [t.privacy1, t.privacy2, t.privacy3], draft: t.draft };
+            return {
+                title: t.privacy,
+                copy: [t.privacy1, t.privacy2, t.privacy3, t.privacy4],
+                draft: t.draft
+            };
         case 'guidelines':
             return { title: t.guidelines, copy: [t.guidelines1, t.guidelines2], draft: t.draft };
         default:

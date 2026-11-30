@@ -8,6 +8,76 @@ const { suspendedNow } = require('../account-state');
 const userStatus = alias => `CASE WHEN ${suspendedNow(alias)} THEN 'suspended' ELSE 'active' END`;
 const migrationsDirectory = path.join(__dirname, '../../migrations');
 
+const emailView = 'user.email.view';
+const exportLimit = 50000;
+const emailStatus =
+    alias => `CASE WHEN ${alias}.email IS NOT NULL AND ${alias}.email_verified_at IS NOT NULL THEN 'verified'
+    WHEN ${alias}.email IS NOT NULL OR ${alias}.pending_email IS NOT NULL THEN 'pending' ELSE 'none' END`;
+// Which sign-in methods exist, never the credentials themselves.
+const signInMethods =
+    alias => `array_remove(ARRAY[CASE WHEN ${alias}.password_hash IS NOT NULL THEN 'password' END], NULL)
+    || ARRAY(SELECT provider FROM oauth_accounts WHERE user_id = ${alias}.id ORDER BY provider)`;
+const lastActive = alias => `(SELECT max(last_active_at) FROM refresh_sessions WHERE user_id = ${alias}.id)`;
+const userColumns = `u.id, u.username, u.display_name AS "displayName", u.created_at AS "createdAt",
+    ${userStatus('u')} AS status, u.suspended_until AS "suspendedUntil", r.role,
+    coalesce(u.email, u.pending_email) AS email, ${emailStatus('u')} AS "emailStatus",
+    ${signInMethods('u')} AS "signIn", ${lastActive('u')} AS "lastActiveAt", u.profile_public AS "profilePublic"`;
+const userOrder = {
+    newest: 'u.created_at DESC, u.id DESC',
+    oldest: 'u.created_at ASC, u.id ASC',
+    username: 'lower(u.username), u.id'
+};
+
+/** Builds the WHERE clause shared by the user list and the export. Values go through bind. */
+function userFilters({ q, status, role, email, method, profile }, emails, bind) {
+    const where = [];
+    const add = value => '$' + bind.push(value);
+    if (q) {
+        const prefix = add(q.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%');
+        const fields = ['lower(u.username)', 'lower(u.display_name)'];
+        // Only staff who see full addresses can search by them.
+        if (emails) fields.push('u.email', 'u.pending_email');
+        where.push('(' + fields.map(field => `${field} LIKE ${prefix}`).join(' OR ') + ')');
+    }
+    if (status === 'suspended') where.push(suspendedNow('u'));
+    if (status === 'active') where.push(`NOT ${suspendedNow('u')}`);
+    if (role === 'staff') where.push('r.role IS NOT NULL');
+    if (email && email !== 'all') where.push(`${emailStatus('u')} = ${add(email)}`);
+    if (method === 'password') where.push('u.password_hash IS NOT NULL');
+    else if (method && method !== 'all')
+        where.push(
+            `EXISTS (SELECT FROM oauth_accounts o WHERE o.user_id = u.id AND o.provider = ${add(method)})`
+        );
+    if (profile && profile !== 'all')
+        where.push(profile === 'public' ? 'u.profile_public' : 'NOT u.profile_public');
+    return where.length ? 'WHERE ' + where.join(' AND ') : '';
+}
+
+// Whole calendar days in the viewer's zone. $1 is the day count, $2 the zone and $3 the first day,
+// or null for a range that ends today.
+const span = `span AS (SELECT first_day, first_day::timestamp AT TIME ZONE $2 AS since,
+        (first_day + $1::integer)::timestamp AT TIME ZONE $2 AS until
+    FROM (SELECT coalesce($3::date, (now() AT TIME ZONE $2)::date - ($1::integer - 1)) AS first_day) s)`;
+const inRange = column => `${column} >= span.since AND ${column} < span.until`;
+const perDay = (table, column = 'created_at', where = 'true') =>
+    `SELECT (${column} AT TIME ZONE $2)::date AS day, count(*) AS n FROM ${table}, span
+     WHERE ${inRange(column)} AND ${where} GROUP BY 1`;
+// Signed-in activity from existing session rows: each refresh adds a row and use updates last_active_at.
+const activity = `activity AS (
+    SELECT (created_at AT TIME ZONE $2)::date AS day, user_id FROM refresh_sessions, span WHERE ${inRange('created_at')}
+    UNION ALL
+    SELECT (last_active_at AT TIME ZONE $2)::date, user_id FROM refresh_sessions, span WHERE ${inRange('last_active_at')})`;
+/** One row per day with a zero-filled column for each source query of (day, n). */
+function dailySql(sources, ctes) {
+    const names = Object.keys(sources);
+    return `WITH ${span}${ctes ? ', ' + ctes : ''},
+        days AS (SELECT (first_day + n)::date AS day FROM span, generate_series(0, $1::integer - 1) n)
+        SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+            ${names.map((name, index) => `coalesce(s${index}.n, 0)::integer AS "${name}"`).join(', ')}
+        FROM days d ${names.map((name, index) => `LEFT JOIN (${sources[name]}) s${index} USING (day)`).join(' ')}
+        ORDER BY d.day`;
+}
+
 /** Keeps the first character of the address and domain, enough to tell accounts apart. */
 function maskEmail(email) {
     if (!email) return null;
@@ -16,6 +86,8 @@ function maskEmail(email) {
     const host = dot > 0 ? domain.slice(0, dot) : domain;
     return local.slice(0, 1) + '***@' + host.slice(0, 1) + '***' + (dot > 0 ? domain.slice(dot) : '');
 }
+
+const showEmail = (user, full) => (full ? user : { ...user, email: maskEmail(user.email) });
 
 function page(rows, limit) {
     return { items: rows.slice(0, limit), hasMore: rows.length > limit };
@@ -48,102 +120,224 @@ module.exports = function adminConsole(db, { channels = {}, env = process.env } 
     const startedAt = new Date();
 
     const reads = {
-        async overview({ days, timeZone }) {
-            const totals = await one(`SELECT
-                (SELECT count(*) FROM users)::integer AS users,
-                (SELECT count(*) FROM users u WHERE ${suspendedNow('u')})::integer AS suspended,
-                (SELECT count(*) FROM messages WHERE thread_id IS NULL)::integer AS messages,
-                (SELECT count(*) FROM messages WHERE thread_id IS NOT NULL)::integer AS "followUps",
-                (SELECT count(*) FROM replies WHERE visibility = 'public')::integer AS published,
-                (SELECT count(*) FROM message_reports WHERE status = 'pending')::integer AS "openReports"`);
-            const daily = await rows(
-                `WITH bounds AS (SELECT (now() AT TIME ZONE $2)::date - ($1::integer - 1) AS day),
-                days AS (SELECT (bounds.day + n)::date AS day FROM bounds, generate_series(0, $1::integer - 1) n),
-                since AS (SELECT bounds.day::timestamp AT TIME ZONE $2 AS at FROM bounds),
-                signups AS (SELECT (created_at AT TIME ZONE $2)::date AS day, count(*) AS n FROM users, since
-                    WHERE created_at >= since.at GROUP BY 1),
-                inbound AS (SELECT (created_at AT TIME ZONE $2)::date AS day,
-                    count(*) FILTER (WHERE thread_id IS NULL) AS messages,
-                    count(*) FILTER (WHERE thread_id IS NOT NULL) AS follow_ups
-                    FROM messages, since WHERE created_at >= since.at GROUP BY 1),
-                published AS (SELECT (published_at AT TIME ZONE $2)::date AS day, count(*) AS n FROM replies, since
-                    WHERE published_at >= since.at GROUP BY 1),
-                reports AS (SELECT (created_at AT TIME ZONE $2)::date AS day, count(*) AS n
-                    FROM message_reports, since WHERE created_at >= since.at GROUP BY 1)
-                SELECT to_char(d.day, 'YYYY-MM-DD') AS day, coalesce(s.n, 0)::integer AS signups,
-                    coalesce(i.messages, 0)::integer AS messages, coalesce(i.follow_ups, 0)::integer AS "followUps",
-                    coalesce(p.n, 0)::integer AS published, coalesce(r.n, 0)::integer AS reports
-                FROM days d LEFT JOIN signups s USING (day) LEFT JOIN inbound i USING (day)
-                    LEFT JOIN published p USING (day) LEFT JOIN reports r USING (day)
-                ORDER BY d.day`,
-                [days, timeZone]
-            );
-            return { totals, daily, timeZone };
+        async overview({ days, from, to, timeZone }) {
+            const bind = [
+                from ? Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 : days,
+                timeZone,
+                from || null
+            ];
+            const [state, period, daily, delivery] = await Promise.all([
+                one(`SELECT count(*)::integer AS users,
+                        count(*) FILTER (WHERE ${suspendedNow('u')})::integer AS suspended,
+                        (SELECT count(*) FROM message_reports WHERE status = 'pending')::integer AS "openReports",
+                        jsonb_build_object(
+                            'password', count(*) FILTER (WHERE u.password_hash IS NOT NULL),
+                            'google', (SELECT count(*) FROM oauth_accounts WHERE provider = 'google'),
+                            'x', (SELECT count(*) FROM oauth_accounts WHERE provider = 'x')
+                        ) AS "signIn",
+                        jsonb_build_object(
+                            'verified', count(*) FILTER (WHERE ${emailStatus('u')} = 'verified'),
+                            'pending', count(*) FILTER (WHERE ${emailStatus('u')} = 'pending'),
+                            'none', count(*) FILTER (WHERE ${emailStatus('u')} = 'none')
+                        ) AS emails
+                    FROM users u`),
+                one(
+                    `WITH ${span}, ${activity},
+                    inbound AS (SELECT m.thread_id IS NULL AS top, r.id IS NOT NULL AS answered
+                        FROM messages m LEFT JOIN replies r ON r.message_id = m.id, span WHERE ${inRange('m.created_at')})
+                    SELECT (SELECT count(*) FROM users, span WHERE ${inRange('created_at')})::integer AS signups,
+                        (SELECT count(DISTINCT user_id) FROM activity)::integer AS "activeUsers",
+                        (SELECT count(*) FILTER (WHERE top) FROM inbound)::integer AS messages,
+                        (SELECT count(*) FILTER (WHERE NOT top) FROM inbound)::integer AS "followUps",
+                        (SELECT count(*) FILTER (WHERE answered) FROM inbound)::integer AS answered,
+                        (SELECT count(*) FROM replies, span WHERE ${inRange('created_at')})::integer AS answers,
+                        (SELECT count(*) FROM replies, span WHERE ${inRange('published_at')})::integer AS published,
+                        (SELECT count(*) FROM message_reports, span WHERE ${inRange('created_at')})::integer AS reports,
+                        (SELECT count(*) FROM delivery_jobs, span WHERE ${inRange('failed_at')})::integer AS "deliveryFailures"`,
+                    bind
+                ),
+                rows(
+                    dailySql(
+                        {
+                            signups: perDay('users'),
+                            activeUsers: `SELECT day, count(DISTINCT user_id) AS n FROM activity GROUP BY 1`,
+                            messages: perDay('messages', 'created_at', 'thread_id IS NULL'),
+                            followUps: perDay('messages', 'created_at', 'thread_id IS NOT NULL'),
+                            answers: perDay('replies'),
+                            published: perDay('replies', 'published_at'),
+                            reports: perDay('message_reports'),
+                            deliveryFailures: perDay('delivery_jobs', 'failed_at')
+                        },
+                        activity
+                    ),
+                    bind
+                ),
+                rows(
+                    `WITH ${span} SELECT channel, count(*)::integer AS failed
+                     FROM delivery_jobs, span WHERE ${inRange('failed_at')} GROUP BY channel ORDER BY channel`,
+                    bind
+                )
+            ]);
+            const inbound = period.messages + period.followUps;
+            return {
+                range: { from: daily[0].day, to: daily.at(-1).day, days: daily.length },
+                totals: state,
+                period: { ...period, answerRate: inbound ? period.answered / inbound : null, delivery },
+                daily,
+                timeZone
+            };
         },
 
-        async users({ q, status, role, sort, page: number, limit }, canSearchEmail) {
-            const bind = [limit + 1, (number - 1) * limit];
-            const where = [];
-            if (q && q.includes('@') && canSearchEmail)
-                where.push('u.email = $' + bind.push(q.toLowerCase()));
-            else if (q)
-                where.push(
-                    'lower(u.username) LIKE $' + bind.push(q.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%')
-                );
-            if (status === 'suspended') where.push(suspendedNow('u'));
-            if (status === 'active') where.push(`NOT ${suspendedNow('u')}`);
-            if (role === 'staff') where.push('r.role IS NOT NULL');
-            const order = {
-                newest: 'u.created_at DESC, u.id DESC',
-                oldest: 'u.created_at ASC, u.id ASC',
-                username: 'lower(u.username), u.id'
-            }[sort];
+        async users(input, emails) {
+            const bind = [input.limit + 1, (input.page - 1) * input.limit];
             const result = await rows(
-                `SELECT u.id, u.username, u.display_name AS "displayName", u.created_at AS "createdAt",
-                    ${userStatus('u')} AS status, u.suspended_until AS "suspendedUntil", r.role,
-                    coalesce(u.email, u.pending_email) AS email, u.email_verified_at IS NOT NULL AS "emailVerified"
-                 FROM users u LEFT JOIN admin_roles r ON r.user_id = u.id
-                 ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-                 ORDER BY ${order} LIMIT $1 OFFSET $2`,
+                `SELECT ${userColumns} FROM users u LEFT JOIN admin_roles r ON r.user_id = u.id
+                 ${userFilters(input, emails, bind)} ORDER BY ${userOrder[input.sort]} LIMIT $1 OFFSET $2`,
                 bind
             );
-            const { items, hasMore } = page(result, limit);
-            return { users: items.map(user => ({ ...user, email: maskEmail(user.email) })), hasMore };
+            const { items, hasMore } = page(result, input.limit);
+            return { users: items.map(user => showEmail(user, emails)), hasMore };
         },
 
-        async user(id) {
+        /** Owner export with the list filters. Capped so one request can't hold the database. */
+        async exportUsers(q, input) {
+            const bind = [exportLimit + 1];
+            const result = await q.rows(
+                `SELECT ${userColumns} FROM users u LEFT JOIN admin_roles r ON r.user_id = u.id
+                 ${userFilters(input, true, bind)} ORDER BY ${userOrder[input.sort]} LIMIT $1`,
+                bind
+            );
+            return { users: result.slice(0, exportLimit), truncated: result.length > exportLimit };
+        },
+
+        async user(id, { emails, audit }) {
             const user = await one(
                 `SELECT u.id, u.username, u.display_name AS "displayName", u.public_handle AS "publicHandle",
-                    u.created_at AS "createdAt", ${userStatus('u')} AS status, u.suspended_until AS "suspendedUntil",
-                    r.role, coalesce(u.email, u.pending_email) AS email, u.email_verified_at IS NOT NULL AS "emailVerified",
+                    u.public_link_id AS "publicLinkId", u.created_at AS "createdAt", ${userStatus('u')} AS status,
+                    u.suspended_until AS "suspendedUntil", r.role, coalesce(u.email, u.pending_email) AS email,
+                    ${emailStatus('u')} AS "emailStatus", u.email_verified_at AS "emailVerifiedAt",
                     u.profile_public AS "profilePublic", u.receive_messages AS "receiveMessages",
-                    u.messaging_locked AS "messagingLocked", u.avatar_key IS NOT NULL AS "hasAvatar",
-                    u.cover_key IS NOT NULL AS "hasCover", u.bio IS NOT NULL AS "hasBio",
-                    CASE WHEN u.profile_public THEN u.bio END AS bio,
-                    CASE WHEN u.profile_public THEN u.public_link_id END AS "publicLinkId",
-                    CASE WHEN u.profile_public THEN u.avatar_key END AS "avatarKey",
-                    CASE WHEN u.profile_public THEN u.cover_key END AS "coverKey",
+                    u.messaging_locked AS "messagingLocked", u.default_reply_visibility AS "defaultReplyVisibility",
+                    u.avatar_key AS "avatarKey", u.cover_key AS "coverKey", u.cover_preset AS "coverPreset", u.bio,
+                    u.username_changed_at AS "usernameChangedAt",
+                    jsonb_strip_nulls(jsonb_build_object('facebook', u.facebook_url, 'x', u.x_url,
+                        'instagram', u.instagram_url, 'snapchat', u.snapchat_url, 'website', u.website_url)) AS links,
+                    np.locale AS language, np.preferences AS notifications, ${signInMethods('u')} AS "signIn",
+                    (SELECT jsonb_object_agg(provider, connected_at) FROM oauth_accounts WHERE user_id = u.id) AS connected,
+                    ${lastActive('u')} AS "lastActiveAt",
+                    ARRAY(SELECT key FROM public_addresses WHERE owner_id = u.id AND key <> address_key(u.public_handle)
+                        ORDER BY key) AS "previousAddresses",
                     jsonb_build_object(
                         'received', (SELECT count(*) FROM messages WHERE recipient_id = u.id AND thread_id IS NULL),
                         'followUps', (SELECT count(*) FROM messages WHERE recipient_id = u.id AND thread_id IS NOT NULL),
-                        'replies', (SELECT count(*) FROM replies WHERE owner_id = u.id),
+                        'answered', (SELECT count(*) FROM replies WHERE owner_id = u.id),
                         'published', (SELECT count(*) FROM replies WHERE owner_id = u.id AND visibility = 'public'),
+                        'blockedSenders', (SELECT count(*) FROM sender_blocks WHERE owner_id = u.id),
+                        'reportsAbout', (SELECT count(*) FROM message_reports mr
+                            JOIN messages m ON m.id = mr.public_source_message_id WHERE m.recipient_id = u.id),
+                        'reportsFiled', (SELECT count(*) FROM message_reports WHERE reporter_id = u.id),
                         'sessions', (SELECT count(DISTINCT family_id) FROM refresh_sessions
-                            WHERE user_id = u.id AND revoked_at IS NULL AND expires_at > now()),
-                        'reportsFiled', (SELECT count(*) FROM message_reports WHERE reporter_id = u.id)
+                            WHERE user_id = u.id AND revoked_at IS NULL AND expires_at > now())
                     ) AS counts
-                 FROM users u LEFT JOIN admin_roles r ON r.user_id = u.id WHERE u.id = $1`,
+                 FROM users u LEFT JOIN admin_roles r ON r.user_id = u.id
+                    LEFT JOIN notification_preferences np ON np.user_id = u.id
+                 WHERE u.id = $1`,
                 [id]
             );
             if (!user) return null;
-            // Only reports about the account's public content. Inbox senders stay anonymous.
-            const reports = await rows(
-                `SELECT mr.id, mr.category, mr.status, mr.created_at AS "createdAt"
-                 FROM message_reports mr JOIN messages m ON m.id = mr.public_source_message_id
-                 WHERE m.recipient_id = $1 ORDER BY mr.queue_position DESC LIMIT 20`,
-                [id]
+            const report = `SELECT mr.id, mr.category, mr.status, mr.created_at AS "createdAt" FROM message_reports mr`;
+            const [sessions, reports, reportsFiled, timeline] = await Promise.all([
+                // Device labels only. Token digests and network data are never selected.
+                rows(
+                    `SELECT family_id AS id, device, started_at AS "createdAt", last_active_at AS "lastActiveAt",
+                        expires_at AS "expiresAt"
+                     FROM refresh_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+                     ORDER BY last_active_at DESC LIMIT 50`,
+                    [id]
+                ),
+                // Reports about the account's public content. Inbox senders stay anonymous.
+                rows(
+                    `${report} JOIN messages m ON m.id = mr.public_source_message_id
+                     WHERE m.recipient_id = $1 ORDER BY mr.queue_position DESC LIMIT 20`,
+                    [id]
+                ),
+                rows(`${report} WHERE mr.reporter_id = $1 ORDER BY mr.queue_position DESC LIMIT 20`, [id]),
+                audit
+                    ? rows(
+                          `SELECT a.id::text, a.action, a.reason, a.outcome, a.before_state AS before,
+                            a.after_state AS after, a.created_at AS "createdAt", u.username AS actor
+                         FROM admin_audit a LEFT JOIN users u ON u.id = a.actor_id
+                         WHERE a.target = $1 AND a.action <> $2 ORDER BY a.id DESC LIMIT 50`,
+                          ['user:' + id, emailView]
+                      )
+                    : undefined
+            ]);
+            return {
+                user: {
+                    ...showEmail(user, emails),
+                    sessions,
+                    reports,
+                    reportsFiled,
+                    ...(timeline && { timeline })
+                }
+            };
+        },
+
+        async userActivity(id, { days, timeZone }) {
+            const exists = await one('SELECT 1 FROM users WHERE id = $1', [id]);
+            if (!exists) return null;
+            const owned = column => `${column} = $4`;
+            const daily = await rows(
+                dailySql({
+                    received: perDay(
+                        'messages',
+                        'created_at',
+                        owned('recipient_id') + ' AND thread_id IS NULL'
+                    ),
+                    followUps: perDay(
+                        'messages',
+                        'created_at',
+                        owned('recipient_id') + ' AND thread_id IS NOT NULL'
+                    ),
+                    answered: perDay('replies', 'created_at', owned('owner_id')),
+                    published: perDay('replies', 'published_at', owned('owner_id'))
+                }),
+                [days, timeZone, null, id]
             );
-            return { user: { ...user, email: maskEmail(user.email), reports } };
+            return { daily, timeZone };
+        },
+
+        /** Published questions and answers that are live on the public profile. */
+        async userPublished(id, { page: number }) {
+            const limit = 10;
+            const result = await rows(
+                `SELECT r.slug, r.published_at AS "publishedAt", m.content AS question, r.content AS answer,
+                    m.thread_id IS NOT NULL AS "followUp"
+                 FROM replies r JOIN messages m ON m.id = r.message_id
+                 WHERE r.owner_id = $1 AND r.visibility = 'public' AND m.public_restricted_at IS NULL
+                 ORDER BY r.published_at DESC, r.public_reply_id DESC LIMIT $2 OFFSET $3`,
+                [id, limit + 1, (number - 1) * limit]
+            );
+            const { items, hasMore } = page(result, limit);
+            return { items, hasMore };
+        },
+
+        /**
+         * Records that full email addresses were shown. A repeat of the same view by the same
+         * staff member within the window adds nothing, so refreshes don't flood the log.
+         */
+        async emailViewed(actor, users, target = null) {
+            const ids = users.filter(user => user.email).map(user => user.id);
+            if (!ids.length) return;
+            await one(
+                `INSERT INTO admin_audit (actor_id, action, target, after_state)
+                 SELECT $1, $2, $3::text, $4::jsonb WHERE NOT EXISTS (
+                    SELECT FROM admin_audit WHERE actor_id = $1 AND action = $2 AND target IS NOT DISTINCT FROM $3::text
+                        AND after_state = $4::jsonb AND outcome = 'success'
+                        AND created_at > clock_timestamp() - interval '15 minutes')
+                 RETURNING id`,
+                [actor, emailView, target, JSON.stringify({ users: ids })]
+            );
         },
 
         async reports({ status, assigned, cursor, limit }, actor) {
@@ -296,15 +490,6 @@ module.exports = function adminConsole(db, { channels = {}, env = process.env } 
 
     /** Each write runs inside the audited transaction and returns { target, before, after, data }. */
     const writes = {
-        async revealEmail(q, session, id) {
-            const user = await q.one(
-                'SELECT coalesce(email, pending_email) AS email, email IS NOT NULL AS verified FROM users WHERE id = $1',
-                [id]
-            );
-            requireValue(user, 404, 'User not found.');
-            return { target: 'user:' + id, data: user };
-        },
-
         async suspend(q, session, id, { days }) {
             const user = await lockUser(q, id);
             requireValue(
@@ -341,17 +526,27 @@ module.exports = function adminConsole(db, { channels = {}, env = process.env } 
             };
         },
 
-        async revokeSessions(q, session, id) {
+        /** Ends every session of the account, or only the one named by its session id. */
+        async revokeSessions(q, session, id, { session: family = null } = {}) {
             const user = await lockUser(q, id);
             requireValue(user.id !== session.userId, 409, 'Use account settings to end your own sessions.');
             const revoked = await q.rows(
                 `UPDATE refresh_sessions SET revoked_at = clock_timestamp()
-                 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() RETURNING family_id`,
-                [id]
+                 WHERE user_id = $1 AND ($2::uuid IS NULL OR family_id = $2)
+                    AND revoked_at IS NULL AND expires_at > now() RETURNING family_id`,
+                [id, family]
             );
-            await q.rows('DELETE FROM admin_sessions WHERE user_id = $1 RETURNING user_id', [id]);
+            requireValue(!family || revoked.length, 404, 'Session not found.');
+            await q.rows(
+                'DELETE FROM admin_sessions WHERE user_id = $1 AND ($2::uuid IS NULL OR family_id = $2) RETURNING user_id',
+                [id, family]
+            );
             const families = new Set(revoked.map(row => row.family_id)).size;
-            return { target: 'user:' + id, after: { sessions: families }, data: { revoked: families } };
+            return {
+                target: 'user:' + id,
+                after: { sessions: families, ...(family && { session: family }) },
+                data: { revoked: families }
+            };
         },
 
         async removeContent(q, session, id, { field }) {

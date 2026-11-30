@@ -5256,8 +5256,8 @@
         },
         "/api/admin/overview": {
             "get": {
-                "summary": "Totals and daily trends",
-                "description": "Query: days = 7, 30 or 90; timeZone = IANA zone name for the calendar day (default UTC).",
+                "summary": "Current totals, range totals and daily trends",
+                "description": "Query: days = 7, 30, 90 or 365, or from and to (YYYY-MM-DD, up to 366 days); timeZone = IANA zone name for the calendar day (default UTC).",
                 "security": [
                     {
                         "accessCookie": []
@@ -5284,8 +5284,8 @@
         },
         "/api/admin/users": {
             "get": {
-                "summary": "Search, filter, sort and page accounts with masked emails",
-                "description": "Query: q, status, role, sort, page, limit.",
+                "summary": "Search, filter, sort and page accounts. Full emails for owners and admins (audited), masked for moderators",
+                "description": "Query: q (username, display name, or email prefix for owners and admins), status, role, email (verified, pending, none), method (password, google, x), profile (public, hidden), sort, page, limit.",
                 "security": [
                     {
                         "accessCookie": []
@@ -5310,36 +5310,9 @@
                 }
             }
         },
-        "/api/admin/users/{id}": {
-            "get": {
-                "summary": "Account status, counts and reports about public content",
-                "security": [
-                    {
-                        "accessCookie": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Success"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/AdminErrors401"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/AdminErrors403"
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/AdminErrors404"
-                    },
-                    "428": {
-                        "$ref": "#/components/responses/AdminErrors428"
-                    }
-                }
-            }
-        },
-        "/api/admin/users/{id}/email": {
+        "/api/admin/users/export": {
             "post": {
-                "summary": "Reveal an email address (audited, recent confirmation)",
+                "summary": "Owner-only CSV export of the filtered account list (audited, recent confirmation)",
                 "security": [
                     {
                         "accessCookie": []
@@ -5361,11 +5334,151 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "description": "{ reason }"
+                                "description": "{ reason, q?, status?, role?, email?, method?, profile?, sort? }"
                             }
                         }
                     }
                 },
+                "responses": {
+                    "200": {
+                        "description": "CSV file",
+                        "content": {
+                            "text/csv": {}
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}": {
+            "get": {
+                "summary": "Profile, account, sessions, counts, reports and, with audit access, the staff action timeline",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/activity": {
+            "get": {
+                "summary": "Daily received, follow-up, answered and published counts",
+                "description": "Query: days = 7, 30 or 90; timeZone.",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/published": {
+            "get": {
+                "summary": "Published questions and answers that are live",
+                "description": "Query: page.",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/avatar/{key}": {
+            "get": {
+                "summary": "Profile photo for staff review, including hidden profiles",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AdminErrors401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AdminErrors403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/AdminErrors404"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/AdminErrors428"
+                    }
+                }
+            }
+        },
+        "/api/admin/users/{id}/cover/{key}": {
+            "get": {
+                "summary": "Cover image for staff review, including hidden profiles",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Success"
@@ -5483,7 +5596,7 @@
         },
         "/api/admin/users/{id}/sessions/revoke": {
             "post": {
-                "summary": "End every session of an account",
+                "summary": "End every session of an account, or one session",
                 "security": [
                     {
                         "accessCookie": []
@@ -5505,7 +5618,7 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "description": "{ reason }"
+                                "description": "{ reason, session? }"
                             }
                         }
                     }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import AdminShell from '@/features/admin/shell';
+import './admin.css';
 import { isLocale } from '@/i18n/locales';
 import { backendOrigin } from '@/lib/backend-origin';
 

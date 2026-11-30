@@ -1,108 +1,160 @@
 'use client';
 
 import { useState } from 'react';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useQuery } from '@tanstack/react-query';
+import { useFormatter, useTranslations } from 'next-intl';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Failure, Loading } from '@/components/feedback';
-import { getOverview, type DailyPoint } from '@/lib/admin-api';
-import { dateOnlyStyle, formatDateTime } from '@/lib/date-time';
+import { getOverview, type Overview, type OverviewRange } from '@/lib/admin-api';
+import { Stats, Trend, useDayLabel } from './trend';
 
-const metrics = ['signups', 'messages', 'published', 'followUps', 'reports'] as const;
-type Metric = (typeof metrics)[number];
+const presets = [7, 30, 90, 365];
+const metrics = [
+    'signups',
+    'activeUsers',
+    'messages',
+    'followUps',
+    'answers',
+    'published',
+    'reports',
+    'deliveryFailures'
+] as const;
 
-/** One metric per chart, each on its own scale. Hovering or focusing a bar shows its value. */
-function Trend({ metric, daily }: { metric: Metric; daily: DailyPoint[] }) {
+function RangePicker({
+    value,
+    onChange
+}: {
+    value: OverviewRange;
+    onChange: (range: OverviewRange) => void;
+}) {
+    const t = useTranslations('admin');
+    const [custom, setCustom] = useState('from' in value);
+    const [dates, setDates] = useState({ from: '', to: '' });
+    // The server accepts up to a year of days.
+    const valid =
+        dates.from &&
+        dates.to &&
+        dates.from <= dates.to &&
+        Date.parse(dates.to) - Date.parse(dates.from) < 366 * 86400000;
+    return (
+        <form
+            className="admin-filters"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (valid) onChange(dates);
+            }}
+        >
+            <label className="field">
+                {t('range')}
+                <select
+                    value={custom ? 'custom' : 'days' in value ? value.days : ''}
+                    onChange={(event) => {
+                        const next = event.target.value;
+                        setCustom(next === 'custom');
+                        if (next !== 'custom') onChange({ days: Number(next) });
+                    }}
+                >
+                    {presets.map((days) => (
+                        <option key={days} value={days}>
+                            {t('days', { count: days })}
+                        </option>
+                    ))}
+                    <option value="custom">{t('customRange')}</option>
+                </select>
+            </label>
+            {custom && (
+                <>
+                    {(['from', 'to'] as const).map((key) => (
+                        <label className="field" key={key}>
+                            {t(key)}
+                            <input
+                                type="date"
+                                required
+                                value={dates[key]}
+                                onChange={(event) => setDates({ ...dates, [key]: event.target.value })}
+                            />
+                        </label>
+                    ))}
+                    <button className="button secondary" disabled={!valid}>
+                        {t('apply')}
+                    </button>
+                </>
+            )}
+        </form>
+    );
+}
+
+function Summary({ data }: { data: Overview }) {
     const t = useTranslations('admin');
     const format = useFormatter();
-    const locale = useLocale();
-    const [active, setActive] = useState<number>();
-    const values = daily.map((point) => point[metric]);
-    const max = Math.max(1, ...values);
-    const total = values.reduce((sum, value) => sum + value, 0);
-    const width = 100 / daily.length;
-    // Days are calendar dates in the viewer's zone already; read them as UTC so none shifts.
-    const day = (value: string) => formatDateTime(value + 'T00:00:00Z', locale, 'UTC', dateOnlyStyle);
-    const shown = active === undefined ? undefined : daily[active];
+    const number = (value: number) => format.number(value);
+    const { totals, period } = data;
+    const failures = period.delivery.map((row) => t('channels.' + row.channel) + ' ' + number(row.failed));
     return (
-        <figure className="panel admin-trend">
-            <figcaption>
-                <span>{t('trend.' + metric)}</span>
-                <strong>{format.number(total)}</strong>
-            </figcaption>
-            <p className="admin-trend-value" aria-live="polite">
-                {shown ? `${day(shown.day)}: ${format.number(shown[metric])}` : ' '}
-            </p>
-            <svg
-                viewBox="0 0 100 40"
-                preserveAspectRatio="none"
-                role="img"
-                aria-label={t('trend.' + metric) + ': ' + format.number(total)}
-                onMouseLeave={() => setActive(undefined)}
-            >
-                <line x1="0" x2="100" y1="40" y2="40" className="admin-trend-axis" />
-                {daily.map((point, index) => {
-                    const height = (point[metric] / max) * 38;
-                    return (
-                        <g key={point.day} onMouseEnter={() => setActive(index)}>
-                            <rect x={index * width} y="0" width={width} height="40" fill="transparent" />
-                            <rect
-                                x={index * width + width * 0.15}
-                                y={40 - height}
-                                width={width * 0.7}
-                                height={height}
-                                rx="0.6"
-                                className={active === index ? 'admin-trend-bar active' : 'admin-trend-bar'}
-                            />
-                        </g>
-                    );
-                })}
-            </svg>
-            <details>
-                <summary>{t('table')}</summary>
-                <table className="admin-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">{t('day')}</th>
-                            <th scope="col">{t('trend.' + metric)}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {daily.map((point) => (
-                            <tr key={point.day}>
-                                <td>{day(point.day)}</td>
-                                <td>{format.number(point[metric])}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </details>
-        </figure>
+        <>
+            <section className="admin-flow" aria-labelledby="admin-now">
+                <h2 id="admin-now">{t('now')}</h2>
+                <Stats
+                    items={[
+                        [t('total.users'), number(totals.users)],
+                        [t('total.suspended'), number(totals.suspended)],
+                        [t('total.openReports'), number(totals.openReports)],
+                        ...(['password', 'google', 'x'] as const).map(
+                            (method) =>
+                                [t('method.' + method), number(totals.signIn[method])] as [string, string]
+                        ),
+                        ...(['verified', 'pending', 'none'] as const).map(
+                            (status) =>
+                                [t('emailState.' + status), number(totals.emails[status])] as [string, string]
+                        )
+                    ]}
+                />
+            </section>
+            <section className="admin-flow" aria-labelledby="admin-period">
+                <h2 id="admin-period">{t('inRange')}</h2>
+                <Stats
+                    items={[
+                        ...metrics.map(
+                            (metric) => [t('trend.' + metric), number(period[metric])] as [string, string]
+                        ),
+                        [
+                            t('answerRate'),
+                            period.answerRate === null
+                                ? t('notAvailable')
+                                : format.number(period.answerRate, {
+                                      style: 'percent',
+                                      maximumFractionDigits: 1
+                                  })
+                        ]
+                    ]}
+                />
+                {failures.length > 0 && <p className="fine-print">{failures.join(' · ')}</p>}
+            </section>
+        </>
     );
 }
 
 export default function AdminOverview() {
     const t = useTranslations('admin');
-    const format = useFormatter();
-    const [days, setDays] = useState(30);
+    const dayLabel = useDayLabel();
+    const [range, setRange] = useState<OverviewRange>({ days: 30 });
     const overview = useQuery({
-        queryKey: ['private', 'admin', 'overview', days],
-        queryFn: ({ signal }) => getOverview(days, signal),
+        queryKey: ['private', 'admin', 'overview', range],
+        queryFn: ({ signal }) => getOverview(range, signal),
+        placeholderData: keepPreviousData,
         staleTime: 60000
     });
     return (
         <div className="app-flow">
             <header className="page-heading admin-heading">
-                <h1>{t('overview')}</h1>
-                <label className="field">
-                    {t('range')}
-                    <select value={days} onChange={(event) => setDays(Number(event.target.value))}>
-                        {[7, 30, 90].map((value) => (
-                            <option key={value} value={value}>
-                                {t('days', { count: value })}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <div>
+                    <h1>{t('overview')}</h1>
+                    {overview.data && (
+                        <p>
+                            {dayLabel(overview.data.range.from)} – {dayLabel(overview.data.range.to)}
+                        </p>
+                    )}
+                </div>
+                <RangePicker value={range} onChange={setRange} />
             </header>
             {overview.isPending ? (
                 <Loading block />
@@ -110,22 +162,23 @@ export default function AdminOverview() {
                 <Failure error={overview.error} retry={() => void overview.refetch()} />
             ) : (
                 <>
-                    <dl className="owner-stats admin-totals">
-                        {(Object.keys(overview.data.totals) as (keyof typeof overview.data.totals)[]).map(
-                            (key) => (
-                                <div key={key}>
-                                    <dt>{t('total.' + key)}</dt>
-                                    <dd>{format.number(overview.data.totals[key])}</dd>
-                                </div>
-                            )
-                        )}
-                    </dl>
+                    <Summary data={overview.data} />
                     <div className="admin-trends">
                         {metrics.map((metric) => (
-                            <Trend key={metric} metric={metric} daily={overview.data.daily} />
+                            <Trend
+                                key={metric}
+                                label={t('trend.' + metric)}
+                                metric={metric}
+                                daily={overview.data.daily}
+                                total={
+                                    metric === 'activeUsers' ? overview.data.period.activeUsers : undefined
+                                }
+                            />
                         ))}
                     </div>
-                    <p className="fine-print">{t('timeZone', { zone: overview.data.timeZone })}</p>
+                    <p className="fine-print">
+                        {t('timeZone', { zone: overview.data.timeZone })} {t('activeNote')}
+                    </p>
                 </>
             )}
         </div>

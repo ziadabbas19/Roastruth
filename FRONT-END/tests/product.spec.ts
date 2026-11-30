@@ -265,8 +265,20 @@ async function reviewReport(browser: Browser) {
         await expect(page.locator('.recovery-codes li')).toHaveCount(10);
         await page.getByRole('button', { name: 'I saved them' }).click();
         await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-        await expect(page.locator('.admin-trend')).toHaveCount(5);
+        await expect(page.locator('.admin-trend')).toHaveCount(8);
         await expect(page.locator('.app-sidebar').getByRole('link', { name: 'Team' })).toHaveCount(0);
+        await page.locator('.app-sidebar').getByRole('link', { name: 'Users' }).click();
+        await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
+        await page.getByRole('searchbox', { name: 'Search' }).fill(fixture.username);
+        await page.getByRole('button', { name: 'Search' }).click();
+        const row = page.getByRole('row').filter({ hasText: fixture.username });
+        // Moderators see masked addresses only.
+        await expect(row.locator('.admin-email bdi')).toContainText('***@');
+        await row.getByRole('link').first().click();
+        for (const name of ['Profile', 'Account', 'Sessions', 'Activity', 'Published Q&As', 'Reports'])
+            await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Staff actions' })).toHaveCount(0);
+        await expect(page.locator('.session-item')).not.toHaveCount(0);
         await page.locator('.app-sidebar').getByRole('link', { name: 'Reports' }).click();
         await page.getByRole('button', { name: 'View report' }).click();
         const report = page.locator('.message-card').filter({ hasText: 'Browser report note' });

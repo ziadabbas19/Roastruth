@@ -154,8 +154,10 @@ The admin console lives at `/en/admin` and `/ar/admin`, and its API at `/api/adm
 | Permission                                                     | Owner | Admin | Moderator |
 | -------------------------------------------------------------- | ----- | ----- | --------- |
 | Overview, users list and detail, report queue, content removal | yes   | yes   | yes       |
-| Email reveal, suspension, session revocation, messaging lock   | yes   | yes   | no        |
+| Full email addresses (moderators see masked ones)              | yes   | yes   | no        |
+| Suspension, session revocation, messaging lock                 | yes   | yes   | no        |
 | Question library, team, audit log, system health               | yes   | yes   | no        |
+| CSV export of the user list                                    | yes   | no    | no        |
 
 The first owner is granted from a server shell only. The account needs a verified email address and a password. Verify the person through an approved channel first and run the command against the intended database.
 
@@ -164,13 +166,13 @@ NODE_ENV=production npm run admin:grant -- <username> owner
 NODE_ENV=production npm run admin:grant -- --reset-mfa <username>
 ```
 
-After that, owners and admins manage the team in the console. Nobody can grant a role above their own, change a higher role or raise their own role. The database keeps at least one owner. On the first visit to `/admin`, a staff account enrolls an authenticator app. Unlocking requires a six-digit code or a one-time recovery code. Admin sessions last 15 idle minutes, up to 12 hours, and end with the sign-in session. Email reveal, suspension, session revocation and team changes also require the password and a code from the last five minutes. TOTP secrets are encrypted with a key derived from `JWT_SECRET`. Rotating that secret requires `--reset-mfa` for every staff account.
+After that, owners and admins manage the team in the console. Nobody can grant a role above their own, change a higher role or raise their own role. The database keeps at least one owner. On the first visit to `/admin`, a staff account enrolls an authenticator app. Unlocking requires a six-digit code or a one-time recovery code. Admin sessions last 15 idle minutes, up to 12 hours, and end with the sign-in session. Exports, suspension, session revocation and team changes also require the password and a code from the last five minutes. TOTP secrets are encrypted with a key derived from `JWT_SECRET`. Rotating that secret requires `--reset-mfa` for every staff account.
 
-Every write, rejected attempt and CLI grant goes into the append-only `admin_audit` table with actor, action, target, reason and time. Staff only see reported content and content that is already public. The console never shows inbox messages, sender keys, tokens, password hashes or anonymous sender identity. Emails are masked unless an admin reveals one, which is logged. There is no way to sign in as another user.
+Every write, rejected attempt and CLI grant goes into the append-only `admin_audit` table with actor, action, target, reason and time. Staff only see reported content and content that is already public. The console never shows inbox messages, sender keys, tokens, password hashes or anonymous sender identity. Owners and admins see full email addresses; each distinct view is logged once as `user.email.view` with the account IDs shown, and repeats by the same staff member within 15 minutes add nothing. Moderators see masked addresses and can't search by email. User exports are CSV files with formula-like cells escaped, capped at 50,000 rows and logged as `user.export` with the filters and row count. User details show only stored data: profile, sign-in methods, device labels of active sessions, counts, live public Q&As, reports and staff actions. The console never shows network addresses. There is no way to sign in as another user.
 
 Suspended accounts can't sign in. Their sessions end, and their public profile, Q&A and messaging link stay unavailable until the suspension is lifted or expires. A messaging lock closes the link without changing the owner's own setting. Hiding reported content keeps it in the owner's inbox and stops republishing. Restoring it publishes the reply again. Report snapshots and decisions remain after source content is deleted. Set a retention policy before collecting reports from the public.
 
-Public submissions share a five-per-minute IP budget and a 50-per-minute public-link budget per process. Private message reporting allows ten requests per authenticated account per minute. Public reporting accepts one report per account per reply and allows eight requests per account per minute with an additional IP limit. Admin requests allow 120 per staff account per minute, writes 60 and two-step verification attempts 20, with eight failed codes per account every 15 minutes. These in-memory limits are local to each process.
+Public submissions share a five-per-minute IP budget and a 50-per-minute public-link budget per process. Private message reporting allows ten requests per authenticated account per minute. Public reporting accepts one report per account per reply and allows eight requests per account per minute with an additional IP limit. Admin requests allow 120 per staff account per minute, writes 60, exports five and two-step verification attempts 20, with eight failed codes per account every 15 minutes. These in-memory limits are local to each process.
 
 ### Profile covers
 

@@ -1,6 +1,7 @@
 import { apiCode, productApi as api, type ReportCategory, type ReportStatus } from './api';
 import { deviceTimeZone } from './date-time';
 import type { Localized } from '@/features/library/types';
+import type { CoverPreset } from './covers';
 
 export type Role = 'owner' | 'admin' | 'moderator';
 export type Permission =
@@ -8,6 +9,7 @@ export type Permission =
     | 'users.read'
     | 'users.content'
     | 'users.email'
+    | 'users.export'
     | 'users.manage'
     | 'reports.read'
     | 'reports.manage'
@@ -24,27 +26,38 @@ export interface AdminState {
     passwordSet: boolean;
     session: { expiresAt: string; recent: boolean } | null;
 }
-export interface DailyPoint {
+export interface OverviewDay {
     day: string;
     signups: number;
+    activeUsers: number;
     messages: number;
     followUps: number;
+    answers: number;
     published: number;
     reports: number;
+    deliveryFailures: number;
 }
 export interface Overview {
+    range: { from: string; to: string; days: number };
     totals: {
         users: number;
         suspended: number;
-        messages: number;
-        followUps: number;
-        published: number;
         openReports: number;
+        signIn: Record<SignInMethod, number>;
+        emails: Record<EmailStatus, number>;
     };
-    daily: DailyPoint[];
+    period: Omit<OverviewDay, 'day'> & {
+        answered: number;
+        answerRate: number | null;
+        delivery: { channel: 'email' | 'push'; failed: number }[];
+    };
+    daily: OverviewDay[];
     timeZone: string;
 }
+export type OverviewRange = { days: number } | { from: string; to: string };
 export type AccountStatus = 'active' | 'suspended';
+export type EmailStatus = 'verified' | 'pending' | 'none';
+export type SignInMethod = 'password' | 'google' | 'x';
 export interface UserRow {
     id: string;
     username: string;
@@ -53,28 +66,80 @@ export interface UserRow {
     status: AccountStatus;
     suspendedUntil: string | null;
     role: Role | null;
+    /** Full for owners and admins, masked for moderators. */
     email: string | null;
-    emailVerified: boolean;
+    emailStatus: EmailStatus;
+    signIn: SignInMethod[];
+    lastActiveAt: string | null;
+    profilePublic: boolean;
+}
+export interface ReportSummary {
+    id: string;
+    category: ReportCategory;
+    status: ReportStatus;
+    createdAt: string;
+}
+export interface UserSession {
+    id: string;
+    device: { type: string; browser: string | null; os: string | null } | null;
+    createdAt: string;
+    lastActiveAt: string;
+    expiresAt: string;
 }
 export interface UserDetail extends UserRow {
     publicHandle: string;
-    profilePublic: boolean;
+    publicLinkId: string;
+    emailVerifiedAt: string | null;
     receiveMessages: boolean;
     messagingLocked: boolean;
-    hasAvatar: boolean;
-    hasCover: boolean;
-    hasBio: boolean;
-    bio: string | null;
-    publicLinkId: string | null;
+    defaultReplyVisibility: 'public' | 'private';
     avatarKey: string | null;
     coverKey: string | null;
-    counts: Record<'received' | 'followUps' | 'replies' | 'published' | 'sessions' | 'reportsFiled', number>;
-    reports: { id: string; category: ReportCategory; status: ReportStatus; createdAt: string }[];
+    coverPreset: CoverPreset | null;
+    bio: string | null;
+    usernameChangedAt: string | null;
+    links: Partial<Record<'facebook' | 'x' | 'instagram' | 'snapchat' | 'website', string>>;
+    language: string | null;
+    notifications: Record<string, { inApp: boolean; push: boolean; email: string }> | null;
+    connected: Partial<Record<'google' | 'x', string>> | null;
+    previousAddresses: string[];
+    counts: Record<
+        | 'received'
+        | 'followUps'
+        | 'answered'
+        | 'published'
+        | 'blockedSenders'
+        | 'reportsAbout'
+        | 'reportsFiled'
+        | 'sessions',
+        number
+    >;
+    sessions: UserSession[];
+    reports: ReportSummary[];
+    reportsFiled: ReportSummary[];
+    timeline?: AuditEntry[];
+}
+export interface UserActivityDay {
+    day: string;
+    received: number;
+    followUps: number;
+    answered: number;
+    published: number;
+}
+export interface PublishedItem {
+    slug: string;
+    publishedAt: string;
+    question: string;
+    answer: string;
+    followUp: boolean;
 }
 export interface UserFilters {
     q: string;
     status: 'all' | AccountStatus;
     role: 'all' | 'staff';
+    email: 'all' | EmailStatus;
+    method: 'all' | SignInMethod;
+    profile: 'all' | 'public' | 'hidden';
     sort: 'newest' | 'oldest' | 'username';
     page: number;
 }
@@ -161,6 +226,16 @@ async function data<T>(request: Promise<{ data: T }>) {
         throw error;
     }
 }
+/** Errors of a file download arrive as a Blob; read them as JSON so error codes still work. */
+async function jsonError(error: unknown): Promise<never> {
+    const response = (error as { response?: { data?: unknown } }).response;
+    if (response?.data instanceof Blob)
+        response.data = await response.data
+            .text()
+            .then(JSON.parse)
+            .catch(() => undefined);
+    throw error;
+}
 const path = (...parts: string[]) => '/admin/' + parts.map(encodeURIComponent).join('/');
 
 export const getAdminState = (signal?: AbortSignal) => data(api.get<AdminState>('/admin/state', { signal }));
@@ -174,22 +249,50 @@ export const reauthenticate = (password: string, code: string) =>
     data(api.post('/admin/mfa/reauth', { password, code }));
 export const lockConsole = () => data(api.post('/admin/logout'));
 
-export const getOverview = (days: number, signal: AbortSignal) =>
-    data(api.get<Overview>('/admin/overview', { params: { days, timeZone: deviceTimeZone() }, signal }));
+export const getOverview = (range: OverviewRange, signal: AbortSignal) =>
+    data(api.get<Overview>('/admin/overview', { params: { ...range, timeZone: deviceTimeZone() }, signal }));
+const userParams = ({ q, ...filters }: UserFilters) => ({ ...filters, q: q || undefined });
 export const getUsers = (filters: UserFilters, signal: AbortSignal) =>
     data(
         api.get<{ users: UserRow[]; hasMore: boolean }>('/admin/users', {
-            params: { ...filters, q: filters.q || undefined },
+            params: userParams(filters),
             signal
         })
     );
+/** Owner-only CSV of the filtered list. */
+export const exportUsers = (filters: UserFilters, reason: string) =>
+    data(
+        api
+            .post<Blob>(
+                '/admin/users/export',
+                { ...userParams(filters), page: undefined, reason },
+                { responseType: 'blob' }
+            )
+            .catch(jsonError)
+    );
 export const getUser = async (id: string, signal: AbortSignal) =>
     (await data(api.get<{ user: UserDetail }>(path('users', id), { signal }))).user;
+export const getUserActivity = (id: string, days: number, signal: AbortSignal) =>
+    data(
+        api.get<{ daily: UserActivityDay[]; timeZone: string }>(path('users', id, 'activity'), {
+            params: { days, timeZone: deviceTimeZone() },
+            signal
+        })
+    );
+export const getUserPublished = (id: string, page: number, signal: AbortSignal) =>
+    data(
+        api.get<{ items: PublishedItem[]; hasMore: boolean }>(path('users', id, 'published'), {
+            params: { page },
+            signal
+        })
+    );
+/** Staff view of a profile image, including hidden profiles. */
+export const adminImagePath = (id: string, kind: 'avatar' | 'cover', key: string) =>
+    '/api' + path('users', id, kind, key);
 export type UserAction =
-    | { kind: 'email' }
     | { kind: 'suspend'; days: number | null }
     | { kind: 'unsuspend' }
-    | { kind: 'sessions/revoke' }
+    | { kind: 'sessions/revoke'; session?: string }
     | { kind: 'messaging'; locked: boolean }
     | { kind: 'content/remove'; field: 'avatar' | 'cover' | 'bio' };
 export const runUserAction = (id: string, { kind, ...body }: UserAction, reason: string) =>
