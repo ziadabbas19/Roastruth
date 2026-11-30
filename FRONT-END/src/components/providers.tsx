@@ -72,6 +72,8 @@ export default function Providers({
             .register('/sw.js', { scope: '/', updateViaCache: 'none' })
             .catch(() => {});
     }, []);
+    /* A fixed zone keeps next-intl's server and browser output identical. Dates and
+       times shown to people go through LocalTime, which uses the device zone. */
     return (
         <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
             <ThemeProvider

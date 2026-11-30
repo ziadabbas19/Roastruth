@@ -2,14 +2,14 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { LocalTime } from '@/components/local-time';
 import { Confirm } from '@/components/confirm';
 import { Failure, Loading } from '@/components/feedback';
 import { revokeSession, sessionsQuery, type ActiveSession } from '@/lib/account-api';
 
 export function ActiveSessions() {
     const t = useTranslations('activeSessions');
-    const format = useFormatter();
     const client = useQueryClient();
     const sessions = useQuery(sessionsQuery);
     const [selected, select] = useState<ActiveSession | 'others'>();
@@ -20,8 +20,6 @@ export function ActiveSessions() {
             await client.invalidateQueries({ queryKey: sessionsQuery.queryKey });
         }
     });
-    const date = (value: string) =>
-        format.dateTime(new Date(value), { dateStyle: 'medium', timeStyle: 'short' });
     const title = selected === 'others' ? t('others') : t('revoke');
     return (
         <div className="form-stack">
@@ -43,15 +41,15 @@ export function ActiveSessions() {
                                 <dd>{session.device?.os || t('unavailable')}</dd>
                                 <dt>{t('activity')}</dt>
                                 <dd>
-                                    <time dateTime={session.lastActiveAt}>{date(session.lastActiveAt)}</time>
+                                    <LocalTime value={session.lastActiveAt} />
                                 </dd>
                                 <dt>{t('created')}</dt>
                                 <dd>
-                                    <time dateTime={session.createdAt}>{date(session.createdAt)}</time>
+                                    <LocalTime value={session.createdAt} />
                                 </dd>
                                 <dt>{t('expires')}</dt>
                                 <dd>
-                                    <time dateTime={session.expiresAt}>{date(session.expiresAt)}</time>
+                                    <LocalTime value={session.expiresAt} />
                                 </dd>
                             </dl>
                             <button

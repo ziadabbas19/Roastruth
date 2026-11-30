@@ -17,21 +17,21 @@ export const palettes = {
 } as const;
 
 export const templates = {
-    signature: { palette: 'burgundy', line: 1.42, questionWeight: 550, answerWeight: 740 },
-    editorial: { palette: 'paper', line: 1.47, questionWeight: 400, answerWeight: 700 },
-    split: { palette: 'citrus', line: 1.44, questionWeight: 590, answerWeight: 700 },
-    midnight: { palette: 'mint', line: 1.5, questionWeight: 460, answerWeight: 690 },
-    postcard: { palette: 'peach', line: 1.44, questionWeight: 520, answerWeight: 665 },
-    horizon: { palette: 'lilac', line: 1.43, questionWeight: 520, answerWeight: 720 },
-    cinematic: { palette: 'burgundy', line: 1.36, questionWeight: 530, answerWeight: 690 },
-    clean: { palette: 'paper', line: 1.46, questionWeight: 460, answerWeight: 630 },
-    vintage: { palette: 'peach', line: 1.47, questionWeight: 450, answerWeight: 690 },
-    glass: { palette: 'graphite', line: 1.43, questionWeight: 500, answerWeight: 680 },
-    abstract: { palette: 'lilac', line: 1.43, questionWeight: 500, answerWeight: 680 },
-    mono: { palette: 'noir', line: 1.42, questionWeight: 500, answerWeight: 700 },
-    photo: { palette: 'burgundy', line: 1.44, questionWeight: 500, answerWeight: 690 },
-    bold: { palette: 'burgundy', line: 1.26, questionWeight: 720, answerWeight: 850 },
-    duo: { palette: 'noir', line: 1.42, questionWeight: 530, answerWeight: 710 }
+    signature: { palette: 'burgundy', questionWeight: 740, answerWeight: 550 },
+    editorial: { palette: 'paper', questionWeight: 700, answerWeight: 400 },
+    split: { palette: 'citrus', questionWeight: 700, answerWeight: 590 },
+    midnight: { palette: 'mint', questionWeight: 690, answerWeight: 460 },
+    postcard: { palette: 'peach', questionWeight: 665, answerWeight: 520 },
+    horizon: { palette: 'lilac', questionWeight: 720, answerWeight: 520 },
+    cinematic: { palette: 'burgundy', questionWeight: 690, answerWeight: 530 },
+    clean: { palette: 'paper', questionWeight: 630, answerWeight: 460 },
+    vintage: { palette: 'peach', questionWeight: 690, answerWeight: 450 },
+    glass: { palette: 'graphite', questionWeight: 680, answerWeight: 500 },
+    abstract: { palette: 'lilac', questionWeight: 680, answerWeight: 500 },
+    mono: { palette: 'noir', questionWeight: 700, answerWeight: 500 },
+    photo: { palette: 'burgundy', questionWeight: 690, answerWeight: 500 },
+    bold: { palette: 'burgundy', questionWeight: 850, answerWeight: 720 },
+    duo: { palette: 'noir', questionWeight: 710, answerWeight: 530 }
 } as const;
 
 export type ImageSize = keyof typeof imageSizes;

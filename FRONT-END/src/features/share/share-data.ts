@@ -29,6 +29,9 @@ export function xCaption(text: string) {
     return result.trimEnd() + '…';
 }
 
+/** Share text everywhere: the caption (for Q&As, the question) then the link, never the answer. */
+export const withLink = (text: string, url?: string) => (url ? text.trim() + '\n' + url : text.trim());
+
 export function xIntent(caption: string, url: string) {
     return 'https://x.com/intent/tweet?' + new URLSearchParams({ text: caption, url });
 }

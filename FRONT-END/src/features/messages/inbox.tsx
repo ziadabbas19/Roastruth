@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useLocale, useTranslations, useFormatter } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { LocalTime } from '@/components/local-time';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Archive,
@@ -45,7 +46,7 @@ import {
     type Reply
 } from '@/lib/api';
 import { label } from '@/features/library/types';
-import { clip, qaPath } from '@/features/share/qa-share';
+import { clip, inboxPrompt, qaPath, qaQuestion } from '@/features/share/qa-share';
 import { productApi } from '@/lib/api';
 import type { Prompt } from '@/features/studio/card';
 import { inboxKey, unreadKey, unreadQuery, profileQuery } from '@/lib/queries';
@@ -60,7 +61,6 @@ export default function Inbox() {
     const common = useTranslations('common');
     const moderation = useTranslations('moderation');
     const locale = useLocale();
-    const format = useFormatter();
     const client = useQueryClient();
     const [filters, setFilters] = useState<InboxFilters>({
         folder: 'inbox',
@@ -145,12 +145,6 @@ export default function Inbox() {
             return updateCache();
         }
     });
-    const timestamp = (value: string) =>
-        format.dateTime(new Date(value), {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-        });
     const seen = new Map<string, InboxMessage>();
     for (const page of query.data?.pages || [])
         for (const message of page.messages) {
@@ -347,13 +341,7 @@ export default function Inbox() {
                                             </span>
                                         </div>
                                     </div>
-                                    <time dateTime={message.createdAt}>
-                                        {format.dateTime(new Date(message.createdAt), {
-                                            dateStyle: 'medium',
-                                            timeStyle: 'short',
-                                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-                                        })}
-                                    </time>
+                                    <LocalTime value={message.createdAt} />
                                     <MessageMenu>
                                         <button
                                             type="button"
@@ -471,24 +459,18 @@ export default function Inbox() {
                                             {message.reply.content}
                                         </p>
                                         <div className="reply-dates">
-                                            <time dateTime={message.reply.createdAt}>
-                                                {replyText('createdAt', {
-                                                    time: timestamp(message.reply.createdAt)
-                                                })}
-                                            </time>
+                                            <LocalTime value={message.reply.createdAt}>
+                                                {(time) => replyText('createdAt', { time })}
+                                            </LocalTime>
                                             {message.reply.updatedAt !== message.reply.createdAt && (
-                                                <time dateTime={message.reply.updatedAt}>
-                                                    {replyText('updatedAt', {
-                                                        time: timestamp(message.reply.updatedAt)
-                                                    })}
-                                                </time>
+                                                <LocalTime value={message.reply.updatedAt}>
+                                                    {(time) => replyText('updatedAt', { time })}
+                                                </LocalTime>
                                             )}
                                             {message.reply.publishedAt && (
-                                                <time dateTime={message.reply.publishedAt}>
-                                                    {replyText('publishedAt', {
-                                                        time: timestamp(message.reply.publishedAt)
-                                                    })}
-                                                </time>
+                                                <LocalTime value={message.reply.publishedAt}>
+                                                    {(time) => replyText('publishedAt', { time })}
+                                                </LocalTime>
                                             )}
                                         </div>
                                     </div>
@@ -600,12 +582,11 @@ export default function Inbox() {
             )}
             {sharing && account.data && (
                 <ShareReply
-                    question={
-                        sharing.message.response
-                            ? label(sharing.message.response.question, locale)
-                            : sharing.message.content
-                    }
-                    structured={Boolean(sharing.message.response)}
+                    question={qaQuestion(
+                        { question: sharing.message.content, promptQuestion: inboxPrompt(sharing.message) },
+                        locale
+                    )}
+                    structured={Boolean(inboxPrompt(sharing.message))}
                     answer={sharing.reply.content}
                     profile={account.data}
                     avatar={account.data.avatarKey ? avatarPath(account.data.avatarKey) : undefined}

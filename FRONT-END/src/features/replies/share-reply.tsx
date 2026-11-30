@@ -7,6 +7,7 @@ import { Modal } from '@/components/modal';
 import { Loading } from '@/components/feedback';
 import { usePublicOrigin } from '@/components/providers';
 import { qaPath } from '@/features/share/qa-share';
+import { qaAnswerLabel, qaDomain } from '@/features/share/qa-layout';
 import { ShareActions, type ShareMode } from '@/features/share/share-actions';
 import { renderCard, type ImageOptions } from './card-image';
 import {
@@ -53,29 +54,20 @@ export function ShareReply({
     const [showAvatar, setShowAvatar] = useState(Boolean(avatar));
     const [showName, setShowName] = useState(true);
     const [showUsername, setShowUsername] = useState(true);
-    const [showUrl, setShowUrl] = useState(true);
-    const [showMessageUrl, setShowMessageUrl] = useState(false);
+    const [showDomain, setShowDomain] = useState(true);
     const [showBrand, setShowBrand] = useState(true);
     const [showQr, setShowQr] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
     const fullscreenButton = useRef<HTMLButtonElement>(null);
     const [mode, setMode] = useState<ShareMode>();
-    const [page, setPage] = useState(0);
-    const [rendered, setRendered] = useState<{
-        options: ImageOptions;
-        page: number;
-        index: number;
-        total: number;
-        file?: File;
-        url?: string;
-    }>();
+    const [rendered, setRendered] = useState<{ options: ImageOptions; file?: File; url?: string }>();
     const messagingUrl = `${origin}/${encodeURIComponent(profile.publicHandle)}`;
     const publicUrl = publicId ? origin + qaPath(locale, publicId) : null;
     const activePalette = palette ?? templates[template].palette;
     const { background, accent, ink } = { ...palettes[activePalette], ...custom };
     const questionLabel = structured ? t('structuredQuestion') : reply('question');
-    const answerLabel = reply('answer');
-    const continuedLabel = t('continued');
+    const shownName = (showName && profile.displayName) || (showUsername ? '@' + profile.username : '');
+    const answerLabel = shownName ? qaAnswerLabel(reply.raw('answeredBy'), shownName) : reply('answer');
 
     const options = useMemo<ImageOptions>(
         () => ({
@@ -88,14 +80,12 @@ export function ShareReply({
             answer,
             questionLabel,
             answerLabel,
-            continuedLabel,
             direction: locale === 'ar' ? 'rtl' : 'ltr',
             avatar: showAvatar ? avatar : undefined,
             displayName: showName ? (profile.displayName ?? undefined) : undefined,
             username: showUsername ? profile.username : undefined,
             hideBrand: !showBrand,
-            publicUrl: showUrl ? (publicUrl ?? undefined) : undefined,
-            messagingUrl: showMessageUrl ? messagingUrl : undefined,
+            domain: showDomain ? qaDomain(origin) : undefined,
             qrUrl: showQr ? messagingUrl : undefined
         }),
         [
@@ -108,7 +98,6 @@ export function ShareReply({
             answer,
             questionLabel,
             answerLabel,
-            continuedLabel,
             locale,
             showAvatar,
             avatar,
@@ -116,10 +105,9 @@ export function ShareReply({
             profile.displayName,
             showUsername,
             profile.username,
-            showUrl,
-            showMessageUrl,
+            showDomain,
+            origin,
             showBrand,
-            publicUrl,
             showQr,
             messagingUrl
         ]
@@ -128,24 +116,22 @@ export function ShareReply({
     useEffect(() => {
         let active = true;
         let url: string | undefined;
-        void renderCard(options, page)
-            .then((result) => {
+        void renderCard(options)
+            .then((file) => {
                 if (!active) return;
-                url = URL.createObjectURL(result.file);
-                setRendered({ options, page, ...result, url });
+                url = URL.createObjectURL(file);
+                setRendered({ options, file, url });
             })
             .catch(() => {
-                if (active) setRendered({ options, page, index: 0, total: 0 });
+                if (active) setRendered({ options });
             });
         return () => {
             active = false;
             if (url) URL.revokeObjectURL(url);
         };
-    }, [options, page]);
+    }, [options]);
 
-    const current = rendered?.options === options ? rendered : undefined;
-    const ready = current?.page === page ? current : undefined;
-    const pageIndex = ready?.index ?? page;
+    const ready = rendered?.options === options ? rendered : undefined;
     const file = ready?.file;
     const [width, height] = imageSizes[size];
     const colors = surfaces(template, options);
@@ -158,7 +144,6 @@ export function ShareReply({
 
     function chooseSize(format: ImageSize) {
         setSize(format);
-        setPage(0);
         if (format !== 'story' && (mode === 'instagram' || mode === 'snapchat')) setMode(undefined);
     }
 
@@ -171,35 +156,13 @@ export function ShareReply({
         // The preview and download both reference the same local, full-resolution PNG.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={ready.url} width={width} height={height} alt={t('preview')} />
-    ) : ready?.total === 0 ? (
+    ) : ready ? (
         <p className="notice error-notice" role="alert">
             {t('renderFailed')}
         </p>
     ) : (
         <Loading block />
     );
-    const pagination = current && current.total > 1 && (
-        <div className="button-row studio-pagination">
-            <button
-                type="button"
-                className="button secondary small"
-                disabled={pageIndex === 0}
-                onClick={() => setPage(pageIndex - 1)}
-            >
-                {t('previous')}
-            </button>
-            <span role="status">{t('page', { page: pageIndex + 1, total: current.total })}</span>
-            <button
-                type="button"
-                className="button secondary small"
-                disabled={pageIndex + 1 >= current.total}
-                onClick={() => setPage(pageIndex + 1)}
-            >
-                {t('next')}
-            </button>
-        </div>
-    );
-
     return (
         <>
             <Modal
@@ -232,7 +195,7 @@ export function ShareReply({
                                 aria-label={t('fullPreview')}
                                 title={t('fullPreview')}
                                 ref={fullscreenButton}
-                                disabled={!current?.file}
+                                disabled={!file}
                                 onClick={() => setFullscreen(true)}
                             >
                                 <Maximize2 size={19} aria-hidden="true" />
@@ -241,14 +204,13 @@ export function ShareReply({
                         <div className="studio-stage" aria-busy={!ready}>
                             {preview}
                         </div>
-                        {pagination}
                     </section>
 
                     <div className="studio-controls">
                         <ShareActions
                             mode={mode}
                             onMode={chooseMode}
-                            image={file && ready.url ? { file, url: ready.url } : undefined}
+                            image={file && ready?.url ? { file, url: ready.url } : undefined}
                             url={publicUrl ?? undefined}
                             caption={question}
                             messagingUrl={messagingUrl}
@@ -257,13 +219,7 @@ export function ShareReply({
                             instagramReady={size === 'story'}
                         />
                         <section className="studio-design">
-                            <TemplatePicker
-                                value={template}
-                                onChange={(name) => {
-                                    setTemplate(name);
-                                    setPage(0);
-                                }}
-                            />
+                            <TemplatePicker value={template} onChange={setTemplate} />
                             <FormatPicker value={size} onChange={chooseSize} />
                         </section>
                         <PaletteControls
@@ -313,17 +269,10 @@ export function ShareReply({
                                     checked={showBrand}
                                     onChange={setShowBrand}
                                 />
-                                {publicUrl && (
-                                    <StudioSwitch
-                                        label={t('replyLink')}
-                                        checked={showUrl}
-                                        onChange={setShowUrl}
-                                    />
-                                )}
                                 <StudioSwitch
-                                    label={t('messagingLink')}
-                                    checked={showMessageUrl}
-                                    onChange={setShowMessageUrl}
+                                    label={t('siteAddress')}
+                                    checked={showDomain}
+                                    onChange={setShowDomain}
                                 />
                                 <StudioSwitch label={t('qr')} checked={showQr} onChange={setShowQr} />
                             </div>
@@ -350,7 +299,6 @@ export function ShareReply({
                     <div className="studio-stage" aria-busy={!ready}>
                         {preview}
                     </div>
-                    {pagination}
                 </Modal>
             )}
         </>

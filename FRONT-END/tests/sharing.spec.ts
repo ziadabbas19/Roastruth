@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile as writeFileAsync } from 'node:fs/promises';
 import { xCaption } from '../src/features/share/share-data';
+import { qaBlocks, qaFrames } from '../src/features/share/qa-layout';
 
 const headers = { 'X-Roastruth-Request': '1' };
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -286,8 +287,8 @@ test('Studio and structured replies use the published template and exact public 
         await expect(intent).toBeVisible();
         const replyUrl = new URL((await intent.getAttribute('href'))!).searchParams.get('url')!;
         expect(new URL(replyUrl).pathname).toMatch(/^\/en\/r\/[0-9a-f]{12}$/);
-        // The post carries only the question and the link; the answer lives on the linked page.
-        await xComposer(share, question.en, replyUrl);
+        // A written response is the question the reply answers; the post carries it and the link only.
+        await xComposer(share, incoming, replyUrl);
         await page.evaluate(() => {
             window.shareTest.mode = 'supported';
         });
@@ -298,18 +299,18 @@ test('Studio and structured replies use the published template and exact public 
                 type: 'image/png',
                 width: 1080,
                 height: 1080,
-                text: question.en + '\n' + replyUrl
+                text: incoming + '\n' + replyUrl
             });
         await visitor.goto(replyUrl);
-        await expect(visitor.locator('meta[name="twitter:title"]')).toHaveAttribute('content', question.en);
-        await expect(visitor.locator('meta[property="og:title"]')).toHaveAttribute('content', question.en);
+        await expect(visitor.locator('meta[name="twitter:title"]')).toHaveAttribute('content', incoming);
+        await expect(visitor.locator('meta[property="og:title"]')).toHaveAttribute('content', incoming);
         await expect(visitor.locator('meta[name="twitter:description"]')).toHaveAttribute(
             'content',
             answer + ' — @StructuredSocial'
         );
         await expect(visitor.locator('meta[property="og:image:alt"]')).toHaveAttribute(
             'content',
-            'Anonymous question for @StructuredSocial: ' + question.en
+            'Anonymous question for @StructuredSocial: ' + incoming
         );
         const imageUrl = await visitor.locator('meta[name="twitter:image"]').getAttribute('content');
         expect(imageUrl).toMatch(new RegExp('^' + replyUrl + '/image\\?v=[\\w-]{12}$'));
@@ -351,7 +352,7 @@ test('Studio and structured replies use the published template and exact public 
         await rtlShare.getByRole('button', { name: 'انشر على X' }).click();
         const arIntent = rtlShare.getByRole('link', { name: 'افتح كتابة بوست على X' });
         const post = new URL((await arIntent.getAttribute('href'))!).searchParams;
-        expect(post.get('text')).toBe(question.ar);
+        expect(post.get('text')).toBe(incoming);
         expect(post.get('url')).toBe(replyUrl.replace('/en/r/', '/ar/r/'));
         await rtlShare.getByRole('button', { name: 'إغلاق', exact: true }).click();
         await visitor.goto(replyUrl);
@@ -533,3 +534,209 @@ test('Studio publishes before sharing and exposes one clickable version with an 
         await guest.close();
     }
 });
+
+test('shared Q&A layout keeps the question larger than the answer inside the safe area', () => {
+    const wrap = (_kind: string, text: string, size: number, width: number) => {
+        const lines: { value: string }[] = [];
+        const perLine = Math.max(1, Math.floor(width / (size * 0.6)));
+        for (let i = 0; i < text.length; i += perLine) lines.push({ value: text.slice(i, i + perLine) });
+        return lines;
+    };
+    for (const [name, frame] of Object.entries(qaFrames)) {
+        for (const [question, answer] of [
+            ['Short?', 'Yes.'],
+            ['What would you change? '.repeat(12), 'Peace. '.repeat(4)],
+            ['Why?', 'Because it matters to me. '.repeat(60)],
+            ['ليه؟ '.repeat(80), 'عشان كده. '.repeat(80)]
+        ]) {
+            const blocks = qaBlocks({
+                frame,
+                question,
+                answer,
+                top: frame.top + 80,
+                bottom: frame.bottom,
+                width: { question: frame.width - frame.margin * 2, answer: frame.width - frame.margin * 2 },
+                chrome: 60,
+                wrap
+            });
+            expect(blocks.question.size, name).toBeGreaterThan(blocks.answer.size);
+            expect(blocks.question.y, name).toBeGreaterThanOrEqual(frame.top + 80);
+            expect(blocks.answer.y + blocks.answer.height, name).toBeLessThanOrEqual(frame.bottom + 0.5);
+        }
+    }
+    expect(qaFrames.social.height - qaFrames.social.bottom).toBe(90);
+    expect(qaFrames.landscape.height - qaFrames.landscape.bottom).toBe(90);
+});
+
+test('Q&A sharing uses the answered question and renders every size within the shared rules', async ({
+    page,
+    browser,
+    baseURL
+}, info) => {
+    test.setTimeout(180000);
+    await installShareMock(page);
+    await signIn(page, 'LayoutSocial');
+    expect(
+        (await page.request.patch('/api/me/profile', { headers, data: { profilePublic: true } })).ok()
+    ).toBe(true);
+    const prompt = { en: 'Coffee or tea? ☕', ar: 'قهوة ولا شاي؟ ☕' };
+    const choice = await page.request.post('/api/studio/links', {
+        headers,
+        data: {
+            kind: 'custom',
+            question: prompt,
+            options: [
+                { en: 'Coffee', ar: 'قهوة' },
+                { en: 'Tea', ar: 'شاي' }
+            ],
+            design: {}
+        }
+    });
+    expect(choice.status(), await choice.text()).toBe(201);
+    const preset = await page.request.post('/api/studio/links', {
+        headers,
+        data: { kind: 'preset', source: 'one', design: {} }
+    });
+    expect(preset.status()).toBe(201);
+    const asked = "What's one thing you want to change about your life? 🌱";
+    const guest = await browser.newContext({ userAgent: 'Twitterbot/1.0' });
+    try {
+        const visitor = await guest.newPage();
+        await visitor.goto(baseURL + '/LayoutSocial/' + (await choice.json()).path);
+        await visitor.getByLabel('Coffee').check();
+        await visitor.getByRole('button', { name: 'Send answer' }).click();
+        await expect(visitor.getByText('Your answer was received.')).toBeVisible();
+        await visitor.goto(baseURL + '/LayoutSocial/' + (await preset.json()).path);
+        await visitor.getByLabel('Your answer').fill(asked);
+        await visitor.getByRole('button', { name: 'Send answer' }).click();
+        await expect(visitor.getByText('Your answer was received.')).toBeVisible();
+
+        const { messages } = await (await page.request.get('/api/me/messages')).json();
+        const publish = async (content: string, answer: string) => {
+            const id = messages.find((message: { content: string }) => message.content === content).id;
+            const created = await page.request.post('/api/me/messages/' + id + '/reply', {
+                headers,
+                data: { content: answer, visibility: 'public' }
+            });
+            expect(created.status()).toBe(201);
+            return baseURL + '/en/r/' + (await created.json()).reply.slug;
+        };
+        const coffeeUrl = await publish('Coffee', 'Always coffee, preferably before anyone talks to me.');
+        const answer = 'بصراحة السلام النفسي والرضا، وده أهم من أي حاجة تانية 🙏 '.repeat(9).trim();
+        const askedUrl = await publish(asked, answer);
+
+        // Crawlers get the answered question: the prompt for a picked choice, the sender's text otherwise.
+        for (const [url, title] of [
+            [coffeeUrl, prompt.en],
+            [askedUrl, asked],
+            [askedUrl.replace('/en/r/', '/ar/r/'), asked]
+        ]) {
+            await visitor.goto(url);
+            await expect(visitor.locator('meta[property="og:title"]')).toHaveAttribute('content', title);
+            await expect(visitor.locator('meta[name="twitter:title"]')).toHaveAttribute('content', title);
+            const image = await visitor.locator('meta[property="og:image"]').getAttribute('content');
+            const png = await (await guest.request.get(image!)).body();
+            expectPng(png, 1200, 630);
+            await expectClearBand(visitor, png, 90);
+            await writeFileAsync(
+                info.outputPath(`server-${new URL(url).pathname.split('/')[1]}-${title.length}.png`),
+                png
+            );
+        }
+
+        await page.goto('/en/app/inbox');
+        await page
+            .getByRole('article')
+            .filter({ hasText: 'Coffee' })
+            .getByRole('button', { name: 'Share reply' })
+            .click();
+        const coffeeShare = page.getByRole('dialog', { name: 'Share a reply' });
+        await coffeeShare.getByRole('button', { name: 'Post on X' }).click();
+        await xComposer(coffeeShare, prompt.en, coffeeUrl);
+        await coffeeShare.getByRole('button', { name: 'Close', exact: true }).click();
+
+        for (const locale of ['en', 'ar'] as const) {
+            const t =
+                locale === 'en'
+                    ? {
+                          share: 'Share reply',
+                          dialog: 'Share a reply',
+                          download: 'Download PNG',
+                          close: 'Close'
+                      }
+                    : { share: 'مشاركة الرد', dialog: 'مشاركة رد', download: 'تنزيل PNG', close: 'إغلاق' };
+            await page.goto(`/${locale}/app/inbox`);
+            await page
+                .getByRole('article')
+                .filter({ hasText: asked })
+                .getByRole('button', { name: t.share })
+                .click();
+            const share = page.getByRole('dialog', { name: t.dialog });
+            const url = askedUrl.replace('/en/r/', `/${locale}/r/`);
+            for (const mode of ['x', 'whatsapp'] as const) {
+                await share
+                    .locator('.social-share-destinations button')
+                    .nth(mode === 'x' ? 1 : 3)
+                    .click();
+            }
+            const whatsapp = new URL((await share.locator('a[href*="whatsapp.com"]').getAttribute('href'))!);
+            expect(whatsapp.searchParams.get('text')).toBe(asked + '\n' + url);
+            await page.evaluate(() => {
+                window.shareTest.mode = 'supported';
+            });
+            await share.locator('.social-share-actions > button.button.secondary').last().click();
+            await expect
+                .poll(() => page.evaluate(() => window.shareTest.sent?.text))
+                .toBe(asked + '\n' + url);
+            const formats = share.locator('.studio-format-choice');
+            for (const [index, [width, height]] of [
+                [1080, 1920],
+                [1080, 1350],
+                [1080, 1080],
+                [1200, 675]
+            ].entries()) {
+                await formats.nth(index).click();
+                const preview = share.locator('.studio-stage img');
+                await expect(preview).toHaveAttribute('height', String(height));
+                const png = await downloadPng(page, share, t.download);
+                expectPng(png, width, height);
+                if (width === 1200) await expectClearBand(page, png, 90);
+                await writeFileAsync(info.outputPath(`card-${locale}-${width}x${height}.png`), png);
+                const html = await preview.evaluate((element) => (element as HTMLImageElement).src);
+                expect(html.startsWith('blob:')).toBe(true);
+            }
+            await share.getByRole('button', { name: t.close, exact: true }).click();
+        }
+    } finally {
+        await guest.close();
+    }
+});
+
+/** The bottom band of a landscape image stays plain background for platform overlays. */
+async function expectClearBand(page: Page, png: Buffer, band: number) {
+    const mismatched = await page.evaluate(
+        async ({ imageUrl, band }) => {
+            const image = new Image();
+            image.src = imageUrl;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d')!;
+            context.drawImage(image, 0, 0);
+            const pixels = context.getImageData(0, image.height - band, image.width, band).data;
+            const [r, g, b] = pixels;
+            let count = 0;
+            for (let index = 0; index < pixels.length; index += 4) {
+                const delta =
+                    Math.abs(pixels[index] - r) +
+                    Math.abs(pixels[index + 1] - g) +
+                    Math.abs(pixels[index + 2] - b);
+                if (delta > 6) count++;
+            }
+            return count;
+        },
+        { imageUrl: 'data:image/png;base64,' + png.toString('base64'), band }
+    );
+    expect(mismatched).toBe(0);
+}

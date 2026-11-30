@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { Bell, Check, CheckCheck, Trash2 } from 'lucide-react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { LocalTime } from '@/components/local-time';
 import { Failure, Loading } from '@/components/feedback';
 import { productApi } from '@/lib/api';
 import { notificationKey } from '@/lib/queries';
@@ -64,7 +65,6 @@ export function NotificationList({ compact = false }: { compact?: boolean }) {
     const t = useTranslations('notifications');
     const common = useTranslations('common');
     const locale = useLocale();
-    const format = useFormatter();
     const client = useQueryClient();
     const page = useInfiniteQuery({
         queryKey: [...notificationKey, 'items'],
@@ -110,12 +110,7 @@ export function NotificationList({ compact = false }: { compact?: boolean }) {
                                 }}
                             >
                                 <strong>{t(item.category)}</strong>
-                                <time dateTime={item.createdAt}>
-                                    {format.dateTime(new Date(item.createdAt), {
-                                        dateStyle: 'medium',
-                                        timeStyle: 'short'
-                                    })}
-                                </time>
+                                <LocalTime value={item.createdAt} />
                             </Link>
                             {!item.readAt && (
                                 <button

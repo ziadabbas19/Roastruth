@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowUpRight, Inbox, Link2, Radio, ShieldCheck } from 'lucide-react';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
+import { LocalTime } from '@/components/local-time';
 import { useQuery } from '@tanstack/react-query';
 import { getInbox } from '@/lib/api';
 import { profileQuery, unreadQuery, inboxKey } from '@/lib/queries';
@@ -87,13 +88,7 @@ export default function Overview() {
                                     <p dir="auto" className="message-content">
                                         {message.content}
                                     </p>
-                                    <time dateTime={message.createdAt}>
-                                        {format.dateTime(new Date(message.createdAt), {
-                                            dateStyle: 'medium',
-                                            timeStyle: 'short',
-                                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-                                        })}
-                                    </time>
+                                    <LocalTime value={message.createdAt} />
                                 </div>
                             </li>
                         ))}

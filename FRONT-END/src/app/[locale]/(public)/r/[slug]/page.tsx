@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     if (!data) return { title: t.unavailable, robots, openGraph: null, twitter: null, description: null };
     const { reply } = data;
     const question = qaQuestion(reply, locale);
-    const title = clip(question, 80);
+    const title = clip(question, 200);
     const author = authorName(reply.profile);
     const description = clip(reply.answer, 150) + ' — ' + author;
     const alternates = localizedAlternates(locale, qaRoute(reply.slug));

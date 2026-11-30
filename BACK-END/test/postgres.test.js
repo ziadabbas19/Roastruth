@@ -8,6 +8,7 @@ const { rootCertificates } = require('node:tls');
 const { promisify } = require('node:util');
 const { once } = require('node:events');
 const { Client } = require('pg');
+const utcInstant = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const { Sequelize } = require('sequelize');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -197,6 +198,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             "listen_addresses = ''",
             "unix_socket_directories = '" + socket.replaceAll("'", "''") + "'",
             'unix_socket_permissions = 0700',
+            // A non-UTC server zone proves API timestamps do not depend on the database setting.
+            "timezone = 'Africa/Cairo'",
             ''
         ].join('\n')
     );
@@ -1034,6 +1037,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.equal(stored.visibility, 'private');
         assert.equal(stored.publicReplyId, null);
         assert.equal(stored.publishedAt, null);
+        assert.match(stored.createdAt, utcInstant);
         assert.equal(stored.content, answer);
         const [[record]] = await db.query('SELECT public_reply_id FROM replies WHERE message_id = $1', {
             bind: [messages[0].id]
@@ -1047,7 +1051,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.equal(created.status, 201);
         const { reply: publicAnswer } = await created.json();
         assert.equal(publicAnswer.visibility, 'public');
-        assert.ok(publicAnswer.publishedAt);
+        assert.match(publicAnswer.publishedAt, utcInstant);
         assert.equal(
             (await action(owner, third, 'POST', { content: 'Explicit private', visibility: 'private' }))
                 .status,
@@ -1058,6 +1062,8 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         const { reply: edited } = await edit.json();
         assert.equal(edited.content, 'Edited');
         assert.ok(+new Date(edited.updatedAt) >= +new Date(edited.createdAt));
+        for (const value of [edited.createdAt, edited.updatedAt, edited.publishedAt])
+            assert.match(value, utcInstant);
         assert.equal((await action(owner, first, 'PATCH', { visibility: 'public' })).status, 200);
         const publicResponse = await request(firstPublic);
         assert.equal(publicResponse.status, 200);
@@ -1065,6 +1071,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         const publicData = await publicResponse.text();
         assert.ok(!publicData.includes(messages[0].id) && !publicData.includes(owner.id));
         assert.equal(JSON.parse(publicData).reply.question, messages[0].content);
+        assert.match(JSON.parse(publicData).reply.publishedAt, utcInstant);
         assert.equal(JSON.parse(publicData).reply.answer, answer);
         const feed = '/api/replies/profile/' + link;
         const ids = new Set();
@@ -1074,6 +1081,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             assert.equal(page.status, 200);
             const payload = await page.json();
             assert.equal(payload.replies.length, 1);
+            assert.match(payload.replies[0].publishedAt, utcInstant);
             assert.ok(!ids.has(payload.replies[0].publicReplyId));
             ids.add(payload.replies[0].publicReplyId);
             cursor = payload.nextCursor;
@@ -1089,6 +1097,12 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             archive.messages.map(row => row.id),
             [messages[0].id]
         );
+        for (const value of [
+            archive.messages[0].createdAt,
+            archive.messages[0].reply.createdAt,
+            archive.messages[0].reply.publishedAt
+        ])
+            assert.match(value, utcInstant);
         const privatePage = await (await as(owner, inbox + '?reply=private')).json();
         assert.deepEqual(privatePage.messages, []);
         const unreplied = await (await as(owner, inbox + '?reply=unreplied')).json();

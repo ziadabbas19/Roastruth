@@ -1,5 +1,5 @@
 import { label } from '@/features/library/types';
-import type { PublicAnswer, PublicAuthor } from '@/lib/api';
+import type { InboxMessage, PublicAnswer, PublicAuthor } from '@/lib/api';
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -13,8 +13,15 @@ export function clip(text: string, max: number) {
     return (space > head.length * 0.6 ? head.slice(0, space) : head).replace(/[\s.,،:;!?؟-]+$/u, '') + '…';
 }
 
+/**
+ * The question a Q&A answers. When a sender picked one of a Studio prompt's choices, the prompt is the
+ * question; otherwise it is what the sender wrote. The API sends `promptQuestion` only in the first case.
+ */
 export const qaQuestion = (answer: Pick<PublicAnswer, 'question' | 'promptQuestion'>, locale: string) =>
     answer.promptQuestion ? label(answer.promptQuestion, locale) : answer.question;
+
+export const inboxPrompt = ({ response }: Pick<InboxMessage, 'response'>) =>
+    response?.optionId ? response.question : null;
 
 export const authorName = (profile: Pick<PublicAuthor, 'displayName' | 'username'>) =>
     profile.displayName || '@' + profile.username;
