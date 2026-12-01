@@ -13,7 +13,7 @@ import { regenerateLink } from '@/lib/api';
 import { profileKey, profileQuery } from '@/lib/queries';
 import { ShareDestinations, type ShareMode } from './share-actions';
 import { PersonalShareDialog } from './personal-share-dialog';
-import { LinkTools } from './link-tools';
+import { LinkTools, displayUrl } from './link-tools';
 
 export default function SharePage() {
     const t = useTranslations('share');
@@ -59,7 +59,7 @@ export default function SharePage() {
             </header>
             <section className="panel share-panel">
                 <Link className="share-url" href={url} target="_blank" rel="noopener noreferrer" dir="ltr">
-                    <span>{url}</span>
+                    <span>{displayUrl(url)}</span>
                     <ExternalLink size={16} />
                 </Link>
                 <LinkTools key={url} url={url}>

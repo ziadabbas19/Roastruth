@@ -9,6 +9,9 @@ import { toast } from 'sonner';
 import { Loading } from '@/components/feedback';
 import { brandColor } from '@/lib/brand-assets';
 
+/** A link as people type it: no protocol. Copying and sharing still use the full URL. */
+export const displayUrl = (url: string) => url.replace(/^https?:\/\//, '');
+
 /** Copy, native share and QR code for a public link. Key it by URL to reset the QR panel. */
 export function LinkTools({ url, children }: { url: string; children?: React.ReactNode }) {
     const t = useTranslations('share');

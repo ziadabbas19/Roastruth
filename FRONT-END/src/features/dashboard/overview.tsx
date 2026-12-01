@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUpRight, Inbox, Link2, Radio, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, ExternalLink, Inbox, Radio } from 'lucide-react';
+import { usePublicOrigin } from '@/components/providers';
+import { VerificationBanner } from '@/features/auth/verification-banner';
+import { LinkTools, displayUrl } from '@/features/share/link-tools';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { LocalTime } from '@/components/local-time';
 import { useQuery } from '@tanstack/react-query';
@@ -15,6 +18,7 @@ export default function Overview() {
     const t = useTranslations('dashboard');
     const nav = useTranslations('nav');
     const format = useFormatter();
+    const origin = usePublicOrigin();
     const account = useQuery(profileQuery);
     const unread = useQuery(unreadQuery);
     const recent = useQuery({
@@ -24,17 +28,27 @@ export default function Overview() {
     });
     if (!account.data) return <Loading block />;
     const name = account.data.displayName || account.data.username;
+    const url = new URL('/' + encodeURIComponent(account.data.publicHandle), origin).href;
     return (
-        <div className="app-flow">
-            <header className="page-heading overview-welcome">
-                <p className="eyebrow">{t('overview')}</p>
-                <h1>{t.rich('welcome', { name: '\u2068' + name + '\u2069' })}</h1>
-                <p>{t('intro')}</p>
-            </header>
+        <div className="app-flow overview">
+            <h1 className="greeting">{t.rich('welcome', { name: '\u2068' + name + '\u2069' })}</h1>
+            <section className="panel share-panel overview-share" aria-labelledby="overview-share">
+                <h2 id="overview-share">{nav('share')}</h2>
+                <Link className="share-url" href={url} target="_blank" rel="noopener noreferrer" dir="ltr">
+                    <span>{displayUrl(url)}</span>
+                    <ExternalLink size={16} />
+                </Link>
+                <LinkTools key={url} url={url} />
+                <Link className="text-link" href={base + '/share'}>
+                    {t('moreWays')}
+                    <ArrowUpRight className="directional" size={16} />
+                </Link>
+            </section>
+            {!account.data.emailVerified && <VerificationBanner />}
             <div className="overview-grid">
-                <section className="panel overview-stat">
-                    <Inbox size={23} />
-                    <h2>{t('unread')}</h2>
+                <Link className="panel overview-stat" href={base + '/inbox'}>
+                    <Inbox size={22} aria-hidden="true" />
+                    <span>{t('unread')}</span>
                     {unread.isPending ? (
                         <Loading />
                     ) : unread.isError ? (
@@ -42,31 +56,12 @@ export default function Overview() {
                     ) : (
                         <strong className="metric">{format.number(unread.data)}</strong>
                     )}
-                    <Link className="text-link" href={base + '/inbox'}>
-                        {t('view')}
-                        <ArrowUpRight className="directional" size={16} />
-                    </Link>
-                </section>
-                <section className="panel overview-stat">
-                    <Radio size={23} />
-                    <h2>{t('receive')}</h2>
+                </Link>
+                <Link className="panel overview-stat" href={base + '/settings#privacy'}>
+                    <Radio size={22} aria-hidden="true" />
+                    <span>{t('receive')}</span>
                     <strong>{t(account.data.receiveMessages ? 'on' : 'off')}</strong>
-                    <Link className="text-link" href={base + '/settings'}>
-                        {t('settings')}
-                        <ArrowUpRight className="directional" size={16} />
-                    </Link>
-                </section>
-                <section className="panel overview-stat">
-                    <Link2 size={23} />
-                    <h2>{nav('share')}</h2>
-                    <p className="truncated" dir="ltr">
-                        /{account.data.publicHandle}
-                    </p>
-                    <Link className="text-link" href={base + '/share'}>
-                        {nav('share')}
-                        <ArrowUpRight className="directional" size={16} />
-                    </Link>
-                </section>
+                </Link>
             </div>
             <section className="panel recent-panel">
                 <div className="panel-heading">
@@ -97,10 +92,6 @@ export default function Overview() {
                     <p>{t('empty')}</p>
                 )}
             </section>
-            <p className="fine-print">
-                <ShieldCheck size={17} />
-                {t('unverified')}
-            </p>
         </div>
     );
 }

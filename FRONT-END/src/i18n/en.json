@@ -306,7 +306,8 @@
         "signOutAllTitle": "Sign out on every device?",
         "signOutAllBody": "All current sessions for this account will end.",
         "profile": "Public profile",
-        "account": "Account and sessions"
+        "account": "Account and sessions",
+        "moreWays": "More ways to share"
     },
     "inbox": {
         "title": "Inbox",

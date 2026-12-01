@@ -1170,9 +1170,6 @@ select option {
     .overview-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .overview-grid .overview-stat:last-child {
-        grid-column: 1 / -1;
-    }
 }
 @media (max-width: 455px) {
     .brand:not(.brand--navbar) {
@@ -3000,7 +2997,4 @@ input[type='checkbox'] {
 [data-theme='dark'] .username-status.available,
 [data-theme='black'] .username-status.available {
     color: #8ed5a4;
-}
-.verification-banner {
-    margin: 12px;
 }

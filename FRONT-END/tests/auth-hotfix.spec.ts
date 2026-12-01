@@ -137,7 +137,8 @@ test('Google appears on both entry pages and the verification banner can be used
     await page.goto('/en/register');
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
 
-    await page.goto('/en/app/inbox');
+    // The banner sits on the app's home page.
+    await page.goto('/en/app');
     const banner = page.locator('.verification-banner');
     await expect(banner).toBeVisible();
     await banner.getByRole('button', { name: 'Verify email' }).click();

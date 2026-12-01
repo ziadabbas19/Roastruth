@@ -19,7 +19,6 @@ import {
     PanelLeftClose,
     PanelLeftOpen
 } from 'lucide-react';
-import { VerificationBanner } from '@/features/auth/verification-banner';
 import { useLive } from '@/lib/live';
 import { NotificationBell } from '@/features/notifications/notifications';
 import { Avatar } from '@/components/avatar';
@@ -197,7 +196,6 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                     </Popover>
                 </header>
                 <main className="app-content" id="main">
-                    {!account.data.emailVerified && <VerificationBanner key={account.data.publicLinkId} />}
                     {children}
                 </main>
             </div>
