@@ -141,6 +141,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 <Link
                     key={href}
                     href={href}
+                    // Every route is dynamic, so only a full prefetch loads the page's code before the tap.
+                    prefetch
                     className="app-nav-link"
                     aria-current={current ? 'page' : undefined}
                 >

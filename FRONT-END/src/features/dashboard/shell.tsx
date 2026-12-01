@@ -95,10 +95,12 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
         list.map(([suffix, label, Icon]) => {
             const href = base + '/app' + suffix;
             const current = path === href;
+            // Every route is dynamic, so only a full prefetch loads the page's code before the tap.
             return (
                 <Link
                     key={href}
                     href={href}
+                    prefetch
                     className="app-nav-link"
                     aria-current={current ? 'page' : undefined}
                 >
@@ -171,9 +173,15 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                         <strong className="account-popover-name">
                             <bdi>{account.data.username}</bdi>
                         </strong>
-                        <Link href={base + '/app/profile'}>{t('myProfile')}</Link>
-                        <Link href={base + '/app/share'}>{t('share')}</Link>
-                        <Link href={base + '/app/settings'}>{t('settings')}</Link>
+                        <Link href={base + '/app/profile'} prefetch>
+                            {t('myProfile')}
+                        </Link>
+                        <Link href={base + '/app/share'} prefetch>
+                            {t('share')}
+                        </Link>
+                        <Link href={base + '/app/settings'} prefetch>
+                            {t('settings')}
+                        </Link>
                         {access.data?.canModerate && (
                             <Link className="mobile-moderation" href={adminEntry} prefetch={false}>
                                 {t('admin')}

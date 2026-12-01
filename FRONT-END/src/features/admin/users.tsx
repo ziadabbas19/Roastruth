@@ -141,7 +141,8 @@ export default function AdminUsers() {
                             {users.data.users.map((user) => (
                                 <tr key={user.id}>
                                     <th scope="row">
-                                        <Link className="text-link" href={base + user.id}>
+                                        {/* One prefetch per row would be a server request that loads nothing. */}
+                                        <Link className="text-link" href={base + user.id} prefetch={false}>
                                             <bdi>{user.displayName || user.username}</bdi>
                                         </Link>
                                         <bdi className="profile-handle">@{user.username}</bdi>

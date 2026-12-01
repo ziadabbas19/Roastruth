@@ -103,8 +103,10 @@ export function NotificationList({ compact = false }: { compact?: boolean }) {
                 <ul className="notification-items">
                     {items?.map((item) => (
                         <li key={item.id} data-unread={!item.readAt}>
+                            {/* A partial prefetch of each item would be a server request that loads nothing. */}
                             <Link
                                 href={destination(item, locale)}
+                                prefetch={false}
                                 onClick={() => {
                                     if (!item.readAt) change.mutate({ id: item.id, action: 'read' });
                                 }}
