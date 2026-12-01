@@ -464,8 +464,9 @@ export default function Explore({
                                                   : 'Save'}
                                         </button>
                                     ) : (
-                                        <Link href={root + 'explore'}>
-                                            <Bookmark size={15} aria-label={ar ? 'احفظ' : 'Save'} />
+                                        <Link className="text-link" href={root + 'explore'}>
+                                            <Bookmark size={15} aria-hidden="true" />
+                                            {ar ? 'احفظ' : 'Save'}
                                         </Link>
                                     )}
                                 </div>

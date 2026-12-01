@@ -1653,3 +1653,8 @@
 .status-panel > * {
     margin: 0;
 }
+.public-question-art a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+}
