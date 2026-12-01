@@ -108,7 +108,7 @@ test('message links are send-only, profiles are separate, and only the active li
         await editor.getByRole('button', { name: 'Use this link', exact: true }).click();
         await expect(editor).toBeHidden();
         const custom = username + '~close-friends';
-        await expect(page.locator('.share-url').first()).toHaveAttribute(
+        await expect(page.locator('.copy-link-url').first()).toHaveAttribute(
             'href',
             new RegExp('/' + custom + '$')
         );
@@ -131,7 +131,7 @@ test('message links are send-only, profiles are separate, and only the active li
         // One tap back to the plain link, with the warning in view; the custom link stops.
         await expect(page.getByText('will be able to message you again')).toBeVisible();
         await page.getByRole('button', { name: 'Use my plain link' }).click();
-        await expect(page.locator('.share-url').first()).toHaveAttribute(
+        await expect(page.locator('.copy-link-url').first()).toHaveAttribute(
             'href',
             new RegExp('/' + username + '$')
         );

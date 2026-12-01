@@ -11,7 +11,7 @@ import { messagePath, profilePath } from '@/lib/links';
 import { profileQuery } from '@/lib/queries';
 import { ShareDestinations, type ShareMode } from './share-actions';
 import { PersonalShareDialog } from './personal-share-dialog';
-import { LinkTools, ProfileLink, ShareUrl } from './link-tools';
+import { LinkTools, ProfileLink } from './link-tools';
 import { MessageLinkEditor, PlainLinkNotice } from './message-link';
 
 /** The message link first, as the main way to share; the profile link second. */
@@ -39,7 +39,6 @@ export default function SharePage() {
             <section className="panel share-panel" aria-labelledby="message-link-title">
                 <h2 id="message-link-title">{t('messageLink')}</h2>
                 <p className="fine-print">{t('body')}</p>
-                <ShareUrl url={url} />
                 <LinkTools key={url} url={url}>
                     {profile.receiveMessages && <ShareDestinations onMode={setDestination} />}
                 </LinkTools>

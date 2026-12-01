@@ -23,7 +23,7 @@ async function capture(page: Page, name: string, mask = false) {
     await page.screenshot({
         path: resolve(evidence, name + '.png'),
         animations: 'disabled',
-        mask: mask ? [page.getByLabel('Invitation link')] : [],
+        mask: mask ? [page.locator('.copy-link-url')] : [],
         maskColor: '#74635c'
     });
 }
@@ -124,7 +124,7 @@ test('visual refinement across formats, themes, widths and Duo states', async ({
         await capture(page, 'studio-templates-mobile-dark');
         await page.getByRole('button', { name: 'Editorial Cream', exact: true }).click();
         await page.getByRole('button', { name: 'Publish & Get Link', exact: true }).click();
-        const publicLink = page.locator('.share-tools > a');
+        const publicLink = page.locator('.share-tools .copy-link-url');
         await expect(publicLink).toBeVisible();
         const questionPath = new URL((await publicLink.getAttribute('href'))!).pathname;
         // Short links keep the language the visitor browsed last, which was Arabic above.
@@ -164,11 +164,12 @@ test('visual refinement across formats, themes, widths and Duo states', async ({
         await widths(page, 'Duo setup', overflow);
         await views(page, 'duo-create');
         await page.getByRole('button', { name: 'Create session', exact: true }).click();
-        const invite = page.getByLabel('Invitation link');
+        // The invitation is a link with its own copy button.
+        const invite = page.locator('.copy-link-url');
         await expect(invite).toBeVisible();
         await widths(page, 'Duo waiting', overflow);
         await views(page, 'duo-wait', true);
-        await visitor.goto(await invite.inputValue()).catch(() => {
+        await visitor.goto((await invite.getAttribute('href'))!).catch(() => {
             throw new Error('Local guest navigation failed');
         });
         await visitor.getByRole('button', { name: 'Join as guest' }).click();

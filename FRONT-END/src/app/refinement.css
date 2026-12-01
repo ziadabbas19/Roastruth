@@ -1392,52 +1392,24 @@
 }
 
 /* Share page: copy first and full width, then the other ways to share. */
-.share-panel {
+/* One shrinkable column: a long link truncates instead of widening the page. */
+.share-panel,
+.profile-link {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-}
-.share-panel .share-url {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--background);
-}
-.share-panel .share-url span {
-    flex: 1;
 }
 .share-panel > .button-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.share-panel > .button-row > .primary {
-    grid-column: 1 / -1;
-}
 
 /* The profile link sits under the message link: same URL style, one copy action. */
 .profile-link {
-    display: grid;
     gap: 8px;
 }
 .profile-link :is(h3, p) {
     margin: 0;
-}
-.profile-link .share-url {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--background);
-}
-.profile-link .share-url span {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.profile-link .button {
-    justify-self: start;
 }
 .plain-link-notice {
     display: grid;
@@ -1651,13 +1623,6 @@
 }
 .verification-banner .verification-flow {
     grid-column: 1 / -1;
-}
-.share-panel .share-url span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    overflow-wrap: normal;
 }
 
 /* User-written text follows its own language, whatever the page language. */

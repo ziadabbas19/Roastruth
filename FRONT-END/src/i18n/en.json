@@ -166,7 +166,8 @@
         "retryAction": "Your session was restored. Try the action again.",
         "more": "More actions",
         "checking": "Checking…",
-        "moreInfo": "More info"
+        "moreInfo": "More info",
+        "copyLink": "Copy link"
     },
     "home": {
         "kicker": "Anonymous messaging & Q&A",
@@ -356,7 +357,6 @@
     "share": {
         "title": "Share your links",
         "body": "Anyone with this link can send you an anonymous message while reception is on.",
-        "copy": "Copy link",
         "native": "Share",
         "qr": "QR code",
         "download": "Download QR code",
@@ -381,8 +381,7 @@
         "plainWarning": "Your current link will stop working. Anyone who still has {link} will be able to message you again.",
         "profileLink": "Profile link",
         "profileLinkHelp": "Your avatar, bio and public answers.",
-        "profileHidden": "Your profile is hidden, so this link won’t open for others.",
-        "copyProfile": "Copy profile link"
+        "profileHidden": "Your profile is hidden, so this link won’t open for others."
     },
     "settings": {
         "title": "Settings",

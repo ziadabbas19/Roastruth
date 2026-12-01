@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Inbox, Radio } from 'lucide-react';
 import { usePublicOrigin } from '@/components/providers';
 import { VerificationBanner } from '@/features/auth/verification-banner';
-import { LinkTools, ProfileLink, ShareUrl } from '@/features/share/link-tools';
+import { LinkTools, ProfileLink } from '@/features/share/link-tools';
 import { messagePath, profilePath } from '@/lib/links';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { LocalTime } from '@/components/local-time';
@@ -35,7 +35,6 @@ export default function Overview() {
             <h1 className="greeting">{t.rich('welcome', { name: '\u2068' + name + '\u2069' })}</h1>
             <section className="panel share-panel overview-share" aria-labelledby="overview-share">
                 <h2 id="overview-share">{nav('share')}</h2>
-                <ShareUrl url={url} />
                 <LinkTools key={url} url={url} />
                 <ProfileLink
                     url={new URL(profilePath(account.data.publicLinkId), origin).href}

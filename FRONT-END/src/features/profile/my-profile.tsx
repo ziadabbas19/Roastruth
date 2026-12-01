@@ -52,9 +52,6 @@ function OwnerPanel({ profile, url }: { profile: Profile; url: string }) {
                 </dl>
             )}
             <p className="fine-print">{t('ownerOnly')}</p>
-            <p className="share-url" dir="ltr">
-                <span>{url}</span>
-            </p>
             <LinkTools key={url} url={url} />
             <div className="form-stack">
                 <label className="check-field">

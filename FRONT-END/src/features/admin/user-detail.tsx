@@ -9,6 +9,9 @@ import { Avatar } from '@/components/avatar';
 import { ProfileCover } from '@/components/profile-cover';
 import { Failure, Loading } from '@/components/feedback';
 import { LocalTime } from '@/components/local-time';
+import { CopyLink } from '@/components/copy-link';
+import { useSite } from '@/components/providers';
+import { messagePath } from '@/lib/links';
 import { httpStatus } from '@/lib/api';
 import { dateOnlyStyle } from '@/lib/date-time';
 import {
@@ -173,7 +176,8 @@ export default function AdminUser({ id }: { id: string }) {
     const sessionsT = useTranslations('activeSessions');
     const notify = useTranslations('notifications');
     const locale = useLocale();
-    const { base, site } = useAdminPaths();
+    const { base } = useAdminPaths();
+    const { origin } = useSite();
     const format = useFormatter();
     const admin = useAdmin();
     const client = useQueryClient();
@@ -254,19 +258,7 @@ export default function AdminUser({ id }: { id: string }) {
                         [t('usernameChanged'), time(data.usernameChangedAt)],
                         [
                             t('publicLink'),
-                            data.profilePublic ? (
-                                <a
-                                    className="text-link"
-                                    href={`${site}/${locale}/profile/${data.publicLinkId}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    dir="ltr"
-                                >
-                                    /{data.publicHandle}
-                                </a>
-                            ) : (
-                                <bdi dir="ltr">/{data.publicHandle}</bdi>
-                            )
+                            <CopyLink key="link" url={origin + messagePath(data.publicHandle)} />
                         ],
                         [t('profileVisibility'), t(data.profilePublic ? 'public' : 'hidden')],
                         [

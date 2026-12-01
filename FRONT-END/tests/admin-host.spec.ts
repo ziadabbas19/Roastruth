@@ -1,3 +1,4 @@
+import { fitsEveryWidth } from './layout';
 import { expect, test, type Page } from '@playwright/test';
 import { NextRequest } from 'next/server';
 import { proxy } from '../src/proxy';
@@ -201,6 +202,7 @@ test('the console lives on its own host with a session that survives reloads, ta
                 await expect(mobile.locator('main h1').first()).toBeVisible();
                 await expect(mobile.locator('main .loading, main .inline-loading')).toHaveCount(0);
                 await checkMobile(mobile, width);
+                if (width === 360) await fitsEveryWidth(mobile, `${locale}${path}`);
                 const [, section = 'overview', detail] = path.split('/');
                 const name = `admin-${locale}-${width}-${section}${detail ? '-detail' : ''}.png`;
                 await mobile.screenshot({ path: test.info().outputPath(name), fullPage: true });

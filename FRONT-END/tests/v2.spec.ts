@@ -12,7 +12,7 @@ async function shot(page: Page, name: string, mask = false) {
         path: resolve(artifacts, name + '.png'),
         animations: 'disabled',
         maskColor: '#746661',
-        mask: mask ? [page.getByLabel('Invitation link')] : []
+        mask: mask ? [page.locator('.copy-link-url')] : []
     });
 }
 test('approved hero in all themes, mobile widths and Egyptian RTL', async ({ page }) => {
@@ -79,7 +79,7 @@ test('Studio, public answers, realtime rooms, Duo reveal and revocation through 
         await page.setViewportSize({ width: 390, height: 844 });
         await shot(page, 'studio-mobile');
         await page.getByRole('button', { name: 'Publish & Get Link', exact: true }).click();
-        const shared = page.locator('.share-tools > a');
+        const shared = page.locator('.share-tools .copy-link-url');
         await expect(shared).toBeVisible();
         const target = new URL((await shared.getAttribute('href'))!).pathname;
         await visitor.goto(target);
@@ -157,9 +157,9 @@ test('Studio, public answers, realtime rooms, Duo reveal and revocation through 
         await expect(page.getByRole('button', { name: 'Create session' })).toBeVisible();
         await shot(page, 'duo-create');
         await page.getByRole('button', { name: 'Create session' }).click();
-        await expect(page.getByLabel('Invitation link')).toBeVisible();
+        await expect(page.locator('.copy-link-url')).toBeVisible();
         await shot(page, 'duo-wait', true);
-        const invitation = await page.getByLabel('Invitation link').inputValue();
+        const invitation = (await page.locator('.copy-link-url').getAttribute('href'))!;
         await visitor.goto(invitation);
         await visitor.getByRole('button', { name: /guest|ضيف/ }).click();
         await expect(page.getByRole('radio').first()).toBeVisible();

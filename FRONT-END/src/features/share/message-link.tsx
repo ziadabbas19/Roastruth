@@ -8,9 +8,8 @@ import { Confirm } from '@/components/confirm';
 import { Failure } from '@/components/feedback';
 import { usePublicOrigin } from '@/components/providers';
 import { checkMessageLink, getMessageLink, setMessageLink } from '@/lib/api';
-import { messagePath } from '@/lib/links';
+import { displayUrl, messagePath } from '@/lib/links';
 import { profileKey } from '@/lib/queries';
-import { displayUrl } from './link-tools';
 
 const linkKey = ['private', 'message-link'] as const;
 /** Same rule as the server: readable, and never eight hex characters like an old random link. */

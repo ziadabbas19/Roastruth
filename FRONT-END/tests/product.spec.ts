@@ -152,7 +152,7 @@ test('a real anonymous message can be received, archived, restored and deleted',
     // The app home has the same link tools, so wait for the share page itself.
     await expect(page).toHaveURL(/\/en\/app\/share$/);
     // The message link comes first; the profile link follows it.
-    const shareLink = page.locator('.share-url').first();
+    const shareLink = page.locator('.copy-link-url').first();
     const link = new URL((await shareLink.getAttribute('href'))!);
     expect(link.origin).toBe(baseURL);
     expect(link.pathname).toBe('/InboxMember');
@@ -227,7 +227,7 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await page.getByRole('dialog').getByRole('button', { name: 'Make profile public' }).click();
         await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
         await page.getByRole('link', { name: 'Share link', exact: true }).click();
-        await expect(page.locator('.profile-link .share-url')).toHaveAttribute(
+        await expect(page.locator('.profile-link .copy-link-url')).toHaveAttribute(
             'href',
             /\/profile\/[0-9a-f-]{36}$/
         );

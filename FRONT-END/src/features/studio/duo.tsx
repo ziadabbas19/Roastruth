@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import { useLocale } from 'next-intl';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Share2, UserRound, Users } from 'lucide-react';
-import { toast } from 'sonner';
+import { Check, Share2, UserRound, Users } from 'lucide-react';
 import { productApi, publicApi } from '@/lib/api';
 import { useLive } from '@/lib/live';
 import { usePublicOrigin } from '@/components/providers';
+import { CopyLink } from '@/components/copy-link';
 import { label, type Question, type Category, type Collection } from '@/features/library/types';
 import { PackIcon, packOrder } from '@/features/library/pack-art';
 import { AnswerForm, type Answer } from './answer';
@@ -354,30 +354,8 @@ export function DuoRoom({
                         </p>
                         {invite ? (
                             <>
-                                <input
-                                    readOnly
-                                    aria-label={ar ? 'لينك الدعوة' : 'Invitation link'}
-                                    value={url}
-                                />
+                                <CopyLink url={url} label={ar ? 'انسخ الدعوة' : 'Copy invitation'} />
                                 <div className="button-row">
-                                    <button
-                                        className="button secondary"
-                                        onClick={async () => {
-                                            try {
-                                                await navigator.clipboard.writeText(url);
-                                                toast.success(ar ? 'اتنسخ' : 'Copied');
-                                            } catch {
-                                                toast.error(
-                                                    ar
-                                                        ? 'انسخ اللينك يدوي'
-                                                        : 'Select and copy the invitation link'
-                                                );
-                                            }
-                                        }}
-                                    >
-                                        <Copy size={16} />
-                                        {ar ? 'انسخ الدعوة' : 'Copy invitation'}
-                                    </button>
                                     {typeof navigator !== 'undefined' && Boolean(navigator.share) && (
                                         <button
                                             className="button secondary"

@@ -86,9 +86,15 @@ html {
 body {
     margin: 0;
     min-width: 0;
+    /* Long names, emails or words wrap instead of widening the page. */
+    overflow-wrap: anywhere;
     font-family: var(--font-geist-sans), system-ui, sans-serif;
     font-size: var(--text-md);
     line-height: 1.55;
+}
+/* Navigation names are short words that never split. */
+.app-nav-label {
+    overflow-wrap: normal;
 }
 small {
     font-size: var(--text-sm);
@@ -1062,20 +1068,31 @@ select option {
     height: 19px;
     accent-color: var(--accent);
 }
-.share-url {
+/* A link on one line, cut with an ellipsis, beside its copy button. It takes the width it is given
+   and never asks for more, so no grid or flex parent grows to fit a long URL. */
+.copy-link {
+    contain: inline-size;
     display: flex;
-    width: fit-content;
-    gap: 9px;
     align-items: center;
-    overflow-wrap: anywhere;
-    font-family: var(--font-geist-mono), monospace;
-    color: var(--accent-ink);
-    min-height: 44px;
-    margin-block: 8px 13px;
-}
-.share-url span {
+    gap: 4px;
     min-width: 0;
-    overflow-wrap: anywhere;
+    max-width: 100%;
+    padding-inline-start: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
+}
+.copy-link-url {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--accent-ink);
+    font-family: var(--font-geist-mono), monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.copy-link .icon-button {
+    flex: none;
 }
 .qr-panel {
     display: grid;

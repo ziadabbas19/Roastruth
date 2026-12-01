@@ -6,8 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { imageSizes } from '@/features/replies/card-templates';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, ExternalLink, Image as ImageIcon, QrCode, Share2, Unlink, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { ExternalLink, Image as ImageIcon, QrCode, Share2, Unlink, X } from 'lucide-react';
 import { productApi, publicApi, avatarPath } from '@/lib/api';
 import { profileQuery } from '@/lib/queries';
 import { usePublicOrigin } from '@/components/providers';
@@ -16,6 +15,7 @@ import { label, type Question, type Localized } from '@/features/library/types';
 import { cardArtwork, logoFile, colors, initialDesign, type Design, type Prompt, type Format } from './card';
 import { cardStyles, type CardStyle } from './styles';
 import { Modal } from '@/components/modal';
+import { CopyLink, useCopy } from '@/components/copy-link';
 import { Confirm } from '@/components/confirm';
 import { sharePublicLink } from '@/features/share/share-data';
 import { CardShareDialog } from '@/features/share/card-share-dialog';
@@ -205,13 +205,9 @@ export default function Studio() {
         !!label(draft.question, locale).trim() &&
         options.length !== 1 &&
         options.length <= 5;
+    const copy = useCopy();
     async function copyLink() {
-        try {
-            await navigator.clipboard.writeText(url);
-            toast.success(ar ? 'اللينك اتنسخ' : 'Link copied');
-        } catch {
-            setShareMode('system');
-        }
+        if (!(await copy(url))) setShareMode('system');
     }
     function shareLink() {
         if (selected)
@@ -346,13 +342,8 @@ export default function Studio() {
                         </p>
                         {selected ? (
                             <>
-                                <a className="text-link" href={url} dir="ltr">
-                                    {url}
-                                </a>
+                                <CopyLink url={url} label={social('copyLink')} />
                                 <div className="button-row">
-                                    <button type="button" onClick={() => void copyLink()}>
-                                        <Copy size={16} /> {social('copyLink')}
-                                    </button>
                                     <a href={url} target="_blank" rel="noopener noreferrer">
                                         <ExternalLink size={16} /> {social('openLink')}
                                     </a>

@@ -127,9 +127,19 @@
 }
 .admin-facts {
     display: grid;
-    grid-template-columns: minmax(110px, max-content) 1fr;
+    grid-template-columns: minmax(110px, max-content) minmax(0, 1fr);
     gap: 6px 16px;
     margin: 0;
+}
+/* Phones: each label above its value, so values get the full width. */
+@media (max-width: 480px) {
+    .admin-facts {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2px;
+    }
+    .admin-facts > div:not(:first-child) > dt {
+        margin-block-start: 8px;
+    }
 }
 .admin-facts > div {
     display: contents;
