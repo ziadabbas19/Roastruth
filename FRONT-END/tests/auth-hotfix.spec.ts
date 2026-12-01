@@ -51,6 +51,7 @@ test('registration validates live input, signs in automatically and supports oth
         const denied = await other.request.get('/api/me/profile');
         expect(denied.status()).toBe(401);
         await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+        await page.locator('#personal summary').click();
         await page.getByLabel('Requested username').fill('Next Name');
         await expect(
             page.getByText('Use 3 to 64 English letters, numbers or underscores only.')

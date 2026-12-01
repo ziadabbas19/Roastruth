@@ -149,6 +149,8 @@ test('a real anonymous message can be received, archived, restored and deleted',
     await registerAndSignIn(page, 'InboxMember');
     await expect(page.locator('.app-sidebar .brand-logo-light')).toBeVisible();
     await page.getByRole('link', { name: 'Share link', exact: true }).first().click();
+    // The app home has the same link tools, so wait for the share page itself.
+    await expect(page).toHaveURL(/\/en\/app\/share$/);
     const shareLink = page.locator('.share-url');
     const link = new URL((await shareLink.getAttribute('href'))!);
     expect(link.origin).toBe(baseURL);
@@ -193,16 +195,19 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await expect(page.getByText('Report submitted.', { exact: true })).toBeVisible();
         await page.getByLabel('More actions').click();
         await page.getByRole('button', { name: 'Mark all as read' }).click();
-        await expect(page.getByText('No unread messages')).toBeVisible();
+        // The unread count disappears once everything is read.
+        await expect(page.locator('.unread-copy')).toHaveCount(0);
         await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Archive', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Nothing here yet' })).toBeVisible();
         await page.locator('.inbox-advanced summary').click();
         await page.getByLabel('Folder').selectOption('archive');
+        await page.keyboard.press('Escape');
         await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Restore' }).click();
         await page.locator('.inbox-advanced summary').click();
         await page.getByLabel('Folder').selectOption('inbox');
+        await page.keyboard.press('Escape');
         await page.getByLabel('Message actions').click();
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
         const dialog = page.getByRole('dialog');
@@ -293,7 +298,7 @@ test('expired access restores once across browser tabs and logout clears both vi
         if (response.status() === 204 && response.url().endsWith('/api/auth/refresh')) rotations++;
     });
     const other = await context.newPage();
-    await Promise.all([page.goto('/en/app'), other.goto('/en/app/settings')]);
+    await Promise.all([page.goto('/en/app'), other.goto('/en/app/settings#security')]);
     await expect(page.getByRole('heading', { name: new RegExp(username) })).toBeVisible();
     await expect(other.getByRole('heading', { name: 'Settings' })).toBeVisible();
     expect(rotations).toBe(1);
@@ -463,6 +468,7 @@ test('private and published replies, sharing, avatar and profile customization w
             'src',
             '/covers/ocean.svg'
         );
+        await cover.locator('summary').click();
         await cover.locator('input[type=file]').setInputFiles({
             name: 'cover.png',
             mimeType: 'image/png',
@@ -566,6 +572,7 @@ test('private and published replies, sharing, avatar and profile customization w
         await expect(firstCard.getByText('Updated public answer')).toBeVisible();
         await visitor.reload();
         await expect(visitor.getByText('Updated public answer', { exact: true })).toBeVisible();
+        await firstCard.getByLabel('Message actions').click();
         await firstCard.getByRole('button', { name: 'Unpublish reply' }).click();
         await dialog.getByRole('button', { name: 'Unpublish reply' }).click();
         await expect(firstCard.getByText('Replied privately')).toBeVisible();

@@ -127,6 +127,8 @@ test('visual refinement across formats, themes, widths and Duo states', async ({
         const publicLink = page.locator('.share-tools > a');
         await expect(publicLink).toBeVisible();
         const questionPath = new URL((await publicLink.getAttribute('href'))!).pathname;
+        // Short links keep the language the visitor browsed last, which was Arabic above.
+        await visitor.goto('/en');
         await visitor.goto(questionPath);
         await expect(visitor.getByRole('radio')).toHaveCount(3);
         await widths(visitor, 'Public question', overflow);

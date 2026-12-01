@@ -372,7 +372,7 @@
         "intro": "Manage how your account appears and who can send you messages.",
         "profileTitle": "Public profile",
         "profileHelp": "When enabled, visitors can view your public profile through your messaging link.",
-        "display": "Appearance and language",
+        "display": "Display name",
         "bio": "Bio",
         "public": "Show public profile",
         "receive": "Accept anonymous messages",
@@ -381,7 +381,8 @@
         "sessions": "Sessions and security",
         "email": "Email verification isn’t available yet. Your address remains unverified.",
         "account": "Username",
-        "sessionsHelp": "End your session here or sign out from all devices."
+        "sessionsHelp": "End your session here or sign out from all devices.",
+        "displayGroup": "Appearance and language"
     },
     "info": {
         "about": "About",

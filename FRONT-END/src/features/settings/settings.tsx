@@ -161,7 +161,7 @@ export default function Settings() {
             <PrivacySettings profile={account.data} />
             <SenderSafety profile={account.data} />
             <ReplyPreferences profile={account.data} />
-            <SettingsGroup id="appearance" title={t('display')}>
+            <SettingsGroup id="appearance" title={t('displayGroup')}>
                 <Appearance variant="cards" />
                 <LanguageLink />
             </SettingsGroup>
