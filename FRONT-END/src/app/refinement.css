@@ -7,7 +7,7 @@
     display: none !important;
 }
 .page-heading h1 {
-    font-size: clamp(1.9rem, 3.7vw, 3.3rem);
+    font-size: var(--text-2xl);
     font-weight: 650;
     letter-spacing: -0.055em;
 }
@@ -29,7 +29,7 @@
     background-position: left 12px center;
 }
 .landing .hero h1 {
-    font-size: clamp(2.75rem, 4.55vw, 5.45rem);
+    font-size: var(--text-display);
     line-height: 0.99;
     letter-spacing: -0.064em;
     font-weight: 690;
@@ -43,7 +43,7 @@
 .hero-description {
     max-width: 46ch;
     line-height: 1.55;
-    font-size: clamp(0.96rem, 1.4vw, 1.13rem);
+    font-size: var(--text-lg);
 }
 .landing .hero .button {
     min-height: 46px;
@@ -93,7 +93,7 @@
     line-height: 1.25;
 }
 .pack small {
-    font-size: 0.71rem;
+    font-size: var(--text-sm);
     margin-top: 2px;
 }
 .pack svg {
@@ -113,7 +113,7 @@
 }
 .explore-packs h2,
 .shelf-heading strong {
-    font-size: clamp(1.15rem, 2vw, 1.6rem);
+    font-size: var(--text-xl);
     font-weight: 650;
 }
 .explore-packs .pack {
@@ -207,7 +207,7 @@
     border-block-start: 1px solid var(--editorial-line);
 }
 .question-choices {
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     color: var(--muted);
 }
 .question-choices ul {
@@ -252,7 +252,7 @@
     display: grid;
     align-content: start;
     gap: 6px;
-    font-size: 0.72rem;
+    font-size: var(--text-sm);
     line-height: 1.22;
     text-align: start;
     border: 1px solid var(--border);
@@ -592,7 +592,7 @@
     min-height: 92px;
     min-width: 0;
     padding: 11px;
-    font-size: 0.81rem;
+    font-size: var(--text-sm);
 }
 .duo-setup-summary {
     display: flex;
@@ -600,7 +600,7 @@
     flex-wrap: wrap;
     border-block-start: 1px solid var(--editorial-line);
     padding-block-start: 13px;
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
     color: var(--muted);
 }
 .duo-setup-summary span {
@@ -808,7 +808,7 @@
     align-items: center;
     gap: 8px;
     color: var(--muted);
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     margin-block: 15px 8px;
 }
 .answer-form legend {
@@ -911,13 +911,13 @@
         gap: 0;
     }
     .landing .hero h1 {
-        font-size: clamp(2.25rem, 8.9vw, 3.62rem);
+        font-size: var(--text-display);
     }
     .landing .hero h1 em {
         font-size: 0.84em;
     }
     html[dir='rtl'] .landing .hero h1 {
-        font-size: clamp(1.7rem, 7.3vw, 3.5rem);
+        font-size: var(--text-display);
         letter-spacing: 0;
     }
     html[dir='rtl'] .landing .hero h1 em {
@@ -976,7 +976,7 @@
         grid-template-columns: 1fr;
     }
     .duo-room-content .page-heading h1 {
-        font-size: clamp(1.65rem, 7vw, 2.35rem);
+        font-size: var(--text-2xl);
     }
     .social-flow .profile-cover {
         aspect-ratio: 2.65/1;
@@ -1014,7 +1014,7 @@
 .account-popover-name {
     padding: 7px 10px;
     color: var(--muted);
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
 }
 @media (max-width: 900px) {
@@ -1198,7 +1198,7 @@
 .notification-items time {
     display: block;
     color: var(--muted);
-    font-size: 0.78rem;
+    font-size: var(--text-sm);
 }
 .verification-widget {
     width: 100%;
@@ -1244,7 +1244,7 @@
     background: var(--wash);
     border: 1px solid var(--wash-line);
     color: var(--accent-ink);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     font-weight: 650;
 }
 .thread-parent {

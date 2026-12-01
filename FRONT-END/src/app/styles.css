@@ -4,9 +4,10 @@
 [data-theme='light'] {
     --background: #f7f2e9;
     --surface: #efe9df;
-    --border: #d4c8bc;
+    --border: #c2b3a5;
+    --field-border: #8f7d72;
     --ink: #21191a;
-    --muted: #655852;
+    --muted: #5a4d47;
     --accent: #660000;
     --action: #660000;
     --action-hover: #520000;
@@ -25,6 +26,7 @@
     --text-lg: 1.125rem;
     --text-xl: 1.375rem;
     --text-2xl: clamp(1.5rem, 5vw, 2rem);
+    --text-display: clamp(2.1rem, 7vw, 3.75rem);
     --space-2: 8px;
     --space-3: 12px;
     --space-4: 16px;
@@ -40,9 +42,10 @@
     --elevated: #2c2424;
     --shadow-panel: 0 12px 33px #0002;
     --shadow-popover: 0 16px 52px #0008;
-    --border: #493d3b;
+    --border: #5c4d4a;
+    --field-border: #8a7773;
     --ink: #f5ede3;
-    --muted: #c4b6af;
+    --muted: #d0c3bc;
     --accent: #c47b7b;
     --action: #852d32;
     --action-hover: #762228;
@@ -60,9 +63,10 @@
     --elevated: #1d1717;
     --shadow-panel: 0 10px 32px #0004;
     --shadow-popover: 0 18px 48px #000a;
-    --border: #242424;
+    --border: #3a3333;
+    --field-border: #7d706c;
     --ink: #f5ede3;
-    --muted: #c6b9b1;
+    --muted: #d2c6be;
     --accent: #c47b7b;
     --action: #852d32;
     --action-hover: #762228;
@@ -83,7 +87,15 @@ body {
     margin: 0;
     min-width: 0;
     font-family: var(--font-geist-sans), system-ui, sans-serif;
-    font-size: 15px;
+    font-size: var(--text-md);
+    line-height: 1.55;
+}
+small {
+    font-size: var(--text-sm);
+}
+::placeholder {
+    color: var(--muted);
+    opacity: 1;
 }
 html[lang='ar'] body {
     font-family: 'Alexandria Variable', system-ui, sans-serif;
@@ -234,9 +246,9 @@ html[dir='rtl'] :is(h1, h2, h3) {
     margin: 0;
     color: var(--accent-ink);
     font:
-        620 0.72rem/1.4 var(--font-geist-mono),
+        620 var(--text-sm) / 1.4 var(--font-geist-mono),
         monospace;
-    letter-spacing: 0.13em;
+    letter-spacing: 0.08em;
 }
 html[lang='ar'] .eyebrow {
     font-family: 'Alexandria Variable', sans-serif;
@@ -328,7 +340,7 @@ select option {
 .section-heading h2,
 .faq h2 {
     margin-block: 0 10px;
-    font-size: clamp(1.85rem, 4vw, 2.9rem);
+    font-size: var(--text-2xl);
 }
 .section-heading p {
     max-width: 46ch;
@@ -509,12 +521,12 @@ select option {
     border-radius: var(--panel-radius);
 }
 .content-panel {
-    padding: clamp(20px, 4.5vw, 36px);
+    padding: clamp(var(--space-4), 4.5vw, 36px);
 }
 .content-panel h1,
 .reading h1 {
     margin-block: 10px;
-    font-size: clamp(1.9rem, 4vw, 2.7rem);
+    font-size: var(--text-2xl);
 }
 .content-panel > p,
 .reading p {
@@ -545,7 +557,7 @@ select option {
     width: 100%;
     min-height: 44px;
     padding: 9px 11px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--field-border);
     border-radius: 7px;
     background: var(--background);
     color: var(--ink);
@@ -560,7 +572,7 @@ select option {
 }
 .field small,
 .fine-print {
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     color: var(--muted);
     font-weight: 430;
 }
@@ -603,7 +615,7 @@ select option {
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
     color: var(--muted);
 }
 .password-requirements li {
@@ -804,11 +816,11 @@ select option {
     display: none;
 }
 .app-content {
-    padding: 34px clamp(19px, 4vw, 52px);
+    padding: var(--space-6) clamp(var(--space-4), 4vw, 52px);
 }
 .app-flow {
     display: grid;
-    gap: 20px;
+    gap: clamp(var(--space-4), 2vw, var(--space-6));
     width: min(100%, 980px);
     margin-inline: auto;
 }
@@ -817,7 +829,7 @@ select option {
 }
 .page-heading h1 {
     margin: 0 0 9px;
-    font-size: clamp(2rem, 4vw, 3.15rem);
+    font-size: var(--text-2xl);
     overflow-wrap: anywhere;
 }
 .page-heading .eyebrow {
@@ -882,7 +894,7 @@ select option {
 }
 .owner-stats dt {
     color: var(--muted);
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
 }
 .owner-stats dd {
     margin: 0;
@@ -901,7 +913,7 @@ select option {
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: var(--font-geist-mono), monospace;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
 }
 .panel-heading {
     display: flex;
@@ -920,7 +932,7 @@ select option {
 }
 .recent-list time,
 .message-card time {
-    font-size: 0.81rem;
+    font-size: var(--text-sm);
     color: var(--muted);
 }
 .recent-list p {
@@ -961,7 +973,7 @@ select option {
 .message-state {
     color: var(--muted);
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
     display: inline-flex;
     align-items: center;
 }
@@ -987,7 +999,7 @@ select option {
     padding-block-start: 7px;
 }
 .message-actions .quiet-button {
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
 }
 .destructive {
     color: var(--danger);
@@ -1031,7 +1043,7 @@ select option {
     background: #21191aa8;
 }
 .dialog h2 {
-    font-size: 1.37rem;
+    font-size: var(--text-xl);
     margin-block: 0 8px;
 }
 .dialog-actions {
@@ -1115,7 +1127,7 @@ select option {
         gap: 3px;
         padding-inline: 3px;
         text-align: center;
-        font-size: 0.73rem;
+        font-size: var(--text-sm);
         line-height: 1.15;
     }
     .mobile-nav .app-nav-link svg {
@@ -1180,19 +1192,19 @@ select option {
     }
     .nav-login {
         padding-inline: 7px;
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
     }
     .theme-select svg {
         display: none;
     }
     .theme-select select {
         max-width: 64px;
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
     }
     .account-menu summary {
         max-width: 104px;
         padding-inline: 7px;
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
     }
     .app-header {
         gap: 3px;
@@ -1243,7 +1255,7 @@ select option {
 }
 .social-identity h1 {
     margin: 0 0 5px;
-    font-size: clamp(1.8rem, 4vw, 2.9rem);
+    font-size: var(--text-2xl);
     overflow-wrap: anywhere;
 }
 .profile-avatar {
@@ -1288,7 +1300,7 @@ select option {
 }
 .public-feed > h2 {
     margin: 3px 0;
-    font-size: 1.3rem;
+    font-size: var(--text-xl);
 }
 .qa-card {
     min-width: 0;
@@ -1336,7 +1348,7 @@ select option {
     flex-wrap: wrap;
     gap: 8px 16px;
     color: var(--muted);
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
 }
 .public-answer-footer {
     justify-content: space-between;
@@ -1454,7 +1466,7 @@ select option {
 }
 .studio-preview-heading span {
     color: var(--muted);
-    font-size: 0.76rem;
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
 }
 .studio-stage {
@@ -1484,7 +1496,7 @@ select option {
 }
 .studio-preview-actions :is(a, button) {
     padding-inline: 7px;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
 }
 .studio-controls,
@@ -1538,7 +1550,7 @@ select option {
     color: var(--ink);
     cursor: pointer;
     text-align: center;
-    font-size: 0.79rem;
+    font-size: var(--text-sm);
     font-weight: 620;
     line-height: 1.35;
     overflow-wrap: anywhere;
@@ -1672,14 +1684,14 @@ select option {
 }
 .studio-custom > summary {
     padding-inline: 0;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
 }
 .studio-color-inputs label {
     display: grid;
     justify-items: center;
     gap: 6px;
     color: var(--muted);
-    font-size: 0.81rem;
+    font-size: var(--text-sm);
 }
 .studio-color-inputs input {
     width: 100%;
@@ -1752,13 +1764,13 @@ select option {
     border-radius: 6px;
     padding: 8px 10px;
     color: var(--ink);
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
 }
 .studio-links {
     gap: 5px;
 }
 .studio-links .quiet-button {
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
 }
 .studio-fullscreen {
     width: min(100%, 1180px);
@@ -1872,14 +1884,14 @@ select option {
     margin: 0;
     color: var(--accent-ink);
     background: var(--wash);
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     font-weight: 640;
 }
 .hero h1 {
     margin: 0;
     color: var(--ink);
     font-weight: 760;
-    font-size: clamp(2.25rem, 4.25vw, 4.05rem);
+    font-size: var(--text-display);
     letter-spacing: -0.057em;
     line-height: 1.03;
     text-wrap: balance;
@@ -1889,7 +1901,7 @@ select option {
     font-style: normal;
 }
 html[dir='rtl'] .hero h1 {
-    font-size: clamp(2rem, 3.7vw, 3.65rem);
+    font-size: var(--text-display);
     letter-spacing: 0;
     line-height: 1.27;
 }
@@ -1897,7 +1909,7 @@ html[dir='rtl'] .hero h1 {
     margin: 0;
     max-width: 46ch;
     color: var(--muted);
-    font-size: clamp(0.98rem, 1.45vw, 1.15rem);
+    font-size: var(--text-lg);
     line-height: 1.7;
 }
 .art-bubble-primary {
@@ -1968,7 +1980,7 @@ html[dir='rtl'] .hero h1 {
 }
 .landing-features p {
     margin: 0;
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
     line-height: 1.55;
 }
 .landing-features .line-icon {
@@ -2003,7 +2015,7 @@ html[dir='rtl'] .hero h1 {
 }
 .sample-profile-body bdi {
     color: var(--muted);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
 }
 .sample-qa {
     display: flex;
@@ -2152,7 +2164,7 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
     border-radius: 999px;
     padding: 4px 11px;
     background: var(--wash);
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
 }
 .inbox-controls {
     display: grid;
@@ -2534,10 +2546,10 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
         gap: 6px;
     }
     .message-sender strong {
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
     }
     .message-card header time {
-        font-size: 0.73rem;
+        font-size: var(--text-sm);
     }
     .cover-options {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2584,7 +2596,7 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
     margin-top: 22px;
 }
 .hero h1 {
-    font-size: clamp(2.6rem, 4.35vw, 4.2rem);
+    font-size: var(--text-display);
     line-height: 1.02;
     letter-spacing: -0.052em;
 }
@@ -2610,7 +2622,7 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
     margin-bottom: 16px;
 }
 .pack-shelf h2 {
-    font-size: 1.55rem;
+    font-size: var(--text-xl);
 }
 .pack-grid {
     display: grid;
@@ -2705,7 +2717,7 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
         gap: 12px;
     }
     .hero h1 {
-        font-size: clamp(2.2rem, 9.6vw, 3.3rem);
+        font-size: var(--text-display);
     }
     .hero-art {
         max-width: 450px;
@@ -2803,7 +2815,7 @@ html[dir='rtl'] .app-sidebar .app-nav-link[aria-current='page'] {
     gap: 10px;
 }
 .answer-form legend {
-    font-size: clamp(1.3rem, 2vw, 1.8rem);
+    font-size: var(--text-xl);
     font-weight: 650;
     line-height: 1.48;
     margin: 12px 0 20px;

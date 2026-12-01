@@ -62,7 +62,7 @@
 .admin-trend-value {
     margin: 0;
     color: var(--muted);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     min-height: 1.3em;
 }
 .admin-trend-bar {
@@ -198,7 +198,7 @@
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 1px 8px;
-    font-size: 0.78rem;
+    font-size: var(--text-sm);
     white-space: nowrap;
 }
 .badge:is(.suspended, .rejected, .failed) {
@@ -336,7 +336,7 @@
     .admin-cards td::before {
         content: attr(data-label);
         color: var(--muted);
-        font-size: 0.85rem;
+        font-size: var(--text-sm);
     }
     .admin-table-wrap:has(> .admin-cards) {
         overflow-x: visible;

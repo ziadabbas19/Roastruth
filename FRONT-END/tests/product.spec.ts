@@ -176,7 +176,7 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await page.getByRole('button', { name: 'Collapse sidebar' }).click();
         await expect(page.locator('.workspace')).toHaveAttribute('data-sidebar', 'collapsed');
         await page.getByRole('button', { name: 'Expand sidebar' }).click();
-        const search = page.getByRole('searchbox', { name: 'Search messages and replies' });
+        const search = page.getByRole('searchbox', { name: 'Search messages' });
         await search.fill('not present');
         await expect(page.getByRole('heading', { name: 'No matching conversations' })).toBeVisible();
         await search.fill('Plain text');
