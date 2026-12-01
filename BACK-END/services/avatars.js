@@ -88,9 +88,10 @@ function imageService(sequelize, { User }, storage, policy) {
         if (previous) await removeUnreferenced(previous).catch(cleanupFailure);
     }
 
-    async function get(where) {
+    /** The image key, if the account may show it; checked on every request, cached or not. */
+    async function find(where) {
         const user = await User.findOne({ attributes: [field], where });
-        return user ? storage.get(user[field]) : null;
+        return user?.[field] ?? null;
     }
 
     async function removeUnreferenced(key) {
@@ -115,9 +116,10 @@ function imageService(sequelize, { User }, storage, policy) {
         },
         remove: id => replace(id, null, kind === 'cover' ? { coverPreset: null } : {}),
         choose: (id, coverPreset) => replace(id, null, { coverPreset }),
-        privateImage: (id, key) => get({ id, [field]: key }),
+        privateImage: (id, key) => find({ id, [field]: key }),
         publicImage: (publicLinkId, key) =>
-            get({ publicLinkId, [field]: key, profilePublic: true, [Op.and]: literal(available('"User"')) }),
+            find({ publicLinkId, [field]: key, profilePublic: true, [Op.and]: literal(available('"User"')) }),
+        read: key => storage.get(key),
         sweep: () => sweep().catch(cleanupFailure)
     };
 }

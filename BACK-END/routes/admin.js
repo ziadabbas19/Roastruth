@@ -3,6 +3,7 @@ const validate = require('../middleware/validator');
 const createLimiter = require('../middleware/rateLimiter');
 const schemas = require('../validations/admin');
 const { toCsv } = require('../services/admin/csv');
+const { sendImage } = require('./profile');
 
 const exportColumns = [
     'id',
@@ -163,8 +164,8 @@ module.exports = function adminRoutes(admin, data, security, media = {}) {
     for (const kind of ['avatar', 'cover'])
         router.get('/users/:id/' + kind + '/:key', validate(schemas.image, 'params'), async (req, res) => {
             await admin.check(res.locals.actor, res.locals.token, 'users.read');
-            const image = await media[kind + 's']?.privateImage(req.params.id, req.params.key);
-            return image ? res.type('image/webp').send(image) : res.status(404).json({ error: 'Not found.' });
+            const service = media[kind + 's'];
+            return sendImage(req, res, service, await service?.privateImage(req.params.id, req.params.key));
         });
     const userAction = (path, schema, spec, perform) =>
         router.post('/users/:id/' + path, mutations, params, body(schema), write(spec, perform));

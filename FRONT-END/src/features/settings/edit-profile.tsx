@@ -305,7 +305,7 @@ export function EditProfile({ profile }: { profile: Profile }) {
                     {profile.profilePublic && (
                         <Link
                             className="text-link"
-                            href={profilePath(profile.publicLinkId, locale)}
+                            href={profilePath(profile.username, locale)}
                             prefetch={false}
                         >
                             {t('preview')}

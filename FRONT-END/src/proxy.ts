@@ -103,9 +103,10 @@ export function proxy(request: NextRequest) {
             return NextResponse.next();
         const lang = visitorLocale(request);
         rewrite = new URL(request.url);
+        // /u/{username} is the profile. Usernames have at least three characters, so none is "u".
         rewrite.pathname =
-            first === 'duo'
-                ? '/' + lang + '/duo/' + segments.join('/')
+            first === 'duo' || first === 'u'
+                ? '/' + lang + '/' + first + '/' + segments.join('/')
                 : '/' + lang + '/people/' + [first, ...segments].join('/');
     }
 

@@ -22,10 +22,6 @@ const retired = 'retired';
 const suggestedEndings = ['friends', 'close', 'family', 'work', 'team', 'school', 'circle', 'private'];
 const readCommitted = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 
-/** plain: the username link; legacy: a random ending from before custom endings; custom: the owner's ending. */
-const linkKind = (handle, plain) =>
-    handle === plain ? 'plain' : /~[0-9a-f]{8}$/.test(handle) ? 'legacy' : 'custom';
-
 module.exports = function usernameService(sequelize, { User }, limits) {
     const select = (sql, bind, options = {}) =>
         sequelize.query(sql, { bind, type: QueryTypes.SELECT, plain: true, ...options });
@@ -47,7 +43,12 @@ module.exports = function usernameService(sequelize, { User }, limits) {
              ORDER BY n LIMIT 4`,
             { bind: [suggestedEndings, plain, id, handle], type: QueryTypes.SELECT }
         );
-        return { handle, plain, kind: linkKind(handle, plain), suggestions: free.map(row => row.ending) };
+        return {
+            handle,
+            plain,
+            kind: handle === plain ? 'plain' : 'custom',
+            suggestions: free.map(row => row.ending)
+        };
     }
 
     /** Whether name~ending is free for this account, and whether choosing it brings back an old link. */

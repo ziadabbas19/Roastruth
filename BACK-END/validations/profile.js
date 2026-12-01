@@ -158,14 +158,13 @@ function profileSchema(limits) {
         .required();
 }
 
-/** A readable ending for a custom message link (name~ending). Eight hex characters look like an old random link. */
+/** A readable ending for a custom message link (name~ending). */
 const linkEnding = Joi.string()
     .trim()
     .lowercase()
     .min(3)
     .max(24)
     .pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-    .custom((value, helpers) => (/^[0-9a-f]{8}$/.test(value) ? helpers.error('string.pattern.base') : value))
     .messages({
         'string.pattern.base': 'Use English letters and numbers, with single hyphens between them.'
     });

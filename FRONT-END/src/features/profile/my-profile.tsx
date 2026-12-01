@@ -107,8 +107,8 @@ export default function MyProfile() {
     if (!account.data) return <Loading block />;
     const profile = account.data;
     // This page is the profile, so its link is the profile link; the message link lives under Share.
-    const path = profilePath(profile.publicLinkId, locale);
-    const url = new URL(profilePath(profile.publicLinkId), origin).href;
+    const path = profilePath(profile.username, locale);
+    const url = new URL(profilePath(profile.username), origin).href;
     const base = '/' + locale + '/app';
     const emptyFeed = (
         <div className="panel empty owner-empty">

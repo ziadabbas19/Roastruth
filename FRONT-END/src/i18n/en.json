@@ -376,7 +376,6 @@
         "changeEffect": "Messages will arrive only through {link}.",
         "useCustom": "Use this link",
         "customActive": "You’re using a custom link. Your profile doesn’t show it or offer sending.",
-        "legacyActive": "This link has random characters from an earlier change. You can go back to your plain link.",
         "usePlain": "Use my plain link",
         "plainWarning": "Your current link will stop working. Anyone who still has {link} will be able to message you again.",
         "profileLink": "Profile link",

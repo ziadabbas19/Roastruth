@@ -15,6 +15,25 @@ export async function publicGet<T>(path: string) {
     return (await response.json()) as T;
 }
 
+/**
+ * The signed-in account's data, read on the server with the browser's cookies, so the app opens with
+ * its content instead of a spinner. Null when the access token needs a refresh in the browser.
+ */
+export const privateGet = cache(async (path: string, cookie: string): Promise<unknown> => {
+    const backend = backendOrigin();
+    if (!backend || !cookie) return null;
+    try {
+        const response = await fetch(new URL('/api/' + path, backend), {
+            headers: { cookie, accept: 'application/json' },
+            cache: 'no-store',
+            signal: AbortSignal.timeout(1500)
+        });
+        return response.ok ? await response.json() : null;
+    } catch {
+        return null;
+    }
+});
+
 export const publicProfile = cache((linkId: string) =>
     isPublicLink(linkId) ? publicGet<{ profile: PublicProfile }>('users/' + linkId) : null
 );
@@ -51,6 +70,12 @@ export interface PublicAddress {
 }
 export const publicAddress = cache((handle: string) =>
     handle.length <= 128 ? publicGet<PublicAddress>('addresses/' + encodeURIComponent(handle)) : null
+);
+/** A public profile by current or earlier username, for /u/{username}. */
+export const profileByName = cache((name: string) =>
+    name.length <= 128
+        ? publicGet<{ publicLinkId: string; username: string }>('users/by-name/' + encodeURIComponent(name))
+        : null
 );
 /** The message link behind an older /send/{id} link, while that link is still public. */
 export const linkAddress = (linkId: string) =>

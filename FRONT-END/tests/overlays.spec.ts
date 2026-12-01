@@ -141,6 +141,8 @@ test('menus and dialogs share one dismissal behaviour', async ({ page, browser }
     await expect(dialog).toBeVisible();
     await page.mouse.click(4, 4);
     await expect(dialog).toBeHidden();
+    // The dialog's history step finishes before the next navigation.
+    await page.waitForFunction(() => !history.state?.roastruthOverlay);
 
     // Explore filters.
     await page.goto('/en/app/explore');

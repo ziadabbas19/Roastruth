@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { getProfile, getUnread, httpStatus } from './api';
+import { getInbox, getProfile, getUnread, httpStatus, type InboxFilters } from './api';
 
 export const profileKey = ['private', 'profile'] as const;
 export const inboxKey = ['private', 'inbox'] as const;
@@ -8,6 +8,12 @@ export const profileQuery = queryOptions({
     queryKey: profileKey,
     queryFn: ({ signal }) => getProfile(signal),
     staleTime: 15000
+});
+/** The newest inbox messages on the app home. */
+export const recentInbox: InboxFilters = { folder: 'inbox', status: 'all', reply: 'all', sort: 'newest' };
+export const recentQuery = queryOptions({
+    queryKey: [...inboxKey, 'recent'],
+    queryFn: ({ signal }) => getInbox(recentInbox, null, signal)
 });
 export const unreadQuery = queryOptions({
     queryKey: unreadKey,

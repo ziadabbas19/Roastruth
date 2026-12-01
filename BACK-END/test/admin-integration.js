@@ -737,9 +737,25 @@ module.exports = async function adminConsole(t, db, env, cli) {
                 post(admin, `/users/${target.id}/unsuspend`, { reason: 'Not suspended' }),
                 409
             );
+            // A browser may keep the avatar, but every request checks the account first.
+            const { key } = await one(
+                'UPDATE users SET avatar_key = gen_random_uuid() WHERE id = $1 RETURNING avatar_key AS key',
+                [target.id]
+            );
+            const avatar = base + '/api/users/' + target.linkId + '/avatar/' + key;
+            // As a browser revalidates its copy (fetch would add no-cache to a manual If-None-Match).
+            const revalidate = () =>
+                fetch(avatar, {
+                    headers: { 'If-None-Match': '"' + key + '"', 'Cache-Control': 'max-age=0' }
+                });
+            const fresh = await revalidate();
+            assert.equal(fresh.status, 304);
+            assert.equal(fresh.headers.get('cache-control'), 'private, no-cache');
             const suspended = await json(
                 post(admin, `/users/${target.id}/suspend`, { reason: 'Spam wave', days: 3 })
             );
+            assert.equal((await revalidate()).status, 404);
+            await one('UPDATE users SET avatar_key = NULL WHERE id = $1 RETURNING id', [target.id]);
             assert.equal(suspended.status, 'suspended');
             assert.ok(new Date(suspended.suspendedUntil) > new Date(Date.now() + 2.9 * 86400000));
             await expectStatus(target.call('/api/me/profile'), 401);
@@ -1040,7 +1056,7 @@ module.exports = async function adminConsole(t, db, env, cli) {
             const system = await json(get(admin, '/system'));
             assert.equal(system.version, require('../package.json').version);
             assert.deepEqual(system.migrations.pending, []);
-            assert.equal(system.migrations.latest, '20261130000100-admin-details.js');
+            assert.equal(system.migrations.latest, '20261202000100-plain-message-links.js');
             assert.equal(system.delivery.find(row => row.channel === 'email').failed24h, 1);
         });
 
@@ -1070,7 +1086,8 @@ module.exports = async function adminConsole(t, db, env, cli) {
         });
 
         await t.test('rollback refuses to discard admin decisions', async () => {
-            // The index migration rolls back and reapplies cleanly; the console schema keeps its data.
+            // The plain link and index migrations roll back and reapply cleanly; the console schema keeps its data.
+            await cli('db:migrate:undo');
             await cli('db:migrate:undo');
             await assert.rejects(cli('db:migrate:undo'), /Admin console rollback would discard/);
             await cli('db:migrate');

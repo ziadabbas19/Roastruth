@@ -56,7 +56,7 @@ Profile links for Facebook, X, Instagram and Snapchat require HTTPS, an allowlis
 
 ## Profile pictures and storage
 
-The owner may upload raw JPEG, PNG or WebP up to 5 MiB. Sharp checks the format, dimensions, decoded pixel count and integrity, and creates a 512 × 512 WebP without EXIF or location metadata. The API stores only a random key in PostgreSQL. Owner avatar delivery requires authentication. Public delivery requires a visible profile and a key that still belongs to that profile.
+The owner may upload raw JPEG, PNG or WebP up to 5 MiB. Sharp checks the format, dimensions, decoded pixel count and integrity, and creates a 512 × 512 WebP without EXIF or location metadata. The API stores only a random key in PostgreSQL. Owner avatar delivery requires authentication. Public delivery requires a visible profile and a key that still belongs to that profile. Image keys never change their bytes, so each key is its ETag: browsers keep images privately (`Cache-Control: private, no-cache`) and revalidate every time, and the visibility check runs before any `304`, so hidden or suspended profiles are never served from a cached copy.
 
 Image replacement keeps the previous object until its database reference changes. If the upload fails, the previous reference stays active. The API clears an old reference before attempting to remove its object. Startup cleanup lists objects older than 24 hours and checks each key for database references under the same PostgreSQL advisory lock used by writers. Failed deletes can be retried on a later startup. Each environment needs its own bucket or local storage directories paired with its database.
 

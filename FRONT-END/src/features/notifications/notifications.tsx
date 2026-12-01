@@ -35,6 +35,7 @@ export function NotificationBell() {
             label={t('bell', { count: count.data || 0 })}
             panelClassName="notification-popover"
             keepOpen
+            lazy
             summary={
                 <>
                     <Bell size={21} />

@@ -159,7 +159,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         JWT_SECRET: secret.toString('base64url')
     };
     const run = (command, args) => exec(command, args, { cwd: root, env, timeout: 60000 });
-    const hotfixMigration = '20261130000100-admin-details.js';
+    const hotfixMigration = '20261202000100-plain-message-links.js';
     const cli = (...args) =>
         run(process.execPath, [
             require.resolve('sequelize-cli/lib/sequelize'),
@@ -295,10 +295,14 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         async () => {
             running = await startServer({ ...env, HOST: '127.0.0.1', PORT: '0' });
             const base = `http://127.0.0.1:${running.server.address().port}`;
-            request = (route, { method = 'GET', body, cookies = '', contentType, agent } = {}) =>
+            request = (
+                route,
+                { method = 'GET', body, cookies = '', contentType, agent, headers = {} } = {}
+            ) =>
                 fetch(`http://127.0.0.1:${running.server.address().port}` + route, {
                     method,
                     headers: {
+                        ...headers,
                         'X-Roastruth-Request': '1',
                         cookie: cookies,
                         ...(agent && { 'User-Agent': agent }),
@@ -805,6 +809,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 body: { content: 'New message' }
             });
         assert.equal((await request(publicPath + original)).status, 404);
+        assert.equal((await request('/api/users/by-name/member')).status, 404);
         assert.equal((await request(privatePath, { cookies: account.cookies })).status, 200);
         const updated = await request(privatePath, {
             method: 'PATCH',
@@ -851,7 +856,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
                 cookies: account.cookies,
                 body: { ending }
             });
-        for (const ending of ['ab', 'Two--dashes', 'deadbeef', 'with space', 'x'.repeat(25)])
+        for (const ending of ['ab', 'Two--dashes', 'with space', 'x'.repeat(25)])
             assert.equal((await setLink(ending)).status, 400, ending);
         const custom = await setLink('Close-Friends');
         assert.equal(custom.status, 200);
@@ -864,12 +869,103 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.deepEqual([hidden.publicHandle, hidden.receiveMessages], [null, false]);
         assert.equal((await send(original)).status, 404);
         assert.equal((await request(publicPath + original + '/address')).status, 404);
+        // The short profile link names the profile, never the custom message link.
+        assert.deepEqual(await (await request('/api/users/by-name/MEMBER')).json(), {
+            publicLinkId: original,
+            username: 'Member'
+        });
         const plain = await setLink(null);
         assert.equal((await plain.json()).link.kind, 'plain');
         assert.equal((await send(original)).status, 201);
         assert.deepEqual(await (await request(publicPath + original + '/address')).json(), {
             publicHandle: 'Member'
         });
+    });
+
+    await t.test('the plain link migration moves only random links and rolls back exactly', async () => {
+        const migration = '20261202000100-plain-message-links.js';
+        const { usernames, messaging } = backend;
+        const one = (sql, bind) => db.query(sql, { bind, type: 'SELECT', plain: true });
+        const rows = (sql, bind) => db.query(sql, { bind, type: 'SELECT' });
+        const resolved = async handle => (await messaging.resolveAddress(handle))?.publicHandle ?? null;
+        const handle = async user => (await usernames.messageLink(user.id)).handle;
+        // How "Replace link" used to work: a new link id, and the address trigger added random characters.
+        const randomLink = async id =>
+            (
+                await one(
+                    'UPDATE users SET public_link_id = gen_random_uuid()::text WHERE id = $1 RETURNING public_handle',
+                    [id]
+                )
+            ).public_handle;
+
+        await cli('db:migrate:undo', '--name', migration);
+        const legacy = await User.create({ username: 'MoveLegacy' });
+        const renamed = await User.create({ username: 'MoveOldName' });
+        assert.equal((await usernames.change(renamed.id, 'MoveNewName')).status, 'ok');
+        const reserved = await User.create({ username: 'support' });
+        const custom = await User.create({ username: 'MoveCustom' });
+        await usernames.setLink(custom.id, 'friends');
+        const plain = await User.create({ username: 'MovePlain' });
+        const gone = await User.create({ username: 'MoveGone' });
+        const old = {};
+        for (const [name, user] of Object.entries({ legacy, renamed, reserved, gone }))
+            old[name] = await randomLink(user.id);
+        assert.match(old.reserved, /^u-[0-9a-f]{12}~[0-9a-f]{8}$/);
+        await gone.destroy();
+        await db.query('INSERT INTO sender_blocks (owner_id, sender_key) VALUES ($1, $2)', {
+            bind: [legacy.id, randomBytes(32)]
+        });
+        const ids = [legacy, renamed, reserved, custom, plain].map(user => user.id);
+        const snapshot = async () => ({
+            addresses: await rows(
+                `SELECT key, owner_id, generation FROM public_addresses
+                 WHERE owner_id = ANY($1) OR key = address_key($2) ORDER BY key`,
+                [ids, old.gone]
+            ),
+            links: await rows('SELECT id, public_handle FROM users WHERE id = ANY($1) ORDER BY id', [ids])
+        });
+        const before = await snapshot();
+
+        await cli('db:migrate');
+        assert.equal(await handle(legacy), 'MoveLegacy');
+        assert.equal(await handle(renamed), 'MoveNewName');
+        assert.equal(await handle(reserved), old.reserved.split('~')[0]);
+        assert.equal(await handle(custom), 'MoveCustom~friends');
+        assert.equal(await handle(plain), 'MovePlain');
+        for (const link of [old.legacy, old.renamed, old.reserved]) assert.equal(await resolved(link), null);
+        // Earlier usernames redirect to the plain link; the custom link keeps working on its own.
+        assert.equal(await resolved('moveoldname'), 'MoveNewName');
+        assert.equal(await resolved('MoveCustom~FRIENDS'), 'MoveCustom~friends');
+        assert.equal(await resolved('MoveCustom'), null);
+        // A deleted account's addresses stay reserved and unused.
+        assert.deepEqual(
+            await one('SELECT owner_id FROM public_addresses WHERE key = address_key($1)', [old.gone]),
+            {
+                owner_id: null
+            }
+        );
+        assert.equal(await resolved(old.gone), null);
+        await assert.rejects(User.create({ username: 'MoveGone' }), {
+            name: 'SequelizeUniqueConstraintError'
+        });
+        const blocks = await one('SELECT count(*)::int AS n FROM sender_blocks WHERE owner_id = $1', [
+            legacy.id
+        ]);
+        assert.equal(blocks.n, 1);
+        const moved = await rows(
+            'SELECT user_id FROM legacy_link_moves WHERE user_id = ANY($1) ORDER BY user_id',
+            [ids]
+        );
+        assert.deepEqual(
+            moved.map(row => row.user_id),
+            [legacy.id, renamed.id, reserved.id].sort()
+        );
+
+        // Rolling back restores every link and address exactly; migrating again moves them again.
+        await cli('db:migrate:undo', '--name', migration);
+        assert.deepEqual(await snapshot(), before);
+        await cli('db:migrate');
+        assert.equal(await handle(legacy), 'MoveLegacy');
     });
 
     // Staff need a verified address, a role and an unlocked console.
@@ -1303,9 +1399,20 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
             assert.deepEqual([metadata.width, metadata.height], [512, 512]);
             assert.equal(metadata.exif, undefined);
-            assert.equal((await request(publicPath)).status, 200);
+            const shown = await request(publicPath);
+            assert.equal(shown.status, 200);
+            // The browser keeps the image privately and revalidates it; the key never changes its bytes.
+            assert.equal(shown.headers.get('cache-control'), 'private, no-cache');
+            // As a browser revalidates its copy (fetch would add no-cache to a manual If-None-Match).
+            const cached = {
+                headers: { 'If-None-Match': shown.headers.get('etag'), 'Cache-Control': 'max-age=0' }
+            };
+            assert.equal(shown.headers.get('etag'), '"' + profile.avatarKey + '"');
+            assert.equal((await request(publicPath, cached)).status, 304);
             assert.equal((await as(actor, me, 'PATCH', { profilePublic: false })).status, 200);
             assert.equal((await request(publicPath)).status, 404);
+            // A hidden profile is never served from a cached copy.
+            assert.equal((await request(publicPath, cached)).status, 404);
             assert.equal((await as(actor, privatePath)).status, 200);
             const second = await upload(jpeg, 'image/jpeg');
             assert.equal(second.status, 200);
@@ -1365,7 +1472,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         assert.equal((await as(secondAccount, privatePath)).status, 404);
         assert.equal((await request(publicPath)).status, 404);
         const owned = await as(owner, privatePath);
-        assert.match(owned.headers.get('cache-control'), /no-store/);
+        assert.equal(owned.headers.get('cache-control'), 'private, no-cache');
         const meta = await sharp(Buffer.from(await owned.arrayBuffer())).metadata();
         assert.deepEqual([meta.format, meta.width, meta.height, meta.exif], ['webp', 1500, 500, undefined]);
 
@@ -1516,7 +1623,9 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         const publicResponse = await requestMedia(publicPath);
         assert.equal(publicResponse.status, 200);
         assert.equal(publicResponse.headers.get('content-type'), 'image/webp');
-        assert.match(publicResponse.headers.get('cache-control'), /no-store/);
+        // Kept privately by the browser and revalidated on every request.
+        assert.equal(publicResponse.headers.get('cache-control'), 'private, no-cache');
+        assert.equal(publicResponse.headers.get('etag'), '"' + avatarKey + '"');
 
         const replacements = await Promise.all([upload('avatar'), upload('avatar')]);
         assert.deepEqual(

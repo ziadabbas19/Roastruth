@@ -52,7 +52,8 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             '20261129000350-auth-hotfix.js',
             '20261129000360-optional-email-verification.js',
             '20261129000370-threads-and-sender-safety.js',
-            '20261129000400-admin-console.js'
+            '20261129000400-admin-console.js',
+            '20261202000100-plain-message-links.js'
         ];
         const migrations = await sequelize.query(
             'SELECT name FROM "SequelizeMeta" WHERE name = ANY($1::text[])',

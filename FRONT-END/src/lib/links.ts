@@ -12,11 +12,8 @@ export const isPublicReplyKey = (value: string) => isPublicReplyId(value) || /^[
 
 /** The message link: the plain username, or name~ending. */
 export const messagePath = (handle: string) => '/' + encodeURIComponent(handle);
-/** The public profile, by its permanent id. Without a locale it opens in the visitor's language. */
-export const profilePath = (linkId: string, locale?: string) =>
-    (locale ? '/' + locale : '') + '/profile/' + encodeURIComponent(linkId);
-/**
- * Whether profiles and public Q&A may offer this message link. A custom ending (name~ending) stays
- * private; the plain link and random endings from before custom links existed stay public.
- */
-export const isOpenLink = (handle: string) => !handle.includes('~') || /~[0-9a-f]{8}$/.test(handle);
+/** The public profile: /u/{username}. Without a locale it opens in the visitor's language. */
+export const profilePath = (username: string, locale?: string) =>
+    (locale ? '/' + locale : '') + '/u/' + encodeURIComponent(username);
+/** Whether profiles and public Q&A may offer this message link: a custom ending (name~ending) stays private. */
+export const isOpenLink = (handle: string) => !handle.includes('~');

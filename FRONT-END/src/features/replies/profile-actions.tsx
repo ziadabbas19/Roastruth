@@ -14,11 +14,13 @@ import { label } from '@/features/library/types';
 import { messagePath, profilePath } from '@/lib/links';
 
 export function ProfileActions({
+    username,
     linkId,
     mayOwn,
     handle,
     receiveMessages
 }: {
+    username: string;
     /** The message link, or null while a custom link keeps it off the profile. */
     handle: string | null;
     linkId: string;
@@ -33,7 +35,7 @@ export function ProfileActions({
     const [dialog, setDialog] = useState(false);
     // While messages are open the message link is shared as a card; otherwise the profile itself.
     const card = Boolean(handle && receiveMessages);
-    const publicPath = card ? messagePath(handle!) : profilePath(linkId);
+    const publicPath = card ? messagePath(handle!) : profilePath(username);
     const url = new URL(publicPath, origin).href;
     async function share() {
         if (card) {

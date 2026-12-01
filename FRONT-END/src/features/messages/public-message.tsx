@@ -163,7 +163,7 @@ export default function PublicMessage(
                         </p>
                         {address?.profilePublic && (
                             <Link
-                                href={profilePath(address.publicLinkId, locale)}
+                                href={profilePath(address.username, locale)}
                                 className="text-link"
                                 prefetch={false}
                             >

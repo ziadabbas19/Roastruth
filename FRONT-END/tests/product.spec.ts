@@ -229,7 +229,7 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await page.getByRole('link', { name: 'Share link', exact: true }).click();
         await expect(page.locator('.profile-link .copy-link-url')).toHaveAttribute(
             'href',
-            /\/profile\/[0-9a-f-]{36}$/
+            /\/u\/InboxMember$/
         );
         // A custom ending replaces the plain link, which stops working.
         await page.getByLabel('More actions').click();

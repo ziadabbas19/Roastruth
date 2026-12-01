@@ -27,6 +27,7 @@ import { Popover } from '@/components/overlay';
 import { Appearance, LanguageLink } from '@/components/preferences';
 import { Failure, Loading } from '@/components/feedback';
 import { getAccess, httpStatus, listenForSessionChanges, signOut } from '@/lib/api';
+import { useSettled } from '@/lib/settled';
 import { profileQuery, unreadQuery } from '@/lib/queries';
 import { useAdminPaths } from '@/features/admin/paths';
 
@@ -39,6 +40,7 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
     const [leaving, setLeaving] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const account = useQuery(profileQuery);
+    const settled = useSettled();
     useLive({ inbox: true, enabled: Boolean(account.data) && httpStatus(account.error) !== 401 });
     const unread = useQuery({ ...unreadQuery, enabled: account.isSuccess });
     const access = useQuery({
@@ -96,11 +98,12 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
             const href = base + '/app' + suffix;
             const current = path === href;
             // Every route is dynamic, so only a full prefetch loads the page's code before the tap.
+            // It waits until the first screen has loaded, so it never competes with it.
             return (
                 <Link
                     key={href}
                     href={href}
-                    prefetch
+                    prefetch={settled}
                     className="app-nav-link"
                     aria-current={current ? 'page' : undefined}
                 >
@@ -173,13 +176,13 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                         <strong className="account-popover-name">
                             <bdi>{account.data.username}</bdi>
                         </strong>
-                        <Link href={base + '/app/profile'} prefetch>
+                        <Link href={base + '/app/profile'} prefetch={settled}>
                             {t('myProfile')}
                         </Link>
-                        <Link href={base + '/app/share'} prefetch>
+                        <Link href={base + '/app/share'} prefetch={settled}>
                             {t('share')}
                         </Link>
-                        <Link href={base + '/app/settings'} prefetch>
+                        <Link href={base + '/app/settings'} prefetch={settled}>
                             {t('settings')}
                         </Link>
                         {access.data?.canModerate && (

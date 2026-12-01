@@ -11,10 +11,9 @@ const reachable = alias =>
 const activeAddress =
     'public_addresses a JOIN users u ON u.id = a.owner_id AND u.public_link_id = a.generation';
 /**
- * A custom message link (name~ending) is private: only people who have it can send. The plain link and
- * the random links made before custom endings existed stay public, so profiles and Q&A may offer them.
+ * A custom message link (name~ending) is private: only people who have it can send. The plain link
+ * is public, so profiles and Q&A may offer it.
  */
-const openLink = alias =>
-    `(${alias}.public_handle NOT LIKE '%~%' OR ${alias}.public_handle ~ '~[0-9a-f]{8}$')`;
+const openLink = alias => `(position('~' IN ${alias}.public_handle) = 0)`;
 
 module.exports = { suspendedNow, available, listed, reachable, activeAddress, openLink };

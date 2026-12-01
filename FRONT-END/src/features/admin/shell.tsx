@@ -30,6 +30,7 @@ import {
 } from '@/lib/admin-api';
 import { adminStateKey, Enroll, Unlock } from './access';
 import { useAdminPaths } from './paths';
+import { useSettled } from '@/lib/settled';
 
 const AdminContext = createContext<AdminState | null>(null);
 /** The signed-in staff member. Only rendered inside an unlocked console. */
@@ -96,6 +97,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const t = useTranslations('admin');
     const path = usePathname();
     const client = useQueryClient();
+    const settled = useSettled();
     const state = useQuery({
         queryKey: adminStateKey,
         queryFn: ({ signal }) => getAdminState(signal),
@@ -141,8 +143,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 <Link
                     key={href}
                     href={href}
-                    // Every route is dynamic, so only a full prefetch loads the page's code before the tap.
-                    prefetch
+                    // Every route is dynamic, so only a full prefetch loads the page's code before the
+                    // tap. It waits until the first screen has loaded, so it never competes with it.
+                    prefetch={settled}
                     className="app-nav-link"
                     aria-current={current ? 'page' : undefined}
                 >

@@ -30,6 +30,12 @@ module.exports = async function verify(t, db, services, User) {
             await usernames.change(u.id, 'AnotherName');
             assert.equal(await resolved('PERSONALNAME'), 'AnotherName');
             assert.equal(await usernames.available(player.id, 'PersonalName'), false);
+            // /u/{name}: hidden profiles stay hidden; a public one answers to its current and earlier names.
+            assert.equal(await messaging.profileByName('AnotherName'), null);
+            await one('UPDATE users SET profile_public = true WHERE id = $1 RETURNING id', [u.id]);
+            const named = { publicLinkId: u.publicLinkId, username: 'AnotherName' };
+            assert.deepEqual(await messaging.profileByName('anothername'), named);
+            assert.deepEqual(await messaging.profileByName('PersonalName'), named);
 
             // A custom ending replaces the plain link and its older usernames; nothing random is added.
             const custom = await usernames.setLink(u.id, 'inner-circle');
@@ -82,28 +88,6 @@ module.exports = async function verify(t, db, services, User) {
             });
         }
     );
-    await t.test('an older random link keeps working until its owner picks another link', async () => {
-        const u = await User.create({ username: 'LegacyLink' });
-        // How "Replace link" used to work: a new link id, and the address trigger added random characters.
-        const { handle, linkId } = await one(
-            `UPDATE users SET public_link_id = gen_random_uuid()::text WHERE id = $1
-             RETURNING public_handle AS handle, public_link_id AS "linkId"`,
-            [u.id]
-        );
-        assert.match(handle, /^LegacyLink~[0-9a-f]{8}$/);
-        assert.equal((await services.usernames.messageLink(u.id)).kind, 'legacy');
-        assert.equal(await messaging.deliverMessage(linkId, 'Through the id link'), 'sent');
-        assert.equal(await messaging.deliverToAddress(handle, 'Through the address'), 'sent');
-        assert.equal((await messaging.linkAddress(linkId)).publicHandle, handle);
-        assert.equal(await messaging.resolveAddress('LegacyLink'), null);
-        // One step back to the plain link; the random one stops.
-        assert.equal((await services.usernames.setLink(u.id, null)).handle, 'LegacyLink');
-        assert.equal(await messaging.resolveAddress(handle), null);
-        assert.equal((await messaging.resolveAddress('legacylink')).publicHandle, 'LegacyLink');
-        assert.equal(await messaging.deliverMessage(linkId, 'Through the id link again'), 'sent');
-        await db.query('DELETE FROM messages WHERE recipient_id = $1', { bind: [u.id] });
-        await u.destroy();
-    });
     await t.test('structured answers, scoped media, immutable links and inbox localization', async () => {
         const pix = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#884455' } })
             .png()

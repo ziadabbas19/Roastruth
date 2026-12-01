@@ -659,6 +659,8 @@ test('Q&A sharing uses the answered question and renders every size within the s
         await coffeeShare.getByRole('button', { name: 'Post on X' }).click();
         await xComposer(coffeeShare, prompt.en, coffeeUrl);
         await coffeeShare.getByRole('button', { name: 'Close', exact: true }).click();
+        // The dialog's history step finishes before the next navigation.
+        await page.waitForFunction(() => !history.state?.roastruthOverlay);
 
         for (const locale of ['en', 'ar'] as const) {
             const t =

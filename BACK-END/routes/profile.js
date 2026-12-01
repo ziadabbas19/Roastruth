@@ -13,7 +13,15 @@ const imageParams = Joi.object({ id: replyId }).required();
 const publicImageParams = linkParams.keys({ id: replyId });
 const actor = (req, res) => res.locals.userId;
 
-function sendImage(res, data) {
+/**
+ * An image never changes under its key, so the key is its ETag. The browser keeps it privately and
+ * asks again every time; access was already checked, so a hidden or suspended profile gets 404.
+ */
+async function sendImage(req, res, service, key) {
+    if (!key) return res.status(404).json({ error: 'Profile image not found.' });
+    res.set({ 'Cache-Control': 'private, no-cache', ETag: '"' + key + '"' });
+    if (req.fresh) return res.status(304).end();
+    const data = await service.read(key);
     if (!data) return res.status(404).json({ error: 'Profile image not found.' });
     return res.type('image/webp').send(data);
 }
@@ -98,7 +106,7 @@ function ownerProfile(router, messaging, { limits, usernames, avatars, covers, r
             return save(req, res);
         });
         router.get(path + '/:id', validate(imageParams, 'params'), async (req, res) =>
-            sendImage(res, await service.privateImage(res.locals.userId, req.params.id))
+            sendImage(req, res, service, await service.privateImage(res.locals.userId, req.params.id))
         );
     }
 
@@ -115,8 +123,9 @@ function publicImage(router, service, security, kind) {
         '/:linkId/' + kind + '/:id',
         security.noStore,
         validate(publicImageParams, 'params'),
-        async (req, res) => sendImage(res, await service.publicImage(req.params.linkId, req.params.id))
+        async (req, res) =>
+            sendImage(req, res, service, await service.publicImage(req.params.linkId, req.params.id))
     );
 }
 
-module.exports = { ownerProfile, publicImage };
+module.exports = { ownerProfile, publicImage, sendImage };

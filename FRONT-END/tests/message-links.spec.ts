@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const headers = { 'X-Roastruth-Request': '1' };
+// A 64 × 64 PNG for the avatar.
+const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAn0lEQVRoge2SQQkAQRDDKu4s1FNkr4h7hIFCBKSh4etpohuwAdUrsgv1LtEN2IDqFdmFepfoBmxA9YrsQr1LdAM2oHpFdqHeJboBG1C9IrtQ7xLdgA2oXpFdqHeJbsAGVK/ILtS7RDdgA6pXZBfqXaIbsAHVK7IL9S7RDdiA6hXZhXqX6AZsQPWK7EK9S3QDNqB6RXah3iW6ARtQveIfHupCEQ/FZNOPAAAAAElFTkSuQmCC',
+    'base64'
+);
 
 async function signIn(page: Page, username: string) {
     const password = 'Message link fixture password 7!';
@@ -34,6 +39,11 @@ test('message links are send-only, profiles are separate, and only the active li
     test.setTimeout(120000);
     const username = 'LinkOwner' + Date.now().toString(36).slice(-5);
     const { publicLinkId } = await signIn(page, username);
+    const uploaded = await page.request.post('/api/me/profile/avatar', {
+        headers: { ...headers, 'Content-Type': 'image/png' },
+        data: png
+    });
+    const { avatarKey } = (await uploaded.json()).profile;
     const visitor = await browser.newContext({
         viewport: { width: 360, height: 740 },
         isMobile: true,
@@ -70,10 +80,22 @@ test('message links are send-only, profiles are separate, and only the active li
             await phone.screenshot({ path: info.outputPath(`message-link-${locale}-360.png`) });
         }
         await phone.getByRole('link', { name: 'شوف البروفايل' }).click();
-        await expect(phone).toHaveURL(new RegExp('/ar/profile/' + publicLinkId + '$'));
+        await expect(phone).toHaveURL(new RegExp('/ar/u/' + username + '$'));
 
-        // The profile: avatar, bio, public Q&A and a send button that opens the message link.
+        // The browser keeps the avatar privately and revalidates it on every request.
+        const image = '/api/users/' + publicLinkId + '/avatar/' + avatarKey;
+        const first = await phone.request.get(image);
+        expect(first.headers()['cache-control']).toBe('private, no-cache');
+        const revalidate = () =>
+            phone.request.get(image, { headers: { 'If-None-Match': first.headers().etag } });
+        expect((await revalidate()).status()).toBe(304);
+
+        // The profile at its short link: avatar, bio, public Q&A and a send button for the message link.
         await visitor.addCookies([{ name: 'roastruth_locale', value: 'en', url: 'http://127.0.0.1:4317' }]);
+        await phone.goto('/u/' + username.toLowerCase());
+        await expect(phone).toHaveURL(new RegExp('/u/' + username + '$'));
+        await expect(phone.getByText('A short public bio')).toBeVisible();
+        // Older links to the profile by id keep working.
         await phone.goto('/profile/' + publicLinkId);
         await expect(phone).toHaveURL(new RegExp('/en/profile/' + publicLinkId + '$'));
         await expect(phone.getByText('A short public bio')).toBeVisible();
@@ -96,7 +118,6 @@ test('message links are send-only, profiles are separate, and only the active li
         const ending = editor.getByRole('textbox', { name: 'Ending' });
         for (const [value, status] of [
             ['ab', 'Use 3–24 English letters'],
-            ['deadbeef', 'Use 3–24 English letters'],
             ['my--link', 'Use 3–24 English letters'],
             ['close-friends', 'Available.']
         ]) {
@@ -117,10 +138,12 @@ test('message links are send-only, profiles are separate, and only the active li
         // The old links stop; the profile neither shows the new link nor offers sending.
         expect((await phone.goto('/' + username))?.status()).toBe(404);
         expect((await phone.goto('/send/' + publicLinkId))?.status()).toBe(404);
-        await phone.goto('/profile/' + publicLinkId);
-        await expect(phone.getByText('A public answer')).toBeVisible();
-        await expect(phone.getByRole('link', { name: 'Send message' })).toHaveCount(0);
-        expect(await phone.content()).not.toContain('close-friends');
+        for (const profile of ['/profile/' + publicLinkId, '/u/' + username]) {
+            await phone.goto(profile);
+            await expect(phone.getByText('A public answer')).toBeVisible();
+            await expect(phone.getByRole('link', { name: 'Send message' })).toHaveCount(0);
+            expect(await phone.content()).not.toContain('close-friends');
+        }
         // The custom link, typed in any case, opens the send page and delivers.
         await phone.goto('/' + username.toLowerCase() + '~Close-Friends');
         await expect(phone).toHaveURL(new RegExp('/' + custom + '$'));
@@ -143,6 +166,12 @@ test('message links are send-only, profiles are separate, and only the active li
         await editor.getByRole('textbox', { name: 'Ending' }).fill('close-friends');
         await expect(editor.getByRole('status')).toContainText('People who still have it');
         await page.keyboard.press('Escape');
+
+        // A hidden profile stays hidden at every address, and its avatar is no longer served.
+        await page.request.patch('/api/me/profile', { headers, data: { profilePublic: false } });
+        expect((await phone.goto('/u/' + username))?.status()).toBe(404);
+        expect((await phone.goto('/profile/' + publicLinkId))?.status()).toBe(404);
+        expect((await revalidate()).status()).toBe(404);
     } finally {
         await visitor.close();
     }

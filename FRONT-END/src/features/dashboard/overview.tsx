@@ -9,8 +9,7 @@ import { messagePath, profilePath } from '@/lib/links';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { LocalTime } from '@/components/local-time';
 import { useQuery } from '@tanstack/react-query';
-import { getInbox } from '@/lib/api';
-import { profileQuery, unreadQuery, inboxKey } from '@/lib/queries';
+import { profileQuery, recentQuery, unreadQuery } from '@/lib/queries';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { Failure, Loading } from '@/components/feedback';
 
@@ -22,11 +21,7 @@ export default function Overview() {
     const origin = usePublicOrigin();
     const account = useQuery(profileQuery);
     const unread = useQuery(unreadQuery);
-    const recent = useQuery({
-        queryKey: [...inboxKey, 'recent'],
-        queryFn: ({ signal }) =>
-            getInbox({ folder: 'inbox', status: 'all', reply: 'all', sort: 'newest' }, null, signal)
-    });
+    const recent = useQuery(recentQuery);
     if (!account.data) return <Loading block />;
     const name = account.data.displayName || account.data.username;
     const url = new URL(messagePath(account.data.publicHandle), origin).href;
@@ -37,7 +32,7 @@ export default function Overview() {
                 <h2 id="overview-share">{nav('share')}</h2>
                 <LinkTools key={url} url={url} />
                 <ProfileLink
-                    url={new URL(profilePath(account.data.publicLinkId), origin).href}
+                    url={new URL(profilePath(account.data.username), origin).href}
                     hidden={!account.data.profilePublic}
                 />
                 <Link className="text-link" href={base + '/share'}>

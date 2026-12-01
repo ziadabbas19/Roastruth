@@ -12,12 +12,9 @@ import { displayUrl, messagePath } from '@/lib/links';
 import { profileKey } from '@/lib/queries';
 
 const linkKey = ['private', 'message-link'] as const;
-/** Same rule as the server: readable, and never eight hex characters like an old random link. */
+/** Same rule as the server: 3–24 English letters or numbers, with single hyphens between them. */
 const validEnding = (value: string) =>
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
-    value.length >= 3 &&
-    value.length <= 24 &&
-    !/^[0-9a-f]{8}$/.test(value);
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length >= 3 && value.length <= 24;
 
 function useLink() {
     const client = useQueryClient();
@@ -38,7 +35,7 @@ function useLink() {
     return { link, change, show };
 }
 
-/** For a custom or older random link: one tap back to the plain username link, with the warning in view. */
+/** For a custom link: one tap back to the plain username link, with the warning in view. */
 export function PlainLinkNotice() {
     const t = useTranslations('share');
     const { link, change, show } = useLink();
@@ -46,7 +43,7 @@ export function PlainLinkNotice() {
     const plain = show(link.data.plain);
     return (
         <div className="notice plain-link-notice">
-            <p>{t(link.data.kind === 'custom' ? 'customActive' : 'legacyActive')}</p>
+            <p>{t('customActive')}</p>
             <button
                 type="button"
                 className="button secondary"

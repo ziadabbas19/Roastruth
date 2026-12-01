@@ -108,6 +108,7 @@ export function PublicIdentity({
                             ))}
                         {full && (
                             <ProfileActions
+                                username={profile.username}
                                 handle={profile.publicHandle}
                                 linkId={linkId}
                                 mayOwn={mayOwn}
@@ -117,7 +118,7 @@ export function PublicIdentity({
                         {showProfileLink && (
                             <Link
                                 className="button secondary"
-                                href={profilePath(linkId, locale)}
+                                href={profilePath(profile.username, locale)}
                                 prefetch={false}
                             >
                                 {send.profile}

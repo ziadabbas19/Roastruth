@@ -50,7 +50,11 @@ const config: NextConfig = {
                 headers: [...privateHeaders, { key: 'Referrer-Policy', value: 'no-referrer' }]
             })),
             { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
-            { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] }
+            // Profile images set their own private, revalidated caching; every other API answer is never stored.
+            {
+                source: '/api/:path((?!(?:users|me/profile|admin/users)/(?:[^/]+/)?(?:avatar|cover)/).*)',
+                headers: [{ key: 'Cache-Control', value: 'private, no-store' }]
+            }
         ];
     }
 };

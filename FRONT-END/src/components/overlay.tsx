@@ -169,7 +169,8 @@ export function useOverlay(
 
 /**
  * A trigger with a floating panel, built on a native disclosure so it works before scripts load.
- * Choosing a link or button in the panel closes it unless `keepOpen` is set.
+ * Choosing a link or button in the panel closes it unless `keepOpen` is set. A `lazy` panel renders
+ * its content only once first opened, so data it needs is not fetched with every page.
  */
 export function Popover({
     className,
@@ -178,6 +179,7 @@ export function Popover({
     label,
     panelClassName,
     keepOpen = false,
+    lazy = false,
     children
 }: {
     className: string;
@@ -186,9 +188,12 @@ export function Popover({
     label?: string;
     panelClassName: string;
     keepOpen?: boolean;
+    lazy?: boolean;
     children: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
+    const [opened, setOpened] = useState(false);
+    if (open && !opened) setOpened(true);
     const ref = useRef<HTMLDetailsElement>(null);
     useOverlay(open, () => setOpen(false), ref);
     return (
@@ -210,7 +215,7 @@ export function Popover({
                     if (!keepOpen && (event.target as Element).closest('a, button')) setOpen(false);
                 }}
             >
-                {children}
+                {(!lazy || opened) && children}
             </div>
         </details>
     );

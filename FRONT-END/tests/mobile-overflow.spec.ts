@@ -9,7 +9,8 @@ const publicPages = (handle: string, linkId: string, locale: string) => [
     '/' + locale + '/login',
     '/' + locale + '/register',
     '/' + handle,
-    '/' + locale + '/profile/' + linkId
+    '/' + locale + '/profile/' + linkId,
+    '/' + locale + '/u/' + handle
 ];
 const appPages = [
     '',
@@ -71,6 +72,10 @@ test('no public or app page scrolls sideways from 320 to 1440px, even with a 64-
         }
     });
     const { publicLinkId } = (await updated.json()).profile;
+    // The app opens with its content: the server renders the signed-in home, not a spinner.
+    const home = await (await owner.request.get(origin + '/en/app')).text();
+    expect(home).toContain(username);
+    expect(home).not.toMatch(/class="(?:inline-)?loading/);
     const signedIn = await owner.storageState();
     await owner.close();
 

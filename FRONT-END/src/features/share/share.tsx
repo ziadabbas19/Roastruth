@@ -46,7 +46,7 @@ export default function SharePage() {
             </section>
             <section className="panel share-panel">
                 <ProfileLink
-                    url={new URL(profilePath(profile.publicLinkId), origin).href}
+                    url={new URL(profilePath(profile.username), origin).href}
                     hidden={!profile.profilePublic}
                 />
             </section>

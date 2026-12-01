@@ -377,6 +377,25 @@ module.exports = function messagingService(
             );
         },
 
+        /**
+         * A public profile by username for /u/{username}: the current name, or an earlier one the account
+         * still holds. Only the profile id and current name come back, never the message link.
+         */
+        profileByName(name) {
+            return select(
+                `SELECT u.public_link_id AS "publicLinkId", u.username FROM users u
+                 WHERE ${listed('u')} AND (casefold(u.username COLLATE pg_catalog.pg_unicode_fast) =
+                        casefold($1::text COLLATE pg_catalog.pg_unicode_fast)
+                    OR u.id = (SELECT owner_id FROM public_addresses
+                        WHERE key = address_key($1) AND position('~' IN key) = 0))
+                 ORDER BY casefold(u.username COLLATE pg_catalog.pg_unicode_fast) =
+                    casefold($1::text COLLATE pg_catalog.pg_unicode_fast) DESC
+                 LIMIT 1`,
+                [name],
+                true
+            );
+        },
+
         /** The message link behind an older /send/{id} link, while that link is still public. */
         linkAddress(linkId) {
             return select(

@@ -343,11 +343,11 @@ export const getProfile = async (signal?: AbortSignal) =>
     (await api.get<{ profile: Profile }>('/me/profile', { signal })).data.profile;
 export const updateProfile = async (body: ProfileUpdate) =>
     (await api.patch<{ profile: Profile }>('/me/profile', body)).data.profile;
-/** plain: the username link; legacy: a random ending from before custom links; custom: the owner's ending. */
+/** plain: the username link; custom: name~ending, chosen by the owner. */
 export interface MessageLink {
     handle: string;
     plain: string;
-    kind: 'plain' | 'custom' | 'legacy';
+    kind: 'plain' | 'custom';
     suggestions: string[];
 }
 export const getMessageLink = async (signal?: AbortSignal) =>
@@ -362,8 +362,10 @@ export const checkMessageLink = async (ending: string, signal?: AbortSignal) =>
 /** null switches back to the plain username link. */
 export const setMessageLink = async (ending: string | null) =>
     (await api.patch<{ link: MessageLink; profile: Profile }>('/me/profile/message-link', { ending })).data;
+export const inboxPageSize = 12;
 export const getInbox = async (filters: InboxFilters, cursor: string | null, signal: AbortSignal) =>
-    (await api.get<Page>('/me/messages', { params: { ...filters, limit: 12, cursor }, signal })).data;
+    (await api.get<Page>('/me/messages', { params: { ...filters, limit: inboxPageSize, cursor }, signal }))
+        .data;
 export const getUnread = async (signal: AbortSignal) =>
     (await api.get<{ count: number }>('/me/messages/unread-count', { signal })).data.count;
 export const markAllRead = () => api.post('/me/messages/read-all');

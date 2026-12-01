@@ -3,6 +3,8 @@ import { anonymousCard } from '@/features/share/personal-card';
 import { socialMetadata } from '@/features/share/social-metadata';
 import { label } from '@/features/library/types';
 import { notFound, redirect } from 'next/navigation';
+import { preload } from 'react-dom';
+import { avatarPath } from '@/lib/api';
 import { publicAddress } from '@/lib/public-data';
 import PublicMessage from '@/features/messages/public-message';
 type Props = { params: Promise<{ locale: string; handle: string }> };
@@ -39,5 +41,8 @@ export default async function MessageLink({ params }: Props) {
     const addr = await publicAddress(handle);
     if (!addr) notFound();
     if (handle !== addr.publicHandle) redirect('/' + encodeURIComponent(addr.publicHandle));
+    // The avatar starts with the page instead of after the scripts.
+    if (addr.avatarKey)
+        preload(avatarPath(addr.avatarKey, addr.publicLinkId), { as: 'image', fetchPriority: 'high' });
     return <PublicMessage address={addr} />;
 }
