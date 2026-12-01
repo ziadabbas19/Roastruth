@@ -84,6 +84,16 @@ function onClick(event: MouseEvent) {
     const layer = layers.at(-1);
     const root = layer?.root.current;
     if (!layer || !root || !(event.target instanceof Node)) return;
+    // A link, inside the overlay or outside a menu, first leaves the overlay's history entry and then
+    // navigates; otherwise that step back would undo the navigation or leave a dead entry behind.
+    const href = inHistory() && !steppingBack ? routerLink(event) : undefined;
+    if (href && (layer.kind === 'menu' || root.contains(event.target))) {
+        event.preventDefault();
+        pendingHref = href;
+        stepBack();
+        for (const item of [...layers].reverse()) item.close();
+        return;
+    }
     // A modal dialog receives clicks on its backdrop as clicks on itself, outside its box.
     if (layer.kind === 'dialog' && event.target === root) {
         const box = root.getBoundingClientRect();
@@ -95,18 +105,7 @@ function onClick(event: MouseEvent) {
         if (outside) layer.close();
         return;
     }
-    if (!root.contains(event.target)) {
-        if (layer.kind === 'menu') layer.close();
-        return;
-    }
-    // Leave the overlay's history entry before the router adds the next page, so a link inside
-    // neither gets undone by that step nor leaves a dead entry behind.
-    const href = inHistory() && !steppingBack ? routerLink(event) : undefined;
-    if (!href) return;
-    event.preventDefault();
-    pendingHref = href;
-    stepBack();
-    for (const item of [...layers].reverse()) item.close();
+    if (layer.kind === 'menu' && !root.contains(event.target)) layer.close();
 }
 
 function onKeyDown(event: KeyboardEvent) {
@@ -150,7 +149,9 @@ export function useOverlay(
         if (!open) return;
         const layer: Layer = { kind, root, close: () => latest.current() };
         navigate = router.push;
-        for (const other of layers.filter((item) => item.kind === 'menu')) other.close();
+        // Other menus close, except one this menu opens inside, such as the theme picker in the phone menu.
+        const inside = (item: Layer) => Boolean(root.current && item.root.current?.contains(root.current));
+        for (const other of layers.filter((item) => item.kind === 'menu' && !inside(item))) other.close();
         if (!layers.length) listen(true);
         layers.push(layer);
         syncHistory();

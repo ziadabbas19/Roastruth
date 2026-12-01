@@ -92,11 +92,12 @@ test('menus and dialogs share one dismissal behaviour', async ({ page, browser }
     await account.click();
     await expect(accountPanel).toBeVisible();
     await expect(themePanel).toBeHidden();
-    await messageMenu.click();
-    await expect(messagePanel).toBeVisible();
+    // The account menu covers the page below it, so switch to another header menu.
+    await bell.click();
+    await expect(bellPanel).toBeVisible();
     await expect(accountPanel).toBeHidden();
     await heading.click();
-    await expect(messagePanel).toBeHidden();
+    await expect(bellPanel).toBeHidden();
 
     // Opening and closing a menu leaves the back button on the previous page.
     await page.waitForFunction(() => !history.state?.roastruthOverlay);
