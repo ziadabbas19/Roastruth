@@ -28,38 +28,29 @@ export function NotificationBell() {
         queryKey: [...notificationKey, 'unread'],
         queryFn: async () => (await productApi.get<{ count: number }>(route + '/unread')).data.count
     });
-    const title = t('bell', { count: count.data || 0 });
-    const beta = count.data ? (
-        <span className="notification-count">{count.data > 99 ? '99+' : count.data}</span>
-    ) : null;
-    const link = '/' + locale + '/app/notifications';
     return (
-        <div className="notification-control">
-            <Link className="icon-button notification-mobile" href={link} aria-label={title}>
-                <Bell size={21} />
-                {beta}
-            </Link>
-            <Popover
-                className="notification-desktop"
-                summaryClassName="icon-button"
-                label={title}
-                panelClassName="notification-popover"
-                keepOpen
-                summary={
-                    <>
-                        <Bell size={21} />
-                        {beta}
-                    </>
-                }
-            >
-                <section aria-label={t('title')}>
-                    <NotificationList compact />
-                    <Link href={link} className="button secondary">
-                        {t('history')}
-                    </Link>
-                </section>
-            </Popover>
-        </div>
+        <Popover
+            className="notification-menu"
+            summaryClassName="icon-button"
+            label={t('bell', { count: count.data || 0 })}
+            panelClassName="notification-popover"
+            keepOpen
+            summary={
+                <>
+                    <Bell size={21} />
+                    {count.data ? (
+                        <span className="notification-count">{count.data > 99 ? '99+' : count.data}</span>
+                    ) : null}
+                </>
+            }
+        >
+            <section aria-label={t('title')}>
+                <NotificationList compact />
+                <Link href={'/' + locale + '/app/notifications'} className="button secondary">
+                    {t('history')}
+                </Link>
+            </section>
+        </Popover>
     );
 }
 

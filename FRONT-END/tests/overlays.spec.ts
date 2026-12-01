@@ -28,7 +28,12 @@ async function open(page: Page, trigger: Locator, panel: Locator) {
 }
 
 /** Trigger, outside tap, Escape and back button each close the panel; the page stays put. */
-async function checkDismissal(page: Page, trigger: Locator, panel: Locator, outside: Locator) {
+async function checkDismissal(
+    page: Page,
+    trigger: Locator,
+    panel: Locator,
+    outside: { click: () => Promise<unknown> }
+) {
     const url = page.url();
     await open(page, trigger, panel);
     await trigger.click();
@@ -161,4 +166,41 @@ test('menus and dialogs share one dismissal behaviour', async ({ page, browser }
     await back(mobile);
     await expect(mobile).toHaveURL(/\/ar\/explore$/);
     await phone.close();
+
+    // Phone: the notification bell opens a panel that taps close and that navigates, in both languages.
+    const signedIn = await browser.newContext({
+        storageState: await page.context().storageState(),
+        viewport: { width: 360, height: 780 },
+        hasTouch: true,
+        isMobile: true
+    });
+    for (const [locale, history] of [
+        ['en', 'See all notifications'],
+        ['ar', 'شوف كل الإشعارات']
+    ]) {
+        const tab = await signedIn.newPage();
+        await tab.goto(`/${locale}/app/inbox`);
+        const trigger = tab.locator('.notification-menu summary');
+        const panel = tab.locator('.notification-popover');
+        await trigger.tap();
+        await expect(panel).toBeVisible();
+        await trigger.tap();
+        await expect(panel).toBeHidden();
+        // The left gutter, above the bottom bar, is outside the panel in both directions.
+        await checkDismissal(tab, trigger, panel, { click: () => tab.touchscreen.tap(4, 680) });
+        await open(tab, trigger, panel);
+        const box = (await panel.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(360);
+        await tab.screenshot({ path: test.info().outputPath(`notification-popover-${locale}-360.png`) });
+        await panel.locator('.notification-items a').first().tap();
+        await expect(tab).toHaveURL(new RegExp(`/${locale}/app/inbox\\?message=`));
+        await expect(panel).toBeHidden();
+        await open(tab, trigger, panel);
+        await panel.getByRole('link', { name: history }).tap();
+        await expect(tab).toHaveURL(new RegExp(`/${locale}/app/notifications$`));
+        await expect(panel).toBeHidden();
+        await tab.close();
+    }
+    await signedIn.close();
 });

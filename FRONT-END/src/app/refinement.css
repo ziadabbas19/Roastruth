@@ -1143,11 +1143,9 @@
     border: 1px solid var(--border);
     border-radius: 10px;
 }
-.notification-control {
+.notification-menu,
+.notification-menu > summary {
     position: relative;
-}
-.notification-mobile {
-    display: none;
 }
 .notification-count {
     position: absolute;
@@ -1205,11 +1203,17 @@
     min-inline-size: 0;
 }
 @media (max-width: 730px) {
-    .notification-desktop {
-        display: none;
+    /* On phones the panel spans the screen under the header instead of hanging off the bell. */
+    .app-header {
+        position: relative;
     }
-    .notification-mobile {
-        display: inline-flex;
+    .notification-menu {
+        position: static;
+    }
+    .notification-popover {
+        inset-block-start: 100%;
+        inset-inline: 10px;
+        width: auto;
     }
     .connected-method {
         grid-template-columns: auto minmax(0, 1fr);

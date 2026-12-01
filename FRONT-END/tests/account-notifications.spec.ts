@@ -59,9 +59,9 @@ test('notifications appear in the bell, recover missed events, and open the exac
             data: { content: 'First local notification message' }
         });
         expect(first.status()).toBe(201);
-        const desktop = page.locator('.notification-desktop');
-        await desktop.locator('summary').click();
-        await expect(desktop.getByRole('link', { name: /New anonymous message/ })).toBeVisible();
+        const bell = page.locator('.notification-menu');
+        await bell.locator('summary').click();
+        await expect(bell.getByRole('link', { name: /New anonymous message/ })).toBeVisible();
         await capture(page, info.outputPath('notification-popover-desktop.png'));
         await page.context().setOffline(true);
         const second = await guest.request.post('/api/messages/' + profile.publicLinkId, {
@@ -70,17 +70,20 @@ test('notifications appear in the bell, recover missed events, and open the exac
         });
         expect(second.status()).toBe(201);
         await page.context().setOffline(false);
-        await expect(desktop.getByRole('link', { name: /New anonymous message/ })).toHaveCount(2, {
+        await expect(bell.getByRole('link', { name: /New anonymous message/ })).toHaveCount(2, {
             timeout: 20000
         });
+        // Phones open the same panel; choosing a notification opens it.
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.locator('.notification-mobile').click();
-        await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-        await capture(page, info.outputPath('notification-center-mobile.png'));
-        await page
+        const panel = bell.locator('.notification-popover');
+        if (!(await panel.isVisible())) await bell.locator('summary').click();
+        await expect(panel).toBeVisible();
+        await capture(page, info.outputPath('notification-popover-mobile.png'));
+        await panel
             .getByRole('link', { name: /New anonymous message/ })
             .first()
             .click();
+        await expect(panel).toBeHidden();
         await expect(page.getByText('Second local notification message')).toBeVisible();
         await expect(page.getByText('First local notification message')).toHaveCount(0);
         await page.goto('/ar/app/settings#notifications');
