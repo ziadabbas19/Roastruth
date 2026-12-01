@@ -134,7 +134,11 @@ test('the console lives on its own host with a session that survives reloads, ta
     const consoleCookie = cookies.find((cookie) => cookie.name === 'rt_admin')!;
     expect(consoleCookie.httpOnly).toBe(true);
     expect(consoleCookie.sameSite).toBe('Strict');
-    expect(consoleCookie.expires).toBeGreaterThan(Date.now() / 1000 + 11 * 3600);
+    // It lasts as long as the sign-in, which staff renew 30 days after signing in.
+    const signInCookie = cookies.find((cookie) => cookie.name === 'rt_refresh')!;
+    expect(Math.abs(consoleCookie.expires - signInCookie.expires)).toBeLessThan(2);
+    expect(consoleCookie.expires).toBeGreaterThan(Date.now() / 1000 + 29 * 86400);
+    expect(consoleCookie.expires).toBeLessThan(Date.now() / 1000 + 31 * 86400);
     await expect(page.getByRole('link', { name: 'Back to app' })).toHaveAttribute('href', main + '/en/app');
 
     // Reload, a new tab and a restarted browser stay unlocked.
@@ -151,6 +155,23 @@ test('the console lives on its own host with a session that survives reloads, ta
     await reopened.goto(adminOrigin + '/en/system');
     await expect(reopened.getByRole('heading', { name: 'System health' })).toBeVisible();
     await restarted.close();
+    // After the access token expires, the console refreshes it without asking for the code again.
+    const expired = await browser.newContext({
+        storageState: {
+            ...persistent,
+            cookies: persistent.cookies.filter((cookie) => cookie.name !== 'rt_access')
+        }
+    });
+    const later = await expired.newPage();
+    await later.goto(adminOrigin + '/en/audit');
+    await expect(later.getByRole('heading', { name: 'Audit log' })).toBeVisible();
+    // Moving between sections keeps it unlocked.
+    for (const name of ['Users', 'Reports', 'Overview']) {
+        await later.locator('.app-sidebar').getByRole('link', { name }).click();
+        await expect(later.locator('main h1').first()).toHaveText(name);
+    }
+    await expect(later.getByRole('heading', { name: 'Unlock the admin console' })).toHaveCount(0);
+    await expired.close();
 
     // Every page on phones, in English and Arabic.
     const users = await (await page.request.get(adminOrigin + '/api/admin/users?q=OwnerFixture')).json();

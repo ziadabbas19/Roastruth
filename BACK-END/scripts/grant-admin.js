@@ -5,7 +5,7 @@ const path = require('node:path');
 const { Sequelize, Transaction } = require('sequelize');
 const databaseConfig = require('../config/database');
 const { queries } = require('../services/product-db');
-const { audit, roleLock } = require('../services/admin/permissions');
+const { audit, roleLock, limitStaffSessions } = require('../services/admin/permissions');
 
 const usage = 'Usage: grant-admin.js <username> [owner|admin|moderator] | --reset-mfa <username>';
 
@@ -49,6 +49,7 @@ async function grantAdmin(env, args) {
                  RETURNING user_id`,
                 [user.id, role]
             );
+            if (!user.role) await q.rows(limitStaffSessions, [user.id]);
             await audit(q, { ...log, before: { role: user.role }, after: { role } });
             return `Granted ${role}. Sign in and open /en/admin or /ar/admin to set up two-step verification.`;
         });

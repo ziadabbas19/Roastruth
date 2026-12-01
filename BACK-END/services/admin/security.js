@@ -12,9 +12,6 @@ const { queries, requireValue, ProductError } = require('../product-db');
 const { roles, accessSql, roleLock, audit } = require('./permissions');
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-/** Idle lifetime of an unlocked admin session; activity extends it up to the absolute limit. */
-const lifetime = 30 * 60 * 1000;
-const absolute = 12 * 60 * 60 * 1000;
 /** Sensitive actions need a password and authenticator confirmation this recent. */
 const recent = 5 * 60 * 1000;
 const tokenPattern = /^[\w-]{43}$/;
@@ -67,16 +64,11 @@ module.exports = function adminSecurity(db, secret) {
     async function session(actor, token, q = query) {
         if (!actor || typeof token !== 'string' || !tokenPattern.test(token)) return null;
         const row = await q.one(
-            `UPDATE admin_sessions s SET expires_at = CASE
-                WHEN s.expires_at < now() + make_interval(secs => $4::float8 - 60)
-                THEN least(now() + make_interval(secs => $4::float8), s.started_at + make_interval(secs => $5::float8))
-                ELSE s.expires_at END
-             FROM refresh_sessions r
-             WHERE s.user_id = $1 AND s.family_id = $2 AND s.digest = $3 AND s.expires_at > now()
-                 AND r.user_id = s.user_id AND r.family_id = s.family_id
+            `SELECT s.expires_at, s.recent_at FROM admin_sessions s JOIN refresh_sessions r
+                 ON r.user_id = s.user_id AND r.family_id = s.family_id
                  AND r.revoked_at IS NULL AND r.expires_at > now()
-             RETURNING s.expires_at, s.recent_at`,
-            [actor.userId, actor.familyId, digest(token), lifetime / 1000, absolute / 1000]
+             WHERE s.user_id = $1 AND s.family_id = $2 AND s.digest = $3 AND s.expires_at > now()`,
+            [actor.userId, actor.familyId, digest(token)]
         );
         const account = row && (await who(actor, q));
         return account
@@ -151,10 +143,11 @@ module.exports = function adminSecurity(db, secret) {
             await q.one(roleLock);
             await q.one('SELECT id FROM users WHERE id=$1 FOR UPDATE', [actor.userId]);
             const account = await who(actor, q);
+            // An unlocked console lasts as long as the sign-in session it belongs to.
             const active =
                 account &&
                 (await q.one(
-                    `SELECT 1 FROM refresh_sessions WHERE user_id=$1 AND family_id=$2
+                    `SELECT expires_at FROM refresh_sessions WHERE user_id=$1 AND family_id=$2
                      AND revoked_at IS NULL AND expires_at>now()`,
                     [actor.userId, actor.familyId]
                 ));
@@ -248,18 +241,11 @@ module.exports = function adminSecurity(db, secret) {
             const next = randomBytes(32).toString('base64url');
             const started = await q.one(
                 `INSERT INTO admin_sessions(digest,user_id,family_id,expires_at,recent_at)
-                 VALUES($1,$2,$3,now()+make_interval(secs=>$4::float8),CASE WHEN $5::boolean THEN now() END)
+                 VALUES($1,$2,$3,$4,CASE WHEN $5::boolean THEN now() END)
                  ON CONFLICT(user_id,family_id) DO UPDATE SET digest=EXCLUDED.digest,started_at=now(),
                  expires_at=EXCLUDED.expires_at,recent_at=EXCLUDED.recent_at
-                 RETURNING started_at+make_interval(secs=>$6::float8) AS ends_at`,
-                [
-                    digest(next),
-                    account.id,
-                    actor.familyId,
-                    lifetime / 1000,
-                    operation === 'confirm',
-                    absolute / 1000
-                ]
+                 RETURNING expires_at AS ends_at`,
+                [digest(next), account.id, actor.familyId, active.expires_at, operation === 'confirm']
             );
             return { token: next, endsAt: started.ends_at, recoveryCodes };
         });

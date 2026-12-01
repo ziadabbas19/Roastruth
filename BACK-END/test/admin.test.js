@@ -29,6 +29,20 @@ test('only owners export; only owners and admins see full emails', () => {
     assert.equal(maskEmail(null), null);
 });
 
+test('the console cookie is host-only, HttpOnly, Secure and strict in production', () => {
+    const security = require('../middleware/auth')({}, { production: true, origins: new Set() });
+    const cookies = [];
+    const res = { cookie: (...args) => cookies.push(args), clearCookie: (...args) => cookies.push(args) };
+    const ends = new Date(Date.now() + 30 * 86400000);
+    security.setAdmin(res, 'token', ends);
+    security.clearAdmin(res);
+    const options = { httpOnly: true, secure: true, sameSite: 'strict', path: '/' };
+    assert.deepEqual(cookies, [
+        ['__Host-rt_admin', 'token', { ...options, expires: ends }],
+        ['__Host-rt_admin', options]
+    ]);
+});
+
 const createApp = require('../app');
 const authConfig = require('../config/auth');
 const { once } = require('node:events');

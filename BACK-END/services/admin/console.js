@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { queries, requireValue } = require('../product-db');
-const { rank } = require('./permissions');
+const { rank, limitStaffSessions } = require('./permissions');
 const { suspendedNow } = require('../account-state');
 
 const userStatus = alias => `CASE WHEN ${suspendedNow(alias)} THEN 'suspended' ELSE 'active' END`;
@@ -770,6 +770,7 @@ module.exports = function adminConsole(db, { channels = {}, env = process.env } 
                 target.id,
                 Boolean(target.role)
             ]);
+            if (!target.role) await q.rows(limitStaffSessions, [target.id]);
             return {
                 target: 'user:' + target.id,
                 before: { role: target.role },

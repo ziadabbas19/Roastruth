@@ -1,11 +1,12 @@
 const { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { Op, Transaction, literal } = require('sequelize');
+const { Op, QueryTypes, Transaction, literal } = require('sequelize');
 
 const { lookupUsername } = require('./usernames');
 const { loginEmail, legacyUsername } = require('../validations/auth');
 const sessionDevice = require('./session-device');
+const { staffSessionMs, staffSql } = require('./admin/permissions');
 
 const ACCESS_SECONDS = 15 * 60;
 const SESSION_MS = 60 * 24 * 60 * 60 * 1000;
@@ -28,6 +29,14 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
         RefreshSession.findOne({ where: activeWhere(familyOf(actor)), transaction });
     const account = (id, transaction) =>
         User.findOne({ attributes: ['id'], where: { id, [Op.and]: available }, transaction, lock: true });
+    const isStaff = async (userId, transaction) =>
+        (await sequelize.query(staffSql, { bind: [userId], type: QueryTypes.SELECT, transaction })).length >
+        0;
+    /** Staff sign-ins end 30 days after signing in, whatever the session's own deadline. */
+    const sessionEnd = async (session, transaction) =>
+        (await isStaff(session.userId, transaction))
+            ? new Date(Math.min(+session.expiresAt, +session.startedAt + staffSessionMs))
+            : session.expiresAt;
 
     function credentials(session, refresh, binding) {
         const expiresIn = Math.min(ACCESS_SECONDS, Math.floor((+session.expiresAt - Date.now()) / 1000));
@@ -84,7 +93,9 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
                 lastActiveAt: now,
                 acknowledgedAt: now,
                 authenticatedAt: now,
-                expiresAt: new Date(+now + SESSION_MS)
+                expiresAt: new Date(
+                    +now + ((await isStaff(user.id, transaction)) ? staffSessionMs : SESSION_MS)
+                )
             },
             { transaction }
         );
@@ -234,8 +245,13 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
             const bindingHash = validToken(binding) ? hashToken(binding) : null;
             return withRefresh(token, async (session, transaction) => {
                 const now = new Date();
-                if (session.expiresAt <= now) return null;
                 const family = familyOf(session);
+                const ends = await sessionEnd(session, transaction);
+                if (ends <= now) {
+                    // A staff sign-in past its limit ends for good, not only for this refresh.
+                    if (session.expiresAt > now) await revoke(family, transaction);
+                    return null;
+                }
                 const browserMatches = hash => hash && bindingHash && timingSafeEqual(hash, bindingHash);
                 if (session.revokedAt) {
                     const current =
@@ -290,7 +306,7 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
                         createdAt: now,
                         startedAt: session.startedAt,
                         lastActiveAt: now,
-                        expiresAt: session.expiresAt,
+                        expiresAt: ends,
                         authenticatedAt: session.authenticatedAt
                     },
                     { transaction }

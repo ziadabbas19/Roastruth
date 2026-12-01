@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { randomBytes, randomUUID } = require('node:crypto');
 const start = require('../server');
 const grantAdmin = require('../scripts/grant-admin');
 const { queries } = require('../services/product-db');
@@ -181,62 +181,139 @@ module.exports = async function adminConsole(t, db, env, cli) {
         });
 
         await t.test(
-            'the admin session outlives reloads and restarts until idle, limit, lock or sign-out',
+            'the console asks for the code once per sign-in, and staff sign in again after 30 days',
             async () => {
-                const session = () =>
-                    one(
-                        `SELECT EXTRACT(EPOCH FROM expires_at - now())::int AS idle,
-                        EXTRACT(EPOCH FROM started_at + interval '12 hours' - expires_at)::int AS headroom
-                     FROM admin_sessions WHERE user_id = $1`,
-                        [owner.id]
-                    );
                 const copy = who => {
                     const browser = client(base);
                     for (const [name, value] of who.jar) browser.jar.set(name, value);
                     return browser;
+                };
+                const adopt = (who, from) => {
+                    for (const [name, value] of from.jar) who.jar.set(name, value);
                 };
                 const unlock = async () =>
                     expectStatus(
                         post(owner, '/mfa/unlock', { code: await freshCode(owner, factors.owner.secret) }),
                         204
                     );
+                const unlocked = async who => Boolean((await json(get(who, '/state'))).session);
+                const signIn = () =>
+                    expectStatus(
+                        owner.call('/api/auth/login', {
+                            method: 'POST',
+                            body: { identifier: 'Founder', password }
+                        }),
+                        200
+                    );
+                const refresh = who => {
+                    who.jar.delete('rt_access');
+                    return who.call('/api/auth/refresh', { method: 'POST' });
+                };
+                const live = who =>
+                    one(
+                        `SELECT family_id, started_at, expires_at,
+                            round(EXTRACT(EPOCH FROM expires_at - started_at) / 86400)::int AS days
+                         FROM refresh_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+                         ORDER BY created_at DESC LIMIT 1`,
+                        [who.id]
+                    );
 
+                // The owner signed up before the grant; that sign-in already ends 30 days after it started.
+                assert.equal((await live(owner)).days, 30);
+                // Regular accounts keep 60 days, and refreshing does not extend them.
+                assert.equal((await live(member)).days, 60);
+                await expectStatus(refresh(member), 204);
+                assert.equal((await live(member)).days, 60);
+
+                // The console cookie is persistent and ends with the sign-in session.
                 await expectStatus(post(owner, '/logout'), 204);
+                assert.equal(await unlocked(owner), false);
                 const cookie = (await unlock()).headers
                     .getSetCookie()
                     .find(item => item.startsWith('rt_admin='));
-                // A persistent, host-only cookie that ends with the 12-hour limit.
                 const expires = Date.parse(/Expires=([^;]+)/i.exec(cookie)[1]);
-                assert.ok(Math.abs(expires - (Date.now() + 12 * 3600_000)) < 60_000, cookie);
+                assert.ok(Math.abs(expires - +(await live(owner)).expires_at) < 1000, cookie);
                 assert.match(cookie, /HttpOnly/i);
                 assert.match(cookie, /SameSite=Strict/i);
                 assert.doesNotMatch(cookie, /Domain=/i);
-                const { idle } = await session();
-                assert.ok(idle > 29 * 60 && idle <= 30 * 60, String(idle));
 
-                // A new tab or a reopened browser sends the same cookies.
-                assert.ok((await json(get(copy(owner), '/state'))).session);
+                // A reload, a new tab or a reopened browser sends the same cookies.
+                assert.ok(await unlocked(owner));
+                assert.ok(await unlocked(copy(owner)));
 
-                // Activity extends the idle window, never past the absolute limit.
+                // Idle time never locks it: a sign-in left alone for 20 days is still unlocked.
                 await one(
-                    `UPDATE admin_sessions SET started_at = now() - interval '11 hours 50 minutes',
-                    expires_at = now() + interval '1 minute' WHERE user_id = $1 RETURNING user_id`,
+                    `UPDATE refresh_sessions SET created_at = created_at - interval '20 days',
+                        started_at = started_at - interval '20 days', last_active_at = now() - interval '20 days',
+                        expires_at = expires_at - interval '20 days', authenticated_at = now() - interval '20 days'
+                     WHERE user_id = $1 AND revoked_at IS NULL RETURNING id`,
                     [owner.id]
                 );
-                await expectStatus(get(owner, '/overview'), 200);
-                assert.equal((await session()).headroom, 0);
                 await one(
-                    `UPDATE admin_sessions SET started_at = now() - interval '12 hours',
-                    expires_at = now() - interval '1 second' WHERE user_id = $1 RETURNING user_id`,
+                    `UPDATE admin_sessions SET started_at = started_at - interval '20 days',
+                        expires_at = expires_at - interval '20 days' WHERE user_id = $1 RETURNING user_id`,
                     [owner.id]
                 );
-                assert.equal((await json(get(owner, '/state'))).session, null);
+                const aged = await live(owner);
+                assert.ok(await unlocked(owner));
+
+                // A reopened browser whose access token expired refreshes it and stays unlocked,
+                // and the refresh keeps the deadline counted from signing in.
+                const reopened = copy(owner);
+                reopened.jar.delete('rt_access');
+                await expectStatus(get(reopened, '/state'), 401);
+                await expectStatus(refresh(reopened), 204);
+                assert.ok(await unlocked(reopened));
+                adopt(owner, reopened);
+                const rotated = await live(owner);
+                assert.equal(rotated.family_id, aged.family_id);
+                assert.equal(+rotated.expires_at, +aged.expires_at);
+
+                // Moving between pages keeps it unlocked.
+                for (const path of [
+                    '/overview',
+                    '/users',
+                    '/reports',
+                    '/library/questions',
+                    '/team',
+                    '/audit',
+                    '/system'
+                ])
+                    await expectStatus(get(owner, path), 200);
+                assert.ok(await unlocked(owner));
+
+                // Thirty days after signing in, a staff sign-in ends, including one that was created
+                // with the longer deadline before this limit existed.
+                await one(
+                    `UPDATE refresh_sessions SET created_at = now() - interval '31 days',
+                        started_at = now() - interval '31 days', expires_at = now() + interval '29 days'
+                     WHERE user_id = $1 AND revoked_at IS NULL RETURNING id`,
+                    [owner.id]
+                );
+                const expired = copy(owner);
+                await expectStatus(refresh(owner), 401);
+                assert.equal(
+                    (
+                        await one(
+                            `SELECT count(*)::int AS live FROM refresh_sessions
+                             WHERE family_id = $1 AND revoked_at IS NULL`,
+                            [aged.family_id]
+                        )
+                    ).live,
+                    0
+                );
+                await expectStatus(get(expired, '/state'), 401);
+                // Signing in again asks for the code once, and the new sign-in has 30 days.
+                await signIn();
+                owner.jar.set('rt_admin', expired.jar.get('rt_admin'));
+                assert.equal(await unlocked(owner), false);
+                await unlock();
+                assert.ok(await unlocked(owner));
+                assert.equal((await live(owner)).days, 30);
 
                 // Lock in one tab ends the session for every tab holding the cookie.
-                await unlock();
-                const other = copy(owner);
-                await expectStatus(post(other, '/logout'), 204);
-                assert.equal((await json(get(owner, '/state'))).session, null);
+                await expectStatus(post(copy(owner), '/logout'), 204);
+                assert.equal(await unlocked(owner), false);
 
                 // Signing out clears the cookie, and replaying it after signing in again stays locked.
                 await unlock();
@@ -244,15 +321,25 @@ module.exports = async function adminConsole(t, db, env, cli) {
                 const out = await expectStatus(owner.call('/api/auth/logout', { method: 'POST' }), 204);
                 assert.ok(out.headers.getSetCookie().some(item => /^rt_admin=;/.test(item)));
                 await expectStatus(get(before, '/state'), 401);
-                await expectStatus(
-                    owner.call('/api/auth/login', {
-                        method: 'POST',
-                        body: { identifier: 'Founder', password }
-                    }),
-                    200
-                );
+                await signIn();
                 owner.jar.set('rt_admin', before.jar.get('rt_admin'));
-                assert.equal((await json(get(owner, '/state'))).session, null);
+                assert.equal(await unlocked(owner), false);
+
+                // A password change ends every sign-in, so the console asks again.
+                await unlock();
+                const changed = 'Changed admin password 8!';
+                for (const next of [changed, password]) {
+                    const held = copy(owner);
+                    await expectStatus(
+                        owner.call('/api/auth/password', {
+                            method: 'POST',
+                            body: { password: next, confirmPassword: next }
+                        }),
+                        204
+                    );
+                    await expectStatus(get(held, '/state'), 401);
+                    assert.equal(await unlocked(owner), false);
+                }
                 await unlock();
                 await expectStatus(get(owner, '/overview'), 200);
             }
@@ -282,7 +369,27 @@ module.exports = async function adminConsole(t, db, env, cli) {
                 }),
                 204
             );
+            // A sign-in older than 30 days ends when the account becomes staff; newer ones keep
+            // 30 days from signing in.
+            const old = await one(
+                `INSERT INTO refresh_sessions (id, family_id, user_id, token_hash, created_at, started_at,
+                    last_active_at, expires_at)
+                 VALUES (gen_random_uuid(), gen_random_uuid(), $1, $2, now() - interval '31 days',
+                    now() - interval '31 days', now() - interval '31 days', now() + interval '29 days')
+                 RETURNING family_id`,
+                [admin.id, randomBytes(32)]
+            );
             await expectStatus(post(owner, '/team', { username: 'operator', role: 'admin' }), 200);
+            const sessions = await db.query(
+                `SELECT family_id = $2 AS stale, revoked_at IS NOT NULL AS revoked,
+                    round(EXTRACT(EPOCH FROM expires_at - started_at) / 86400)::int AS days
+                 FROM refresh_sessions WHERE user_id = $1 ORDER BY stale`,
+                { bind: [admin.id, old.family_id], type: 'SELECT' }
+            );
+            assert.deepEqual(sessions, [
+                { stale: false, revoked: false, days: 30 },
+                { stale: true, revoked: true, days: 60 }
+            ]);
             await expectStatus(post(owner, '/team', { username: 'Reviewer', role: 'moderator' }), 200);
             factors.admin = await enrollStaff(admin.call, password);
             factors.moderator = await enrollStaff(moderator.call, password);
