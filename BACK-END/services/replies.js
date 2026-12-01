@@ -1,5 +1,5 @@
 const { QueryTypes, Transaction } = require('sequelize');
-const { listed, reachable } = require('./account-state');
+const { listed, reachable, openLink } = require('./account-state');
 
 const transactionOptions = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 // Timestamps built into JSON by PostgreSQL follow the session time zone, so pin them to UTC ISO strings.
@@ -189,8 +189,9 @@ function replyService(sequelize) {
         async publicReply(key) {
             const [row] = await select(
                 `SELECT ${publicFields}, ${threadFields}, jsonb_build_object(
-                    'username', u.username, 'publicHandle',u.public_handle, 'displayName', u.display_name,
-                    'publicLinkId', u.public_link_id, 'avatarKey', u.avatar_key, 'receiveMessages', ${reachable('u')}
+                    'username', u.username, 'displayName', u.display_name, 'publicLinkId', u.public_link_id,
+                    'publicHandle', CASE WHEN ${openLink('u')} THEN u.public_handle END, 'avatarKey', u.avatar_key,
+                    'receiveMessages', ${reachable('u')} AND ${openLink('u')}
                  ) AS profile
                  ${fromPublic} ${promptJoins} WHERE ${publicKey(key)} AND ${accessible}`,
                 [key]

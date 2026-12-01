@@ -160,7 +160,7 @@ module.exports = async function threads(t, db, env) {
             }
         );
 
-        await t.test('a paused inbox and a replaced link keep threads safe and verifiable', async () => {
+        await t.test('a paused inbox and a changed link keep threads safe and verifiable', async () => {
             const path = '/api/replies/' + root.reply.slug + '/follow-ups';
             const toggle = value =>
                 owner.call('/api/me/profile', { method: 'PATCH', body: { receiveMessages: value } });
@@ -168,8 +168,15 @@ module.exports = async function threads(t, db, env) {
             const paused = await expectStatus(send(asker, path, 'While paused'), 409);
             assert.equal((await paused.json()).code, 'paused');
             await expectStatus(toggle(true), 200);
-            await expectStatus(owner.call('/api/me/profile/regenerate-link', { method: 'POST' }), 200);
+            const setLink = ending =>
+                owner.call('/api/me/profile/message-link', { method: 'PATCH', body: { ending } });
+            // A custom link closes public follow-ups too, so changing the link cuts everyone else off.
+            await expectStatus(setLink('inner-circle'), 200);
+            const closed = await expectStatus(send(asker, path, 'While on a custom link'), 409);
+            assert.equal((await closed.json()).code, 'paused');
+            await expectStatus(setLink(null), 200);
             await expectStatus(send(asker, path, 'After a new link'), 201);
+            assert.equal(await find('While on a custom link'), undefined);
             assert.equal((await find('After a new link')).originalAsker, true);
         });
 
@@ -198,6 +205,29 @@ module.exports = async function threads(t, db, env) {
                 assert.equal(await find('Blocked sender message'), undefined);
                 assert.equal(await find('Blocked follow-up'), undefined);
                 assert.ok(await find('Unblocked sender message'));
+                // Blocks follow the account, not the link: a new link still drops a blocked sender,
+                // and the old links stop working.
+                const setLink = ending =>
+                    owner.call('/api/me/profile/message-link', { method: 'PATCH', body: { ending } });
+                await expectStatus(setLink('new-start'), 200);
+                const address = handle => '/api/addresses/' + encodeURIComponent(handle) + '/messages';
+                await expectStatus(
+                    send(stranger, address('threadowner~NEW-start'), 'Blocked on a new link'),
+                    201
+                );
+                await expectStatus(
+                    send(asker, address('ThreadOwner~new-start'), 'Welcome on a new link'),
+                    201
+                );
+                await expectStatus(send(asker, link, 'Old id link after the change'), 404);
+                await expectStatus(send(asker, address('ThreadOwner'), 'Plain link after the change'), 404);
+                assert.equal(await find('Blocked on a new link'), undefined);
+                assert.ok(await find('Welcome on a new link'));
+                await expectStatus(setLink(null), 200);
+                await expectStatus(
+                    send(asker, address('ThreadOwner~new-start'), 'Custom after restoring'),
+                    404
+                );
                 await expectStatus(owner.call('/api/me/blocks', { method: 'DELETE' }), 204);
                 await expectStatus(send(stranger, link, 'Sender after unblock'), 201);
                 assert.ok(await find('Sender after unblock'));

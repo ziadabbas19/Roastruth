@@ -11,6 +11,7 @@ import { profileQuery } from '@/lib/queries';
 import { CardShareDialog } from '@/features/share/card-share-dialog';
 import { anonymousCard } from '@/features/share/personal-card';
 import { label } from '@/features/library/types';
+import { messagePath, profilePath } from '@/lib/links';
 
 export function ProfileActions({
     linkId,
@@ -18,7 +19,8 @@ export function ProfileActions({
     handle,
     receiveMessages
 }: {
-    handle: string;
+    /** The message link, or null while a custom link keeps it off the profile. */
+    handle: string | null;
     linkId: string;
     mayOwn: boolean;
     receiveMessages: boolean;
@@ -29,10 +31,12 @@ export function ProfileActions({
     const origin = usePublicOrigin();
     const owner = useQuery({ ...profileQuery, enabled: mayOwn, retry: false });
     const [dialog, setDialog] = useState(false);
-    const publicPath = '/' + encodeURIComponent(handle);
+    // While messages are open the message link is shared as a card; otherwise the profile itself.
+    const card = Boolean(handle && receiveMessages);
+    const publicPath = card ? messagePath(handle!) : profilePath(linkId);
     const url = new URL(publicPath, origin).href;
     async function share() {
-        if (receiveMessages) {
+        if (card) {
             setDialog(true);
             return;
         }

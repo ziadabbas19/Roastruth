@@ -22,22 +22,88 @@ module.exports = async function verify(t, db, services, User) {
         }
     );
     await t.test(
-        'casefolded addresses follow their owner and rotations permanently retire aliases',
+        'casefolded addresses follow their owner and only the active message link resolves',
         async () => {
-            const u = await User.create({ username: 'PersonalName' });
-            await services.usernames.change(u.id, 'AnotherName');
-            assert.equal((await messaging.resolveAddress('PERSONALNAME')).publicHandle, 'AnotherName');
-            assert.equal(await services.usernames.available(player.id, 'PersonalName'), false);
-            const fresh = await messaging.updateProfile(u.id, { regenerate: true });
-            assert.ok(fresh.publicHandle.startsWith('AnotherName~'));
-            assert.equal(await messaging.resolveAddress('personalname'), null);
-            assert.equal(await messaging.resolveAddress('AnotherName'), null);
+            const { usernames } = services;
+            const resolved = async handle => (await messaging.resolveAddress(handle))?.publicHandle ?? null;
+            const u = await User.create({ username: 'PersonalName', receiveMessages: true });
+            await usernames.change(u.id, 'AnotherName');
+            assert.equal(await resolved('PERSONALNAME'), 'AnotherName');
+            assert.equal(await usernames.available(player.id, 'PersonalName'), false);
+
+            // A custom ending replaces the plain link and its older usernames; nothing random is added.
+            const custom = await usernames.setLink(u.id, 'inner-circle');
+            assert.deepEqual([custom.handle, custom.kind], ['AnotherName~inner-circle', 'custom']);
+            assert.equal(await resolved('personalname'), null);
+            assert.equal(await resolved('AnotherName'), null);
+            assert.equal(await resolved('ANOTHERNAME~Inner-Circle'), 'AnotherName~inner-circle');
+            assert.equal(await messaging.deliverToAddress('AnotherName', 'Old link'), 'missing');
+            assert.equal(await messaging.deliverToAddress('anothername~inner-circle', 'New link'), 'sent');
+
+            // Suggestions are readable endings that are free, never the one in use.
+            const friends = await usernames.setLink(u.id, 'friends');
+            assert.equal(friends.suggestions.length, 4);
+            assert.ok(!friends.suggestions.includes('friends'));
+            assert.ok(friends.suggestions.every(ending => /^[a-z]+$/.test(ending)));
+            assert.equal(await resolved('AnotherName~inner-circle'), null);
+
+            // Going back is one step and says when it reopens a link people may still have.
+            assert.deepEqual(await usernames.checkLink(u.id, 'inner-circle'), {
+                handle: 'AnotherName~inner-circle',
+                available: true,
+                restores: true
+            });
+            assert.deepEqual(await usernames.checkLink(u.id, 'brand-new'), {
+                handle: 'AnotherName~brand-new',
+                available: true,
+                restores: false
+            });
+            const plain = await usernames.setLink(u.id, null);
+            assert.deepEqual([plain.handle, plain.kind], ['AnotherName', 'plain']);
+            assert.equal(await resolved('PersonalName'), 'AnotherName');
+            assert.equal(await resolved('AnotherName~friends'), null);
+
+            // A new username never reopens the plain link while an ending is in use.
+            await usernames.setLink(u.id, 'inner-circle');
+            await one('UPDATE users SET username_changed_at = NULL WHERE id = $1 RETURNING id', [u.id]);
+            assert.equal((await usernames.change(u.id, 'ThirdName')).status, 'ok');
+            assert.equal((await usernames.messageLink(u.id)).handle, 'AnotherName~inner-circle');
+            assert.equal(await resolved('ThirdName'), null);
+            assert.equal(await resolved('AnotherName~inner-circle'), 'AnotherName~inner-circle');
+            assert.equal((await usernames.setLink(u.id, null)).handle, 'ThirdName');
+            assert.equal(await resolved('PersonalName'), 'ThirdName');
+
+            // Another account can never hold these addresses, even after this one is deleted.
+            assert.equal((await usernames.checkLink(player.id, 'friends')).handle, 'V2Player~friends');
+            await db.query('DELETE FROM messages WHERE recipient_id = $1', { bind: [u.id] });
             await u.destroy();
             await assert.rejects(User.create({ username: 'PersonalName' }), {
                 name: 'SequelizeUniqueConstraintError'
             });
         }
     );
+    await t.test('an older random link keeps working until its owner picks another link', async () => {
+        const u = await User.create({ username: 'LegacyLink' });
+        // How "Replace link" used to work: a new link id, and the address trigger added random characters.
+        const { handle, linkId } = await one(
+            `UPDATE users SET public_link_id = gen_random_uuid()::text WHERE id = $1
+             RETURNING public_handle AS handle, public_link_id AS "linkId"`,
+            [u.id]
+        );
+        assert.match(handle, /^LegacyLink~[0-9a-f]{8}$/);
+        assert.equal((await services.usernames.messageLink(u.id)).kind, 'legacy');
+        assert.equal(await messaging.deliverMessage(linkId, 'Through the id link'), 'sent');
+        assert.equal(await messaging.deliverToAddress(handle, 'Through the address'), 'sent');
+        assert.equal((await messaging.linkAddress(linkId)).publicHandle, handle);
+        assert.equal(await messaging.resolveAddress('LegacyLink'), null);
+        // One step back to the plain link; the random one stops.
+        assert.equal((await services.usernames.setLink(u.id, null)).handle, 'LegacyLink');
+        assert.equal(await messaging.resolveAddress(handle), null);
+        assert.equal((await messaging.resolveAddress('legacylink')).publicHandle, 'LegacyLink');
+        assert.equal(await messaging.deliverMessage(linkId, 'Through the id link again'), 'sent');
+        await db.query('DELETE FROM messages WHERE recipient_id = $1', { bind: [u.id] });
+        await u.destroy();
+    });
     await t.test('structured answers, scoped media, immutable links and inbox localization', async () => {
         const pix = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#884455' } })
             .png()

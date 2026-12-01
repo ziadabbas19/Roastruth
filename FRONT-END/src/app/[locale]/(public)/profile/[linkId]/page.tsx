@@ -3,6 +3,7 @@ import { ProfileContent } from '@/features/replies/profile-content';
 import { publicProfile } from '@/lib/public-data';
 import { brandSocialImage } from '@/lib/brand-assets';
 import { isLocale } from '@/i18n/locales';
+import { profilePath } from '@/lib/links';
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
 
@@ -14,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const t = locale === 'ar' ? ar : en;
     const data = isLocale(locale) && (await publicProfile(linkId));
     const title = data ? data.profile.displayName || data.profile.username : t.send.profileTitle;
-    const alternates = data ? { canonical: '/' + encodeURIComponent(data.profile.publicHandle) } : undefined;
+    const alternates = data ? { canonical: profilePath(linkId) } : undefined;
     return {
         title,
         alternates,

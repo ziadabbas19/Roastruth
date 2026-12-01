@@ -1414,41 +1414,88 @@
     grid-column: 1 / -1;
 }
 
-/* Public link page: a compact header so the message box and send button fit the first phone screen. */
-.social-identity-compact .profile-cover {
-    aspect-ratio: auto;
-    block-size: clamp(72px, 22vw, 150px);
-}
-.social-identity-compact .social-identity-body {
+/* The profile link sits under the message link: same URL style, one copy action. */
+.profile-link {
+    display: grid;
     gap: 8px;
-    padding: 0 16px 14px;
 }
-.social-identity-compact.social-identity-covered .social-identity-main {
-    margin-block-start: -28px;
-}
-.social-identity-compact.social-identity-covered .profile-avatar {
-    width: clamp(60px, 16vw, 84px);
-}
-.social-identity-compact h1 {
+.profile-link :is(h3, p) {
     margin: 0;
-    font-size: var(--text-xl);
 }
-.social-identity-compact .social-identity-main > div {
-    padding-block-start: 30px;
+.profile-link .share-url {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
 }
-.social-identity-compact .social-identity-body > p {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
+.profile-link .share-url span {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
-.social-identity-compact .button-row .button {
-    min-height: 44px;
-    padding-inline: 12px;
+.profile-link .button {
+    justify-self: start;
 }
-.social-flow:has(.social-identity-compact) {
+.plain-link-notice {
+    display: grid;
+    gap: 8px;
+}
+.plain-link-notice :is(p, .button) {
+    margin: 0;
+    justify-self: start;
+}
+/* name~ending: the fixed part reads as a prefix of the field. */
+.link-ending {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border: 1px solid var(--field-border);
+    border-radius: 7px;
+    background: var(--background);
+    font-weight: 400;
+}
+.link-ending > span {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    padding-inline-start: 12px;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.field .link-ending input {
+    flex: 1;
+    width: auto;
+    min-width: 6ch;
+    padding-inline-start: 0;
+    border: 0;
+    background: transparent;
+}
+.field .link-ending:has([aria-invalid='true']) {
+    border-color: var(--danger);
+}
+.link-suggestions .button[aria-pressed='true'] {
+    border-color: var(--action);
+}
+
+/* Message link page: send-only, so the name, message box and send button fit the first phone screen. */
+.send-recipient {
+    display: flex;
+    align-items: center;
     gap: 12px;
-    padding-block-start: 12px;
+    min-width: 0;
+}
+.send-recipient .profile-avatar {
+    flex: none;
+    width: 52px;
+}
+.send-recipient h1 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--text-xl);
 }
 .send-panel {
     display: grid;
@@ -1485,35 +1532,6 @@
 }
 .send-panel .field-note:empty {
     display: none;
-}
-/* Profile actions sit beside the name as icon buttons; their labels stay readable to screen readers. */
-.social-identity-compact .social-identity-body {
-    grid-template-columns: minmax(0, 1fr) auto;
-}
-.social-identity-compact .social-identity-body > * {
-    grid-column: 1 / -1;
-}
-.social-identity-compact .social-identity-body > .social-identity-main {
-    grid-column: 1;
-}
-.social-identity-compact .social-identity-body > .button-row:last-child {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: end;
-    flex-wrap: nowrap;
-    gap: 6px;
-}
-.social-identity-compact .button-row:last-child .button {
-    width: 44px;
-    padding: 0;
-}
-.social-identity-compact .action-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
 }
 .verification-widget[data-hidden='true'] {
     position: absolute;

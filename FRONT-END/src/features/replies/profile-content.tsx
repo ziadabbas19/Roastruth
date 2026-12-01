@@ -7,7 +7,7 @@ import { isLocale } from '@/i18n/locales';
 import { hasSession } from '@/lib/site';
 
 type Props = { params: Promise<{ locale: string; linkId: string }> };
-export async function ProfileContent({ params, composer }: Props & { composer?: React.ReactNode }) {
+export async function ProfileContent({ params }: Props) {
     const { linkId, locale } = await params;
     if (!isLocale(locale)) notFound();
     const [data, feed, jar] = await Promise.all([publicProfile(linkId), publicFeed(linkId), cookies()]);
@@ -15,14 +15,7 @@ export async function ProfileContent({ params, composer }: Props & { composer?: 
     if (!data || !feed) notFound();
     return (
         <div className="container social-flow">
-            <PublicIdentity
-                locale={locale}
-                profile={data.profile}
-                linkId={linkId}
-                mayOwn={mayOwn}
-                composer={Boolean(composer)}
-            />
-            {composer}
+            <PublicIdentity locale={locale} profile={data.profile} linkId={linkId} mayOwn={mayOwn} />
             <PublicProfileFeed initial={feed} profile={{ ...data.profile, publicLinkId: linkId }} />
         </div>
     );

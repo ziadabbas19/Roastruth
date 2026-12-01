@@ -794,7 +794,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         }
     );
 
-    await t.test('profile privacy, reception toggle and link rotation apply immediately', async () => {
+    await t.test('profile privacy, reception toggle and message link changes apply immediately', async () => {
         const account = await login({ username: 'Member' });
         const original = account.publicLinkId;
         const privatePath = '/api/me/profile';
@@ -834,15 +834,6 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             snapchatUrl: null,
             websiteUrl: null
         });
-        const rotated = await request(privatePath + '/regenerate-link', {
-            method: 'POST',
-            cookies: account.cookies
-        });
-        assert.equal(rotated.status, 200);
-        const current = (await rotated.json()).profile.publicLinkId;
-        assert.notEqual(current, original);
-        assert.equal((await request(publicPath + original)).status, 404);
-        assert.equal((await request(publicPath + current)).status, 200);
         assert.equal(
             (
                 await request(privatePath, {
@@ -853,8 +844,32 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
             ).status,
             200
         );
+        assert.equal((await send(original)).status, 201);
+        const setLink = ending =>
+            request(privatePath + '/message-link', {
+                method: 'PATCH',
+                cookies: account.cookies,
+                body: { ending }
+            });
+        for (const ending of ['ab', 'Two--dashes', 'deadbeef', 'with space', 'x'.repeat(25)])
+            assert.equal((await setLink(ending)).status, 400, ending);
+        const custom = await setLink('Close-Friends');
+        assert.equal(custom.status, 200);
+        const { link, profile } = await custom.json();
+        assert.deepEqual([link.handle, link.plain, link.kind], ['Member~close-friends', 'Member', 'custom']);
+        assert.equal(profile.publicHandle, 'Member~close-friends');
+        // The profile keeps its address but neither shows the custom link nor offers sending.
+        assert.equal(profile.publicLinkId, original);
+        const hidden = (await (await request(publicPath + original)).json()).profile;
+        assert.deepEqual([hidden.publicHandle, hidden.receiveMessages], [null, false]);
         assert.equal((await send(original)).status, 404);
-        assert.equal((await send(current)).status, 201);
+        assert.equal((await request(publicPath + original + '/address')).status, 404);
+        const plain = await setLink(null);
+        assert.equal((await plain.json()).link.kind, 'plain');
+        assert.equal((await send(original)).status, 201);
+        assert.deepEqual(await (await request(publicPath + original + '/address')).json(), {
+            publicHandle: 'Member'
+        });
     });
 
     // Staff need a verified address, a role and an unlocked console.

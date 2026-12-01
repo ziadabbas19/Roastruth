@@ -9,6 +9,12 @@ module.exports = function userRoutes(messaging, avatars, covers, security) {
     router.post('/', (req, res) => res.status(410).json({ error: 'Use /api/auth/register.' }));
     publicImage(router, avatars, security, 'avatar');
     publicImage(router, covers, security, 'cover');
+    // An older /send/{id} link opens the account's message link while that link is public.
+    router.get('/:linkId/address', security.noStore, validate(linkParams, 'params'), async (req, res) => {
+        const address = await messaging.linkAddress(req.params.linkId);
+        if (!address) return res.status(404).json({ error: 'Link unavailable.' });
+        res.json(address);
+    });
     router.get('/:linkId', security.noStore, validate(linkParams, 'params'), async (req, res) => {
         const profile = await messaging.publicProfile(req.params.linkId);
         if (!profile) return res.status(404).json({ error: 'Profile not found.' });

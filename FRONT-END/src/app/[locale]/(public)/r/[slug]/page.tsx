@@ -75,9 +75,7 @@ export default async function ReplyPage({ params }: Props) {
             )}
             <section id="follow-up">
                 <PublicMessage
-                    id={slug}
-                    embedded
-                    thread={{ owner: authorName(profile), paused: !profile.receiveMessages }}
+                    thread={{ key: slug, owner: authorName(profile), paused: !profile.receiveMessages }}
                 />
             </section>
         </div>

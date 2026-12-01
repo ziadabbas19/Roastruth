@@ -142,7 +142,8 @@ test('visual refinement across formats, themes, widths and Duo states', async ({
         await expect(page.getByText('This stays in the recipient inbox.')).toBeVisible();
         await widths(page, 'Inbox', overflow);
         await views(page, 'inbox');
-        await visitor.goto('/' + handle);
+        // The profile has its own link; the message link is the send-only page below.
+        await visitor.goto('/en/profile/' + account.publicLinkId);
         await expect(visitor.locator('.social-identity')).toBeVisible();
         await widths(visitor, 'Public profile', overflow);
         await views(visitor, 'public-profile');

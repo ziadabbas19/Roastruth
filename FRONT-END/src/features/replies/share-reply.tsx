@@ -6,6 +6,7 @@ import { ChevronDown, Maximize2, X } from 'lucide-react';
 import { Modal } from '@/components/modal';
 import { Loading } from '@/components/feedback';
 import { usePublicOrigin } from '@/components/providers';
+import { messagePath } from '@/lib/links';
 import { qaPath } from '@/features/share/qa-share';
 import { qaAnswerLabel, qaDomain } from '@/features/share/qa-layout';
 import { ShareActions, type ShareMode } from '@/features/share/share-actions';
@@ -35,7 +36,13 @@ export function ShareReply({
 }: {
     question: string;
     answer: string;
-    profile: { username: string; displayName: string | null; publicLinkId: string; publicHandle: string };
+    /** publicHandle is null while a custom message link keeps it off public pages. */
+    profile: {
+        username: string;
+        displayName: string | null;
+        publicLinkId: string;
+        publicHandle: string | null;
+    };
     avatar?: string;
     publicId: string | null;
     structured?: boolean;
@@ -61,7 +68,7 @@ export function ShareReply({
     const fullscreenButton = useRef<HTMLButtonElement>(null);
     const [mode, setMode] = useState<ShareMode>();
     const [rendered, setRendered] = useState<{ options: ImageOptions; file?: File; url?: string }>();
-    const messagingUrl = `${origin}/${encodeURIComponent(profile.publicHandle)}`;
+    const messagingUrl = profile.publicHandle ? origin + messagePath(profile.publicHandle) : undefined;
     const publicUrl = publicId ? origin + qaPath(locale, publicId) : null;
     const activePalette = palette ?? templates[template].palette;
     const { background, accent, ink } = { ...palettes[activePalette], ...custom };
@@ -86,7 +93,7 @@ export function ShareReply({
             username: showUsername ? profile.username : undefined,
             hideBrand: !showBrand,
             domain: showDomain ? qaDomain(origin) : undefined,
-            qrUrl: showQr ? messagingUrl : undefined
+            qrUrl: showQr ? (messagingUrl ?? publicUrl ?? undefined) : undefined
         }),
         [
             size,
@@ -109,7 +116,8 @@ export function ShareReply({
             origin,
             showBrand,
             showQr,
-            messagingUrl
+            messagingUrl,
+            publicUrl
         ]
     );
 

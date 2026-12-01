@@ -97,7 +97,7 @@ export function proxy(request: NextRequest) {
     } else if (!isLocale(first)) {
         if (
             !first ||
-            /^(?:api|_next|send|covers|brands|licenses|static|auth|admin|app|socket)$/i.test(first) ||
+            /^(?:api|_next|send|profile|covers|brands|licenses|static|auth|admin|app|socket)$/i.test(first) ||
             first.includes('.')
         )
             return NextResponse.next();

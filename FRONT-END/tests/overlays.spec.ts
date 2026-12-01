@@ -125,7 +125,7 @@ test('menus and dialogs share one dismissal behaviour', async ({ page, browser }
         // The action sits in the page's "more" menu, which hands over to the dialog.
         click: async () => {
             await page.getByLabel('More actions').click();
-            await page.getByRole('button', { name: 'Replace link' }).click();
+            await page.getByRole('button', { name: 'Change link' }).click();
         }
     };
     await replace.click();

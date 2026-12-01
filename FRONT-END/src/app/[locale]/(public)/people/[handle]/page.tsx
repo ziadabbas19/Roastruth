@@ -5,7 +5,6 @@ import { label } from '@/features/library/types';
 import { notFound, redirect } from 'next/navigation';
 import { publicAddress } from '@/lib/public-data';
 import PublicMessage from '@/features/messages/public-message';
-import { ProfileContent } from '@/features/replies/profile-content';
 type Props = { params: Promise<{ locale: string; handle: string }> };
 export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: Props) {
@@ -34,19 +33,11 @@ export async function generateMetadata({ params }: Props) {
         robots
     };
 }
-export default async function PublicAddress({ params }: Props) {
-    const { handle, locale } = await params;
+/** A message link: send-only. The profile is a separate page, linked when it is public. */
+export default async function MessageLink({ params }: Props) {
+    const { handle } = await params;
     const addr = await publicAddress(handle);
     if (!addr) notFound();
     if (handle !== addr.publicHandle) redirect('/' + encodeURIComponent(addr.publicHandle));
-    const composer = (
-        <div id="send-message">
-            <PublicMessage id={addr.publicLinkId} embedded={addr.profilePublic} />
-        </div>
-    );
-    return addr.profilePublic ? (
-        <ProfileContent params={Promise.resolve({ locale, linkId: addr.publicLinkId })} composer={composer} />
-    ) : (
-        composer
-    );
+    return <PublicMessage address={addr} />;
 }

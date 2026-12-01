@@ -2,26 +2,26 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useTranslations, useFormatter } from 'next-intl';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useLocale, useTranslations, useFormatter } from 'next-intl';
+import { useMutation } from '@tanstack/react-query';
 import { Send, ShieldCheck, Info } from 'lucide-react';
 import { SentState } from './sent-state';
+import { Avatar } from '@/components/avatar';
 import { useChallenge } from '@/components/challenge';
-import { getPublicProfile, submitMessage, httpStatus, errorKey } from '@/lib/api';
+import { submitMessage, httpStatus, errorKey } from '@/lib/api';
+import { profilePath } from '@/lib/links';
+import type { PublicAddress } from '@/lib/public-data';
 
 /**
- * Anonymous composer for a profile link, or for a follow-up in a public Q&A thread when `thread` is set.
+ * The send-only page of a message link, or a follow-up composer in a public Q&A thread.
  * The badge choice decides whether a later follow-up from this browser may show "Original asker".
  */
-export default function PublicMessage({
-    id,
-    embedded = false,
-    thread
-}: {
-    id: string;
-    embedded?: boolean;
-    thread?: { owner: string; paused: boolean };
-}) {
+export default function PublicMessage(
+    props: { address: PublicAddress } | { thread: { key: string; owner: string; paused: boolean } }
+) {
+    const address = 'address' in props ? props.address : undefined;
+    const thread = 'thread' in props ? props.thread : undefined;
+    const locale = useLocale();
     const t = useTranslations(thread ? 'followUp' : 'send');
     const common = useTranslations('common');
     const format = useFormatter();
@@ -30,28 +30,32 @@ export default function PublicMessage({
     const [invalid, setInvalid] = useState(false);
     const [badge, setBadge] = useState(true);
     const [badgeInfo, setBadgeInfo] = useState(false);
-    const profile = useQuery({
-        queryKey: ['public', 'profile', id],
-        queryFn: ({ signal }) => getPublicProfile(id, signal),
-        enabled: !thread
-    });
     const message = useMutation({
         mutationFn: ({ value, token }: { value: string; token?: string }) =>
-            submitMessage(thread ? { thread: id } : { link: id }, { content: value, badge }, token),
+            submitMessage(
+                thread ? { thread: thread.key } : { address: address!.publicHandle },
+                { content: value, badge },
+                token
+            ),
         onSettled: challenge.reset
     });
     const busy = message.isPending || challenge.checking;
-    const paused = thread ? thread.paused : profile.data?.receiveMessages === false;
+    const paused = thread ? thread.paused : !address!.receiveMessages;
     const status = httpStatus(message.error);
     const count = Array.from(content.trim()).length;
 
-    const name = profile.data ? profile.data.displayName || profile.data.username : t('title');
+    const name = address ? address.displayName || address.username : '';
     return (
-        <div className={embedded ? 'embedded-message' : 'container centered'}>
+        <div className={thread ? 'embedded-message' : 'container centered send-page'}>
             <section className="content-panel send-panel" aria-label={t('kicker')}>
-                {/* One heading per page: a profile page already names the person above the composer. */}
-                {!embedded && <h1 dir="auto">{name}</h1>}
-                {thread && <h2>{t('kicker')}</h2>}
+                {address ? (
+                    <header className="send-recipient">
+                        <Avatar name={name} avatarKey={address.avatarKey} linkId={address.publicLinkId} />
+                        <h1 dir="auto">{name}</h1>
+                    </header>
+                ) : (
+                    <h2>{t('kicker')}</h2>
+                )}
                 {message.isSuccess ? (
                     <SentState
                         title={t('success')}
@@ -90,7 +94,7 @@ export default function PublicMessage({
                                     <textarea
                                         id="message"
                                         dir="auto"
-                                        rows={4}
+                                        rows={thread ? 4 : 3}
                                         maxLength={4000}
                                         value={content}
                                         placeholder={t('placeholder')}
@@ -157,10 +161,11 @@ export default function PublicMessage({
                             <ShieldCheck size={17} />
                             {t('rules')}
                         </p>
-                        {!embedded && profile.data && (
+                        {address?.profilePublic && (
                             <Link
-                                href={`/${encodeURIComponent(profile.data.publicHandle)}`}
+                                href={profilePath(address.publicLinkId, locale)}
                                 className="text-link"
+                                prefetch={false}
                             >
                                 {t('profile')}
                             </Link>

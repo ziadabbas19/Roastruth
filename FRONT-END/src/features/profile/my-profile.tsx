@@ -14,6 +14,7 @@ import { profileKey, profileQuery } from '@/lib/queries';
 import { PublicIdentity } from '@/features/replies/public-identity';
 import { PublicProfileFeed } from '@/features/replies/public-feed';
 import { LinkTools } from '@/features/share/link-tools';
+import { isOpenLink, profilePath } from '@/lib/links';
 
 function OwnerPanel({ profile, url }: { profile: Profile; url: string }) {
     const t = useTranslations('myProfile');
@@ -108,8 +109,9 @@ export default function MyProfile() {
     });
     if (!account.data) return <Loading block />;
     const profile = account.data;
-    const path = '/' + encodeURIComponent(profile.publicHandle);
-    const url = new URL(path, origin).href;
+    // This page is the profile, so its link is the profile link; the message link lives under Share.
+    const path = profilePath(profile.publicLinkId, locale);
+    const url = new URL(profilePath(profile.publicLinkId), origin).href;
     const base = '/' + locale + '/app';
     const emptyFeed = (
         <div className="panel empty owner-empty">
@@ -149,7 +151,11 @@ export default function MyProfile() {
             <div className="social-flow">
                 <PublicIdentity
                     locale={locale}
-                    profile={profile}
+                    // Visitors see the message link only while it is public.
+                    profile={{
+                        ...profile,
+                        publicHandle: isOpenLink(profile.publicHandle) ? profile.publicHandle : null
+                    }}
                     linkId={profile.publicLinkId}
                     privateMedia
                     actions={

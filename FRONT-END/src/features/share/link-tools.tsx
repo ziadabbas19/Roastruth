@@ -1,10 +1,11 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Download, QrCode, Share2 } from 'lucide-react';
+import { Copy, Download, ExternalLink, QrCode, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Loading } from '@/components/feedback';
 import { brandColor } from '@/lib/brand-assets';
@@ -12,10 +13,50 @@ import { brandColor } from '@/lib/brand-assets';
 /** A link as people type it: no protocol. Copying and sharing still use the full URL. */
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//, '');
 
+function useCopy() {
+    const common = useTranslations('common');
+    return async (url: string) => {
+        try {
+            await navigator.clipboard.writeText(url);
+            toast.success(common('copied'));
+        } catch {
+            toast.error(common('unexpected'));
+        }
+    };
+}
+
+/** A link shown as people type it, opening in a new tab. */
+export function ShareUrl({ url }: { url: string }) {
+    return (
+        <Link className="share-url" href={url} target="_blank" rel="noopener noreferrer" dir="ltr">
+            <span>{displayUrl(url)}</span>
+            <ExternalLink size={16} />
+        </Link>
+    );
+}
+
+/** The public profile link, second to the message link: open or copy it. */
+export function ProfileLink({ url, hidden }: { url: string; hidden: boolean }) {
+    const t = useTranslations('share');
+    const copy = useCopy();
+    return (
+        <section className="profile-link" aria-labelledby="profile-link-title">
+            <h3 id="profile-link-title">{t('profileLink')}</h3>
+            <p className="fine-print">{t(hidden ? 'profileHidden' : 'profileLinkHelp')}</p>
+            <ShareUrl url={url} />
+            <button type="button" className="button secondary" onClick={() => void copy(url)}>
+                <Copy size={18} />
+                {t('copyProfile')}
+            </button>
+        </section>
+    );
+}
+
 /** Copy, native share and QR code for a public link. Key it by URL to reset the QR panel. */
 export function LinkTools({ url, children }: { url: string; children?: React.ReactNode }) {
     const t = useTranslations('share');
     const common = useTranslations('common');
+    const copyLink = useCopy();
     const [qrOpen, setQrOpen] = useState(false);
     const qr = useQuery({
         queryKey: ['private', 'qr', url],
@@ -29,14 +70,7 @@ export function LinkTools({ url, children }: { url: string; children?: React.Rea
             }),
         staleTime: Infinity
     });
-    async function copy() {
-        try {
-            await navigator.clipboard.writeText(url);
-            toast.success(common('copied'));
-        } catch {
-            toast.error(common('unexpected'));
-        }
-    }
+    const copy = () => copyLink(url);
     async function nativeShare() {
         const data = { title: 'Roastruth', url };
         try {

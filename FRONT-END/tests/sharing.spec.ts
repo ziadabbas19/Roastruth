@@ -189,9 +189,14 @@ test('personal Story export and saved-template crawler preview work without an e
         await expect(dialog.getByRole('status')).toContainText('File sharing is unavailable');
         await page.screenshot({ path: info.outputPath('personal-x-desktop.png'), animations: 'disabled' });
 
-        const rotated = await page.request.post('/api/me/profile/regenerate-link', { headers });
-        expect(rotated.ok()).toBe(true);
+        // Changing the message link retires the old link's card as well.
+        const changed = await page.request.patch('/api/me/profile/message-link', {
+            headers,
+            data: { ending: 'friends' }
+        });
+        expect(changed.ok()).toBe(true);
         expect((await guest.request.get(image)).status()).toBe(404);
+        expect((await guest.request.get('/en/card/SocialFixture~friends?format=social')).status()).toBe(200);
     } finally {
         await guest.close();
     }

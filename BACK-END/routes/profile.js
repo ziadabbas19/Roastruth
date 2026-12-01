@@ -2,7 +2,7 @@ const express = require('express');
 const Joi = require('joi');
 const validate = require('../middleware/validator');
 const createLimiter = require('../middleware/rateLimiter');
-const { profileSchema, username } = require('../validations/profile');
+const { profileSchema, username, messageLink, linkCheck } = require('../validations/profile');
 const { linkParams } = require('../validations/messageValidation');
 const { replyId, feed } = require('../validations/replies');
 const { maxBytes, coverMaxBytes, formats } = require('../services/avatars');
@@ -33,9 +33,28 @@ function ownerProfile(router, messaging, { limits, usernames, avatars, covers, r
     router.patch('/profile', validate(profileSchema(limits)), async (req, res) => {
         res.json({ profile: await messaging.updateProfile(res.locals.userId, req.body) });
     });
-    router.post('/profile/regenerate-link', createLimiter(5), async (req, res) => {
-        res.json({ profile: await messaging.updateProfile(res.locals.userId, { regenerate: true }) });
+    // The message link: plain username or name~ending. Only the active one receives messages.
+    router.get('/profile/message-link', async (req, res) => {
+        res.json({ link: await usernames.messageLink(res.locals.userId) });
     });
+    router.get(
+        '/profile/message-link/check',
+        createLimiter(40, actor),
+        validate(linkCheck, 'query'),
+        async (req, res) => {
+            res.json(await usernames.checkLink(res.locals.userId, res.locals.input.ending));
+        }
+    );
+    router.patch(
+        '/profile/message-link',
+        createLimiter(10, actor),
+        validate(messageLink),
+        async (req, res) => {
+            const link = await usernames.setLink(res.locals.userId, req.body.ending);
+            if (!link) return res.status(409).json({ error: 'That link is taken.', code: 'LINK_TAKEN' });
+            return res.json({ link, profile: await messaging.profile(res.locals.userId) });
+        }
+    );
     router.get(
         '/profile/username',
         createLimiter(20, actor),

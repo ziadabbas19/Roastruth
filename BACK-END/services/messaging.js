@@ -3,7 +3,7 @@ const { Op, QueryTypes, Transaction, literal } = require('sequelize');
 const { replyView, accessible, fromPublic, publicKey } = require('./replies');
 const { queries } = require('./product-db');
 const { linkFields } = require('../validations/profile');
-const { listed, reachable, available } = require('./account-state');
+const { listed, reachable, available, activeAddress, openLink } = require('./account-state');
 
 const readCommitted = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 const cursorTime = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
@@ -156,8 +156,22 @@ module.exports = function messagingService(
                 one =>
                     one(
                         `SELECT id, blocked_words AS "blockedWords" FROM users u
-                         WHERE public_link_id=$1 AND ${reachable('u')} FOR SHARE`,
+                         WHERE public_link_id=$1 AND ${reachable('u')} AND ${openLink('u')} FOR SHARE`,
                         [linkId]
+                    ),
+                content,
+                sender
+            );
+        },
+
+        /** Messages sent through a message link reach the owner only while that link is active. */
+        deliverToAddress(handle, content, sender = {}) {
+            return deliver(
+                one =>
+                    one(
+                        `SELECT u.id, u.blocked_words AS "blockedWords" FROM ${activeAddress}
+                         WHERE a.key = address_key($1) AND ${reachable('u')} FOR SHARE OF u`,
+                        [handle]
                     ),
                 content,
                 sender
@@ -169,7 +183,7 @@ module.exports = function messagingService(
             return deliver(
                 async one => {
                     const row = await one(
-                        `SELECT u.id, u.blocked_words AS "blockedWords", ${reachable('u')} AS open,
+                        `SELECT u.id, u.blocked_words AS "blockedWords", ${reachable('u')} AND ${openLink('u')} AS open,
                             t.id AS "threadId", t.asker_key AS "askerKey"
                          ${fromPublic} JOIN messages t ON t.id = COALESCE(m.thread_id, m.id)
                          WHERE ${publicKey(key)} AND ${accessible} FOR SHARE OF u`,
@@ -349,22 +363,39 @@ module.exports = function messagingService(
             await select('DELETE FROM sender_blocks WHERE owner_id = $1 RETURNING owner_id', [owner]);
         },
 
+        /** The active message link: who it reaches, with the display name and avatar of a public profile. */
         resolveAddress(handle) {
             return select(
                 `SELECT u.public_handle AS "publicHandle",u.public_link_id AS "publicLinkId",
                 ${listed('u')} AS "profilePublic", ${reachable('u')} AS "receiveMessages",
-                u.share_design AS "shareDesign" FROM public_addresses a JOIN users u
-                ON u.id=a.owner_id AND u.public_link_id=a.generation WHERE a.key=address_key($1)
-                AND (${listed('u')} OR ${reachable('u')})`,
+                u.share_design AS "shareDesign", u.username,
+                CASE WHEN ${listed('u')} THEN u.display_name END AS "displayName",
+                CASE WHEN ${listed('u')} THEN u.avatar_key END AS "avatarKey"
+                FROM ${activeAddress} WHERE a.key = address_key($1) AND (${listed('u')} OR ${reachable('u')})`,
                 [handle],
                 true
             );
         },
 
+        /** The message link behind an older /send/{id} link, while that link is still public. */
+        linkAddress(linkId) {
+            return select(
+                `SELECT public_handle AS "publicHandle" FROM users u
+                 WHERE public_link_id = $1 AND ${openLink('u')} AND (${listed('u')} OR ${reachable('u')})`,
+                [linkId],
+                true
+            );
+        },
+
+        /** A custom message link stays off the profile, so changing the link cuts off everyone else. */
         publicProfile(publicLinkId) {
+            const shown = {
+                publicHandle: `CASE WHEN ${openLink('"User"')} THEN "User".public_handle END`,
+                receiveMessages: `${reachable('"User"')} AND ${openLink('"User"')}`
+            };
             return User.findOne({
                 attributes: profileFields.map(field =>
-                    field === 'receiveMessages' ? [literal(reachable('"User"')), field] : field
+                    shown[field] ? [literal(shown[field]), field] : field
                 ),
                 where: { publicLinkId, profilePublic: true, [Op.and]: literal(available('"User"')) }
             });
@@ -385,8 +416,7 @@ module.exports = function messagingService(
             return profileResponse(await User.findByPk(id, { attributes: privateProfileFields }));
         },
 
-        async updateProfile(id, { regenerate, ...changes }) {
-            if (regenerate) changes.publicLinkId = randomUUID();
+        async updateProfile(id, changes) {
             for (const field of ['displayName', 'bio', ...linkFields]) {
                 if (changes[field] === '') changes[field] = null;
             }

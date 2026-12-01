@@ -21,6 +21,7 @@ import {
 } from '@/features/auth/username-availability';
 import { PublicIdentity } from '@/features/replies/public-identity';
 import { profileKey } from '@/lib/queries';
+import { profilePath } from '@/lib/links';
 import { changeUsername, httpStatus, socialFields, updateProfile, type Profile } from '@/lib/api';
 import { AvatarSettings } from './avatar-settings';
 
@@ -304,7 +305,7 @@ export function EditProfile({ profile }: { profile: Profile }) {
                     {profile.profilePublic && (
                         <Link
                             className="text-link"
-                            href={`/${encodeURIComponent(profile.publicHandle)}`}
+                            href={profilePath(profile.publicLinkId, locale)}
                             prefetch={false}
                         >
                             {t('preview')}

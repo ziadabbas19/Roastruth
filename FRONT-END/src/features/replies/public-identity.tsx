@@ -5,6 +5,7 @@ import { ProfileCover } from '@/components/profile-cover';
 import { ProfileActions } from './profile-actions';
 import { platforms, SocialIcon } from '@/components/social-icon';
 import { socialFields, type PublicAuthor, type PublicProfile } from '@/lib/api';
+import { messagePath, profilePath } from '@/lib/links';
 
 import en from '@/i18n/en.json';
 import ar from '@/i18n/ar.json';
@@ -17,7 +18,6 @@ export function PublicIdentity({
     showProfileLink,
     mayOwn = false,
     privateMedia = false,
-    composer = false,
     actions
 }: {
     profile: PublicProfile | PublicAuthor;
@@ -28,8 +28,6 @@ export function PublicIdentity({
     mayOwn?: boolean;
     /** Load avatar and cover through the owner's routes, which work while the profile is hidden. */
     privateMedia?: boolean;
-    /** The message box follows directly, so it is the page's only send action. */
-    composer?: boolean;
     /** Replaces the visitor buttons. */
     actions?: React.ReactNode;
 }) {
@@ -38,9 +36,7 @@ export function PublicIdentity({
     const full = 'coverKey' in profile;
     const mediaLink = preview || privateMedia ? undefined : linkId;
     return (
-        <header
-            className={`panel social-identity${full ? ' social-identity-covered' : ''}${composer ? ' social-identity-compact' : ''}`}
-        >
+        <header className={`panel social-identity${full ? ' social-identity-covered' : ''}`}>
             {full && (
                 <ProfileCover
                     coverKey={profile.coverKey}
@@ -96,18 +92,20 @@ export function PublicIdentity({
                 {actions}
                 {!preview && !actions && (
                     <div className="button-row">
-                        {composer ? null : profile.receiveMessages ? (
-                            <Link
-                                className="button primary"
-                                href={`/${encodeURIComponent(profile.publicHandle)}#send-message`}
-                                prefetch={false}
-                            >
-                                <Send size={17} className="directional" />
-                                {send.submit}
-                            </Link>
-                        ) : (
-                            <span className="fine-print">{send.paused}</span>
-                        )}
+                        {/* A custom message link stays off the profile: no handle, nothing to send to. */}
+                        {profile.publicHandle &&
+                            (profile.receiveMessages ? (
+                                <Link
+                                    className="button primary"
+                                    href={messagePath(profile.publicHandle)}
+                                    prefetch={false}
+                                >
+                                    <Send size={17} className="directional" />
+                                    {send.submit}
+                                </Link>
+                            ) : (
+                                <span className="fine-print">{send.paused}</span>
+                            ))}
                         {full && (
                             <ProfileActions
                                 handle={profile.publicHandle}
@@ -119,7 +117,7 @@ export function PublicIdentity({
                         {showProfileLink && (
                             <Link
                                 className="button secondary"
-                                href={`/${encodeURIComponent(profile.publicHandle)}`}
+                                href={profilePath(linkId, locale)}
                                 prefetch={false}
                             >
                                 {send.profile}

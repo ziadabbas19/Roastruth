@@ -9,7 +9,8 @@ export const socialFields = ['facebookUrl', 'xUrl', 'instagramUrl', 'snapchatUrl
 export type SocialField = (typeof socialFields)[number];
 
 export interface PublicProfile extends Record<SocialField, string | null> {
-    publicHandle: string;
+    /** The message link, or null while a custom link keeps it off the profile. */
+    publicHandle: string | null;
     username: string;
     displayName: string | null;
     bio: string | null;
@@ -19,6 +20,7 @@ export interface PublicProfile extends Record<SocialField, string | null> {
     coverPreset: CoverPreset | null;
 }
 export interface Profile extends PublicProfile {
+    publicHandle: string;
     profilePublic: boolean;
     publicLinkId: string;
     defaultReplyVisibility: Visibility;
@@ -322,29 +324,44 @@ export async function register(
     });
 }
 const linkPath = (id: string) => encodeURIComponent(id);
-/** Sends an anonymous question to a profile link, or a follow-up to a public Q&A thread. */
+/** Sends an anonymous question through a message link, or a follow-up to a public Q&A thread. */
 export const submitMessage = (
-    target: { link: string } | { thread: string },
+    target: { address: string } | { thread: string },
     body: { content: string; badge: boolean },
     challenge?: string
 ) =>
     direct.post(
-        'link' in target
-            ? '/messages/' + linkPath(target.link)
+        'address' in target
+            ? '/addresses/' + linkPath(target.address) + '/messages'
             : '/replies/' + linkPath(target.thread) + '/follow-ups',
         body,
         { headers: challenge ? { 'X-Roastruth-Challenge': challenge } : {} }
     );
-export const getPublicProfile = async (id: string, signal?: AbortSignal) =>
-    (await direct.get<{ profile: PublicProfile }>('/users/' + linkPath(id), { signal })).data.profile;
 export const getAccess = async (signal?: AbortSignal) =>
     (await api.get<{ canModerate: boolean }>('/me/access', { signal })).data;
 export const getProfile = async (signal?: AbortSignal) =>
     (await api.get<{ profile: Profile }>('/me/profile', { signal })).data.profile;
 export const updateProfile = async (body: ProfileUpdate) =>
     (await api.patch<{ profile: Profile }>('/me/profile', body)).data.profile;
-export const regenerateLink = async () =>
-    (await api.post<{ profile: Profile }>('/me/profile/regenerate-link')).data.profile;
+/** plain: the username link; legacy: a random ending from before custom links; custom: the owner's ending. */
+export interface MessageLink {
+    handle: string;
+    plain: string;
+    kind: 'plain' | 'custom' | 'legacy';
+    suggestions: string[];
+}
+export const getMessageLink = async (signal?: AbortSignal) =>
+    (await api.get<{ link: MessageLink }>('/me/profile/message-link', { signal })).data.link;
+export const checkMessageLink = async (ending: string, signal?: AbortSignal) =>
+    (
+        await api.get<{ handle: string; available: boolean; restores: boolean }>(
+            '/me/profile/message-link/check',
+            { params: { ending }, signal }
+        )
+    ).data;
+/** null switches back to the plain username link. */
+export const setMessageLink = async (ending: string | null) =>
+    (await api.patch<{ link: MessageLink; profile: Profile }>('/me/profile/message-link', { ending })).data;
 export const getInbox = async (filters: InboxFilters, cursor: string | null, signal: AbortSignal) =>
     (await api.get<Page>('/me/messages', { params: { ...filters, limit: 12, cursor }, signal })).data;
 export const getUnread = async (signal: AbortSignal) =>

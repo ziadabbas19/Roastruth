@@ -150,7 +150,7 @@ test('Studio, public answers, realtime rooms, Duo reveal and revocation through 
         await expect(page.getByText('Anonymous delivery check', { exact: true })).toBeVisible();
         const current = (await (await page.request.get('/api/me/profile')).json()).profile;
         await page.request.patch('/api/me/profile', { headers, data: { profilePublic: true } });
-        await visitor.goto('/' + current.publicHandle);
+        await visitor.goto('/en/profile/' + current.publicLinkId);
         await expect(visitor.locator('.social-identity')).toBeVisible();
         await shot(visitor, 'public-profile');
         await page.goto('/en/app/duo');

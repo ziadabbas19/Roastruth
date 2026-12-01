@@ -38,17 +38,23 @@ export const publicQuestions = cache((category?: string) =>
     )
 );
 
+/** An active message link; the display name and avatar are set only for a public profile. */
+export interface PublicAddress {
+    publicHandle: string;
+    publicLinkId: string;
+    profilePublic: boolean;
+    receiveMessages: boolean;
+    shareDesign: import('@/features/share/personal-card').PersonalDesign;
+    username: string;
+    displayName: string | null;
+    avatarKey: string | null;
+}
 export const publicAddress = cache((handle: string) =>
-    handle.length <= 128
-        ? publicGet<{
-              publicHandle: string;
-              publicLinkId: string;
-              profilePublic: boolean;
-              receiveMessages: boolean;
-              shareDesign: import('@/features/share/personal-card').PersonalDesign;
-          }>('addresses/' + encodeURIComponent(handle))
-        : null
+    handle.length <= 128 ? publicGet<PublicAddress>('addresses/' + encodeURIComponent(handle)) : null
 );
+/** The message link behind an older /send/{id} link, while that link is still public. */
+export const linkAddress = (linkId: string) =>
+    isPublicLink(linkId) ? publicGet<{ publicHandle: string }>('users/' + linkId + '/address') : null;
 export const publicPrompt = cache((handle: string, path: string) =>
     /^(?:[a-z0-9-]{1,32}|q\/[a-f0-9]{12})$/.test(path)
         ? publicGet<import('@/features/studio/card').Prompt>(

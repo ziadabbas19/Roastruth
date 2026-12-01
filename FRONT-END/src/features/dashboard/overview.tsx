@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUpRight, ExternalLink, Inbox, Radio } from 'lucide-react';
+import { ArrowUpRight, Inbox, Radio } from 'lucide-react';
 import { usePublicOrigin } from '@/components/providers';
 import { VerificationBanner } from '@/features/auth/verification-banner';
-import { LinkTools, displayUrl } from '@/features/share/link-tools';
+import { LinkTools, ProfileLink, ShareUrl } from '@/features/share/link-tools';
+import { messagePath, profilePath } from '@/lib/links';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { LocalTime } from '@/components/local-time';
 import { useQuery } from '@tanstack/react-query';
@@ -28,17 +29,18 @@ export default function Overview() {
     });
     if (!account.data) return <Loading block />;
     const name = account.data.displayName || account.data.username;
-    const url = new URL('/' + encodeURIComponent(account.data.publicHandle), origin).href;
+    const url = new URL(messagePath(account.data.publicHandle), origin).href;
     return (
         <div className="app-flow overview">
             <h1 className="greeting">{t.rich('welcome', { name: '\u2068' + name + '\u2069' })}</h1>
             <section className="panel share-panel overview-share" aria-labelledby="overview-share">
                 <h2 id="overview-share">{nav('share')}</h2>
-                <Link className="share-url" href={url} target="_blank" rel="noopener noreferrer" dir="ltr">
-                    <span>{displayUrl(url)}</span>
-                    <ExternalLink size={16} />
-                </Link>
+                <ShareUrl url={url} />
                 <LinkTools key={url} url={url} />
+                <ProfileLink
+                    url={new URL(profilePath(account.data.publicLinkId), origin).href}
+                    hidden={!account.data.profilePublic}
+                />
                 <Link className="text-link" href={base + '/share'}>
                     {t('moreWays')}
                     <ArrowUpRight className="directional" size={16} />

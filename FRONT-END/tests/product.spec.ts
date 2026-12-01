@@ -151,7 +151,8 @@ test('a real anonymous message can be received, archived, restored and deleted',
     await page.getByRole('link', { name: 'Share link', exact: true }).first().click();
     // The app home has the same link tools, so wait for the share page itself.
     await expect(page).toHaveURL(/\/en\/app\/share$/);
-    const shareLink = page.locator('.share-url');
+    // The message link comes first; the profile link follows it.
+    const shareLink = page.locator('.share-url').first();
     const link = new URL((await shareLink.getAttribute('href'))!);
     expect(link.origin).toBe(baseURL);
     expect(link.pathname).toBe('/InboxMember');
@@ -226,11 +227,18 @@ test('a real anonymous message can be received, archived, restored and deleted',
         await page.getByRole('dialog').getByRole('button', { name: 'Make profile public' }).click();
         await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
         await page.getByRole('link', { name: 'Share link', exact: true }).click();
+        await expect(page.locator('.profile-link .share-url')).toHaveAttribute(
+            'href',
+            /\/profile\/[0-9a-f-]{36}$/
+        );
+        // A custom ending replaces the plain link, which stops working.
         await page.getByLabel('More actions').click();
-        await expect(page.getByRole('link', { name: 'Open public profile' })).toBeVisible();
-        await page.getByRole('button', { name: 'Replace link', exact: true }).click();
-        await page.getByRole('dialog').getByRole('button', { name: 'Replace link', exact: true }).click();
-        await expect(shareLink).not.toHaveAttribute('href', link.href);
+        await page.getByRole('button', { name: 'Change link', exact: true }).click();
+        const editor = page.getByRole('dialog');
+        await editor.getByRole('button', { name: '~friends' }).click();
+        await expect(editor.getByRole('status')).toHaveText('Available.');
+        await editor.getByRole('button', { name: 'Use this link', exact: true }).click();
+        await expect(shareLink).toHaveAttribute('href', link.href + '~friends');
 
         await sender.goto(link.href);
         expect((await sender.request.get(link.href)).status()).toBe(404);
