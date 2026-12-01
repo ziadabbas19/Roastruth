@@ -129,7 +129,8 @@
         "duo": "Duo",
         "explore": "Explore",
         "myProfile": "My profile",
-        "admin": "Admin"
+        "admin": "Admin",
+        "openApp": "Open app"
     },
     "theme": {
         "label": "Appearance",

@@ -1556,3 +1556,36 @@
 .sent-invite .button {
     justify-self: start;
 }
+
+/* Home: question packs read as clear cards, and phones show the first six with "view all". */
+.pack-shelf .pack {
+    min-height: 104px;
+    justify-content: space-between;
+}
+.pack-shelf .pack::after {
+    opacity: 0.12;
+}
+[data-theme='dark'] .pack-shelf .pack::after,
+[data-theme='black'] .pack-shelf .pack::after {
+    opacity: 0.3;
+}
+.pack-shelf .pack strong {
+    font-size: var(--text-md);
+    color: var(--ink);
+}
+.pack-shelf .pack small {
+    color: var(--muted);
+}
+.pack-shelf .pack svg {
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+    border-radius: 999px;
+    background: var(--background);
+    color: var(--accent-ink);
+}
+@media (max-width: 600px) {
+    .pack-shelf .pack:nth-child(n + 7) {
+        display: none;
+    }
+}

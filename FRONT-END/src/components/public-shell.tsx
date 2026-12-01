@@ -19,8 +19,9 @@ export function PublicHeader() {
     const [open, setOpen] = useState(false);
     const menu = useRef<HTMLDivElement>(null);
     useOverlay(open, () => setOpen(false), menu);
+    const { adminHost, signedIn } = useSite();
     // The admin host only signs staff in; the site's pages live on the main host.
-    if (useSite().adminHost)
+    if (adminHost)
         return (
             <header className="public-header">
                 <div className="container header-inner">
@@ -75,21 +76,34 @@ export function PublicHeader() {
                     <nav aria-label={t('menu')} className="public-nav">
                         <Appearance />
                         <LanguageLink compact />
-                        <Link
-                            href={`/${locale}/login`}
-                            className="button secondary nav-login"
-                            onClick={() => setOpen(false)}
-                        >
-                            {t('login')}
-                        </Link>
-                        <Link
-                            href={`/${locale}/register`}
-                            className="button primary nav-register"
-                            onClick={() => setOpen(false)}
-                        >
-                            {home('start')}
-                            <ArrowRight size={15} className="directional" />
-                        </Link>
+                        {signedIn ? (
+                            <Link
+                                href={`/${locale}/app`}
+                                className="button primary nav-register"
+                                onClick={() => setOpen(false)}
+                            >
+                                {t('openApp')}
+                                <ArrowRight size={15} className="directional" />
+                            </Link>
+                        ) : (
+                            <>
+                                <Link
+                                    href={`/${locale}/login`}
+                                    className="button secondary nav-login"
+                                    onClick={() => setOpen(false)}
+                                >
+                                    {t('login')}
+                                </Link>
+                                <Link
+                                    href={`/${locale}/register`}
+                                    className="button primary nav-register"
+                                    onClick={() => setOpen(false)}
+                                >
+                                    {home('start')}
+                                    <ArrowRight size={15} className="directional" />
+                                </Link>
+                            </>
+                        )}
                     </nav>
                 </div>
             </div>
