@@ -1637,3 +1637,19 @@
     white-space: nowrap;
     overflow-wrap: normal;
 }
+
+/* User-written text follows its own language, whatever the page language. */
+[dir='auto'] {
+    text-align: start;
+    unicode-bidi: plaintext;
+}
+
+/* "Not found" and error pages: one column with even spacing. */
+.status-panel {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+}
+.status-panel > * {
+    margin: 0;
+}

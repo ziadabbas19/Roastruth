@@ -676,7 +676,7 @@ export default function Studio() {
                 )}
                 {links.data?.map((p) => (
                     <div key={p.id}>
-                        <span>{label(p.snapshot.question, locale)}</span>
+                        <span dir="auto">{label(p.snapshot.question, locale)}</span>
                         {p.disabled ? (
                             <small>{ar ? 'موقوف' : 'Disabled'}</small>
                         ) : (

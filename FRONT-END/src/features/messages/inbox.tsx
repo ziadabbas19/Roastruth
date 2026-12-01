@@ -447,7 +447,7 @@ export default function Inbox() {
                                         <small className="prompt-label">
                                             {label(message.response.category, locale)}
                                         </small>
-                                        <h3>{label(message.response.question, locale)}</h3>
+                                        <h3 dir="auto">{label(message.response.question, locale)}</h3>
                                     </div>
                                 )}
                                 <p className="message-content" dir="auto">

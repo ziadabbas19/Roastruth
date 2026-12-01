@@ -116,7 +116,7 @@ export function AnswerForm({
             }}
         >
             <fieldset>
-                <legend>{label(q.question, locale)}</legend>
+                <legend dir="auto">{label(q.question, locale)}</legend>
                 {q.options.map((o) => (
                     <label key={o.id} className="answer-choice">
                         <input
@@ -128,7 +128,7 @@ export function AnswerForm({
                             required
                         />
                         <span className="answer-radio" aria-hidden="true" />
-                        <span>{label(o.label, locale)}</span>
+                        <span dir="auto">{label(o.label, locale)}</span>
                     </label>
                 ))}
             </fieldset>
