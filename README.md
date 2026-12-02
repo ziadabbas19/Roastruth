@@ -1,20 +1,55 @@
 # Roastruth
 
-Roastruth is an anonymous Q&A platform. People send messages through an opaque messaging link. Account owners can save answers in their inbox or publish the question and answer together on their public profile.
+Roastruth is an anonymous Q&A platform in Arabic and English. People send anonymous messages through a personal link, and the owner answers privately or publishes the question and answer on a public profile.
+
+**Live site:** [roastruth.com](https://roastruth.com)
 
 ## Features
 
-- Password-backed accounts with username or email sign-in.
-- Cookie-based sessions with short-lived JWTs, rotating refresh tokens, and logout from one or all devices.
-- Anonymous message submission through a shareable link.
-- Private inbox with cursor pagination, filters, sorting, unread counts, archive, and deletion.
-- One editable reply per message, with private saving, publishing, unpublishing, and server-side reply filters.
-- Opt-in public Q&A profiles with avatars, display names, bios and validated social links.
-- Stable public reply pages and editable usernames with a change cooldown.
-- Client-side PNG cards for questions and answers, with optional profile details, messaging links and QR codes.
-- English and Arabic interfaces, right-to-left layouts, and light, dark, black, and system appearance settings.
-- Copyable public links, native sharing on supported devices, and downloadable QR codes.
-- Message reporting and a moderator queue scoped to explicitly reported content.
+- **Message links.** Every account has a plain link, `roastruth.com/username`, and can switch to a custom one, `roastruth.com/username~ending`. Only the active link receives messages.
+- **Inbox and replies.** Search, filters, unread counts and archive, with one editable reply per message that stays private or goes public. Public answers can continue as follow-up threads.
+- **Public profiles.** Opt-in pages with an avatar, cover, bio, social links and published answers, plus a short link at `/u/username`.
+- **Sharing.** Downloadable PNG cards for questions and answers, QR codes, native sharing and social previews.
+- **Studio and question library.** A bilingual library of 1,000 questions in 10 categories, saved collections, and designed question cards whose links can be revoked one by one.
+- **Duo.** Private two-player rooms with synchronized reveals, open to members and invited guests.
+- **Admin console.** Users, reports, question library, team, audit log and system health, behind two-step verification.
+- **Arabic and English.** Full right-to-left layouts, with light, dark, black and system themes.
+- **Mobile first.** Layouts are tested from 320 px wide, and the site can be installed as an app with optional push notifications.
+
+## Tech stack
+
+| Layer     | Technology                                                                    |
+| --------- | ----------------------------------------------------------------------------- |
+| Web app   | Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS 4               |
+| Web data  | TanStack Query, Axios, React Hook Form, Zod                                   |
+| Languages | next-intl                                                                     |
+| API       | Node.js 22, Express 5, Joi                                                    |
+| Database  | PostgreSQL 18, Sequelize 6 with versioned migrations                          |
+| Realtime  | Socket.IO 4                                                                   |
+| Media     | sharp, with local disk storage in development and Cloudflare R2 in production |
+| Security  | Helmet, express-rate-limit, bcrypt, JSON Web Tokens, Cloudflare Turnstile     |
+| Testing   | Node.js test runner, Playwright                                               |
+| Hosting   | Railway                                                                       |
+
+## Security
+
+- **Cookie sessions.** Access tokens last 15 minutes and refresh tokens rotate. Session cookies are HttpOnly and SameSite=Strict, and in production also Secure and host-only. Owners can review their sessions and sign out other devices.
+- **CSRF protection.** Every write needs a custom request header, and browser requests must come from an allowed origin.
+- **Security headers.** Pages use a nonce-based Content Security Policy and cannot be framed. The API uses Helmet, and private pages are never cached or indexed.
+- **Rate limits.** Limits apply per visitor, and sensitive actions are also limited per account or per recipient.
+- **Turnstile.** When configured, Cloudflare Turnstile protects registration, anonymous messages and account recovery, and appears at sign-in after repeated failures.
+- **Sender privacy.** Messages are stored without the sender's account, IP address or browser details. Follow-ups and blocking rely on keyed hashes of a random browser token, scoped to one thread or one recipient. The token itself is never stored.
+- **Staff accounts.** Staff need a verified email and an authenticator app, with single-use recovery codes. Access follows the owner, admin and moderator roles, sensitive actions ask for the password and a code again, and console changes are written to an append-only audit log.
+
+## Quality
+
+| Suite                  | Command                 | Tests                                                                    |
+| ---------------------- | ----------------------- | ------------------------------------------------------------------------ |
+| Backend unit tests     | `npm test`              | 26                                                                       |
+| PostgreSQL integration | `npm run test:postgres` | 52: 5 configuration checks and 47 scenarios on a temporary real database |
+| Browser tests          | `npm run test:e2e`      | 48 Playwright tests in 16 files, against a production build and real API |
+
+The browser tests cover both languages, all themes, phone to desktop widths, sharing, Duo and the admin console. ESLint and Prettier check both projects, and the web app also has a strict TypeScript check.
 
 ## Architecture
 
@@ -113,7 +148,7 @@ Run PostgreSQL migrations once before starting the backend. For existing uploads
 
 Open Settings → Reply preferences to choose the initial visibility for new replies. Private is the default. Every reply can override it, and changing the default leaves existing replies alone. Hiding a profile removes its public Q&A, avatars and social links from application endpoints while preserving its stored settings. Archiving a message changes its inbox folder. Deleting the message removes its reply, while deleting the reply keeps the message.
 
-Public profiles live at `/{locale}/profile/{linkId}` and public replies at `/{locale}/reply/{publicReplyId}`. Both use opaque identifiers. Username changes leave sessions, inbox ownership and these links intact. The first change is immediate and subsequent changes have a configurable 30-day cooldown. Usernames are unique under Unicode case folding. Rotating a messaging link explicitly retires the previous messaging and profile paths.
+Public profiles live at `/{locale}/profile/{linkId}` (also `/u/{username}`) and public replies at `/{locale}/reply/{publicReplyId}`. The `{linkId}` and `{publicReplyId}` paths use opaque identifiers, while `/u/{username}` uses the username. Username changes leave sessions, inbox ownership and these links intact. The first change is immediate and subsequent changes have a configurable 30-day cooldown. Usernames are unique under Unicode case folding. Changing the message link stops the previous one from working, and the public profile never reveals a custom link.
 
 An image can be downloaded from either a public or a private reply. Browser file sharing requires device support, and sharing a private image also requires confirmation. Facebook and X can open their web sharing flows for a public reply URL. Instagram and Snapchat use the device share menu when available, with manual upload from a PNG as a fallback. Files render in the browser, and long posts can span several cards. Export each page at its selected format.
 
