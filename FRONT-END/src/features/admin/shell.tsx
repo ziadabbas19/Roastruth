@@ -18,6 +18,7 @@ import {
     Users
 } from 'lucide-react';
 import { Brand } from '@/components/brand';
+import { leaveOverlays } from '@/components/overlay';
 import { Appearance, LanguageLink } from '@/components/preferences';
 import { Failure, Loading } from '@/components/feedback';
 import { httpStatus } from '@/lib/api';
@@ -114,7 +115,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         return () => window.removeEventListener(adminLockedEvent, locked);
     }, [client]);
     useEffect(() => {
-        if (httpStatus(state.error) === 401) window.location.replace('/' + locale + '/login');
+        if (httpStatus(state.error) === 401)
+            leaveOverlays(() => window.location.replace('/' + locale + '/login'));
     }, [state.error, locale]);
 
     const gate = (content: React.ReactNode) => (

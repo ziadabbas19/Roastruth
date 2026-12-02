@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { ChevronDown, Check, Globe2, Laptop, Moon, Sun, Eclipse } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import { Popover } from './overlay';
+import { leaveOverlays, Popover } from './overlay';
 import { localeCookie } from '@/i18n/locales';
 
 const options = [
@@ -31,8 +31,12 @@ export function LanguageLink({ compact = false }: { compact?: boolean }) {
             prefetch={false}
             onNavigate={(event) => {
                 event.preventDefault();
-                window.location.assign(
-                    (localized === path ? path : localized) + window.location.search + window.location.hash
+                leaveOverlays(() =>
+                    window.location.assign(
+                        (localized === path ? path : localized) +
+                            window.location.search +
+                            window.location.hash
+                    )
                 );
             }}
             onClick={() => {

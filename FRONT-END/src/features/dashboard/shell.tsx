@@ -23,7 +23,7 @@ import { useLive } from '@/lib/live';
 import { NotificationBell } from '@/features/notifications/notifications';
 import { Avatar } from '@/components/avatar';
 import { Brand } from '@/components/brand';
-import { Popover } from '@/components/overlay';
+import { leaveOverlays, Popover } from '@/components/overlay';
 import { Appearance, LanguageLink } from '@/components/preferences';
 import { Failure, Loading } from '@/components/feedback';
 import { getAccess, httpStatus, listenForSessionChanges, signOut } from '@/lib/api';
@@ -54,16 +54,16 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
             listenForSessionChanges((change, external) => {
                 if (change === 'signed-out') {
                     setLeaving(true);
-                    window.location.replace(base + '/login');
+                    leaveOverlays(() => window.location.replace(base + '/login'));
                 } else if (external) {
                     setLeaving(true);
-                    window.location.reload();
+                    leaveOverlays(() => window.location.reload());
                 }
             }),
         [base]
     );
     useEffect(() => {
-        if (httpStatus(account.error) === 401) window.location.replace(base + '/login');
+        if (httpStatus(account.error) === 401) leaveOverlays(() => window.location.replace(base + '/login'));
     }, [account.error, base]);
     if (leaving || account.isPending || httpStatus(account.error) === 401) {
         return (

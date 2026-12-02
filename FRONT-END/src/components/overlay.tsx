@@ -17,9 +17,9 @@ interface Layer {
 
 const layers: Layer[] = [];
 const marker = 'roastruthOverlay';
-/** Our own step back is in flight; a link chosen in a menu waits for it in `pendingHref`. */
+/** Our own step back is in flight; a navigation started meanwhile waits for it in `pending`. */
 let steppingBack = false;
-let pendingHref: string | undefined;
+let pending: (() => void) | undefined;
 let navigate: ((href: string) => void) | undefined;
 let timer: number | undefined;
 
@@ -29,6 +29,19 @@ function stepBack() {
     if (steppingBack) return;
     steppingBack = true;
     window.history.back();
+}
+
+/**
+ * Closes every overlay, then navigates. The overlay's history entry is left first, because a step
+ * back cancels a page load that has already started. Use it for any `window.location` navigation
+ * that can happen while a menu or dialog is open.
+ */
+export function leaveOverlays(go: () => void) {
+    // An entry kept from before a reload has no listener yet, and nothing steps back from it.
+    if (!watchingHistory || (!steppingBack && !inHistory())) return go();
+    pending = go;
+    stepBack();
+    for (const item of [...layers].reverse()) item.close();
 }
 
 /**
@@ -50,9 +63,9 @@ function syncHistory(afterPop = false) {
 function onPopState() {
     if (steppingBack) {
         steppingBack = false;
-        const href = pendingHref;
-        pendingHref = undefined;
-        if (href) navigate?.(href);
+        const go = pending;
+        pending = undefined;
+        if (go) go();
         else if (layers.length && !inHistory()) pushEntry();
         return;
     }
@@ -60,8 +73,8 @@ function onPopState() {
     syncHistory(true);
 }
 
-/** A same-site link that the router would open in this tab. */
-function routerLink(event: MouseEvent) {
+/** How to follow a link that opens in this tab. The language link navigates by itself. */
+function linkNavigation(event: MouseEvent) {
     const link = (event.target as Element).closest('a[href]');
     if (
         !(link instanceof HTMLAnchorElement) ||
@@ -73,25 +86,25 @@ function routerLink(event: MouseEvent) {
         event.altKey ||
         link.target ||
         link.hasAttribute('download') ||
-        link.hasAttribute('hreflang') ||
-        link.origin !== window.location.origin
+        link.hasAttribute('hreflang')
     )
         return undefined;
-    return link.pathname + link.search + link.hash;
+    const { href, origin, pathname, search, hash } = link;
+    // The staff console can have its own host, which the router cannot open.
+    return origin === window.location.origin
+        ? () => navigate?.(pathname + search + hash)
+        : () => window.location.assign(href);
 }
 
 function onClick(event: MouseEvent) {
     const layer = layers.at(-1);
     const root = layer?.root.current;
     if (!layer || !root || !(event.target instanceof Node)) return;
-    // A link, inside the overlay or outside a menu, first leaves the overlay's history entry and then
-    // navigates; otherwise that step back would undo the navigation or leave a dead entry behind.
-    const href = inHistory() && !steppingBack ? routerLink(event) : undefined;
-    if (href && (layer.kind === 'menu' || root.contains(event.target))) {
+    // A link inside the overlay or outside a menu.
+    const go = inHistory() && !steppingBack ? linkNavigation(event) : undefined;
+    if (go && (layer.kind === 'menu' || root.contains(event.target))) {
         event.preventDefault();
-        pendingHref = href;
-        stepBack();
-        for (const item of [...layers].reverse()) item.close();
+        leaveOverlays(go);
         return;
     }
     // A modal dialog receives clicks on its backdrop as clicks on itself, outside its box.

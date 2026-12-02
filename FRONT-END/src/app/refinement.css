@@ -1301,15 +1301,20 @@
 /* Account menu: theme and language on phones, where the sidebar is hidden. */
 .account-preferences {
     display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
+    gap: 2px;
     padding-block: 6px;
     border-block: 1px solid var(--border);
 }
+.account-preferences > .quiet-button {
+    justify-content: start;
+}
 .theme-inline {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
     gap: 2px;
+}
+.theme-inline .icon-button {
+    justify-content: center;
 }
 .theme-inline .icon-button[aria-pressed='true'] {
     background: var(--wash);
@@ -1317,7 +1322,7 @@
 }
 @media (max-width: 900px) {
     .account-preferences {
-        display: flex;
+        display: grid;
     }
     .account-popover {
         min-width: 240px;
