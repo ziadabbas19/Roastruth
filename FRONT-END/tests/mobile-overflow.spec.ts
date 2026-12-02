@@ -21,7 +21,8 @@ const appPages = [
     '/duo',
     '/profile',
     '/settings',
-    '/notifications'
+    '/notifications',
+    '/visits'
 ];
 
 async function phone(browser: Browser, locale: string, storageState?: BrowserContextOptions['storageState']) {

@@ -130,7 +130,8 @@
         "explore": "Explore",
         "myProfile": "My profile",
         "admin": "Admin",
-        "openApp": "Open app"
+        "openApp": "Open app",
+        "visits": "Visits"
     },
     "theme": {
         "label": "Appearance",
@@ -308,7 +309,8 @@
         "signOutAllBody": "All current sessions for this account will end.",
         "profile": "Public profile",
         "account": "Account and sessions",
-        "moreWays": "More ways to share"
+        "moreWays": "More ways to share",
+        "visitsToday": "Visits today"
     },
     "inbox": {
         "title": "Inbox",
@@ -411,7 +413,8 @@
         "guidelines1": "Keep messages respectful. Harassment, threats, hate speech, spam, and sharing personal information without permission don’t belong here.",
         "guidelines2": "If a message crosses a line, report it from your inbox. Moderators receive only the selected message and any note you add. You can also delete it, pause reception, or replace the link.",
         "privacy3": "When you send a question or follow-up, your browser keeps a random token in a private cookie. We store only one-way codes derived from it: one tied to that question, so a later follow-up from the same browser can show an “Original asker” badge, and one tied to the recipient, so they can block that browser without learning who you are. The token is never shown to anyone, and none of this uses your IP address or device fingerprinting. You can turn the badge off before sending; clearing cookies or switching devices removes it too. Follow-ups become public only if the recipient answers and publishes them.",
-        "privacy4": "Staff access is limited. Owners and admins can see account email addresses to support and protect accounts, and every view or export is recorded in an internal audit log; moderators see masked addresses only. Staff can’t read private inbox messages unless they were reported or published, can’t see who sent an anonymous message, and never see passwords, sign-in tokens or network addresses. Staff can’t sign in as you."
+        "privacy4": "Staff access is limited. Owners and admins can see account email addresses to support and protect accounts, and every view or export is recorded in an internal audit log; moderators see masked addresses only. Staff can’t read private inbox messages unless they were reported or published, can’t see who sent an anonymous message, and never see passwords, sign-in tokens or network addresses. Staff can’t sign in as you.",
+        "privacy5": "When someone opens a message link, profile link or question link, its owner sees a visit: which link it was, the time, and a general source such as WhatsApp or Instagram. Visitors aren’t identified. We don’t store a name, account, network address, browser details or any visitor code with a visit, and a visit is never connected to a message, though the owner can compare the times of the two. To count each visitor once a day, your browser keeps a random token in a private cookie until the end of the day (UTC). We turn it into a one-way code with a key that changes daily, keep that code in memory only, and never store it. Visits are deleted after 30 days."
     },
     "errors": {
         "notFound": "We couldn’t find that page.",
@@ -1071,5 +1074,29 @@
         "answerTitle": "Your answer was received.",
         "answerBody": "It went to them without your name.",
         "answerAgain": "Answer again"
+    },
+    "visits": {
+        "title": "Visits",
+        "back": "Back to home",
+        "week": "Last 7 days",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "message": "Message link",
+        "profile": "Profile link",
+        "question": "Question link",
+        "source": {
+            "direct": "Direct",
+            "whatsapp": "WhatsApp",
+            "instagram": "Instagram",
+            "facebook": "Facebook",
+            "x": "X",
+            "telegram": "Telegram",
+            "other": "Other"
+        },
+        "emptyTitle": "No visits yet",
+        "empty": "Share your link. Each visit shows up here with its time, never with who it was.",
+        "share": "Share link",
+        "more": "Load more visits",
+        "note": "This list may not include every visitor. Some browsers block counting. Visits are deleted after 30 days."
     }
 }

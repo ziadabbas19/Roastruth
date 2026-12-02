@@ -101,7 +101,7 @@ try {
             requireBackend.resolve('sequelize-cli/lib/sequelize'),
             'db:migrate',
             '--to',
-            '20261202000100-plain-message-links.js'
+            '20261202000200-link-visits.js'
         ],
         {
             cwd: backend,

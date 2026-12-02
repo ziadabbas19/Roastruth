@@ -8,6 +8,14 @@ export const defaultDateTimeStyle: DateTimeStyle = { dateStyle: 'medium', timeSt
 
 export const dateOnlyStyle: DateTimeStyle = { dateStyle: 'medium' };
 
+/** The start of the device's day, today or a number of days ago. */
+export function daysAgo(days: number) {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - days);
+    return date;
+}
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 export function formatDateTime(

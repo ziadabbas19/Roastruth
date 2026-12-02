@@ -1,5 +1,6 @@
 const { queries } = require('./product-db');
 const { validateSubscription } = require('./web-push');
+const { cursorTime, readCursor, pageOf } = require('./cursor');
 
 const categories = ['message', 'response', 'duo', 'security'];
 const defaults = Object.fromEntries(
@@ -8,23 +9,6 @@ const defaults = Object.fromEntries(
         { inApp: true, push: false, email: kind === 'security' ? 'immediate' : 'off' }
     ])
 );
-const uuid = /^[0-9a-f-]{36}$/;
-
-function cursor(value) {
-    if (!value) return [null, null];
-    try {
-        const [time, id] = JSON.parse(Buffer.from(value, 'base64url').toString());
-        return typeof time === 'string' &&
-            /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(time) &&
-            Number.isFinite(Date.parse(time)) &&
-            typeof id === 'string' &&
-            uuid.test(id)
-            ? [time, id]
-            : null;
-    } catch {
-        return null;
-    }
-}
 
 module.exports = function notifications(db, jobs, config, push, events) {
     const { one, rows } = queries(db);
@@ -111,30 +95,16 @@ module.exports = function notifications(db, jobs, config, push, events) {
             );
         },
         async list(owner, after) {
-            const position = cursor(after);
+            const position = readCursor(after);
             if (!position) return null;
             const results = await rows(
                 `SELECT id,category,target,read_at AS "readAt",created_at AS "createdAt",
-                to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime"
+                ${cursorTime('created_at')}
                 FROM notifications WHERE user_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2,$3::uuid))
                 ORDER BY created_at DESC,id DESC LIMIT 21`,
                 [owner, ...position]
             );
-            const items = results.slice(0, 20);
-            const last = items.at(-1);
-            return {
-                items: items.map(({ id, category, target, readAt, createdAt }) => ({
-                    id,
-                    category,
-                    target,
-                    readAt,
-                    createdAt
-                })),
-                next:
-                    results.length > 20
-                        ? Buffer.from(JSON.stringify([last.cursorTime, last.id])).toString('base64url')
-                        : null
-            };
+            return pageOf(results, 20);
         },
         async unread(owner) {
             return (

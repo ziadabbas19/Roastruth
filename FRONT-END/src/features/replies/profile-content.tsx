@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { PublicIdentity } from '@/features/replies/public-identity';
 import { PublicProfileFeed } from '@/features/replies/public-feed';
+import { RecordVisit } from '@/features/visits/record-visit';
 import { publicFeed, publicProfile } from '@/lib/public-data';
 import { isLocale } from '@/i18n/locales';
 import { brandSocialImage } from '@/lib/brand-assets';
@@ -38,6 +39,7 @@ export async function ProfileContent({ params }: Props) {
         <div className="container social-flow">
             <PublicIdentity locale={locale} profile={data.profile} linkId={linkId} mayOwn={mayOwn} />
             <PublicProfileFeed initial={feed} profile={{ ...data.profile, publicLinkId: linkId }} />
+            <RecordVisit link={{ profile: linkId }} />
         </div>
     );
 }

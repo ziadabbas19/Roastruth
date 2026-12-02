@@ -37,6 +37,14 @@ module.exports = function senderSafety(secret) {
                   .update(scope + '\n' + id + '\n' + token)
                   .digest()
             : null;
+    const isBlocked = async (one, ownerId, senderKey) =>
+        Boolean(
+            senderKey &&
+            (await one('SELECT 1 AS blocked FROM sender_blocks WHERE owner_id=$1 AND sender_key=$2', [
+                ownerId,
+                senderKey
+            ]))
+        );
     return {
         /** Proves later that a follow-up comes from the browser that asked the thread's first question. */
         askerKey: (messageId, token) => hash('thread', messageId, token),
@@ -49,14 +57,9 @@ module.exports = function senderSafety(secret) {
         /** Messages from blocked senders or with blocked words are dropped without telling the sender. */
         async dropped(one, recipient, senderKey, content) {
             if (containsBlockedWord(content, recipient.blockedWords)) return true;
-            return Boolean(
-                senderKey &&
-                (await one('SELECT 1 AS blocked FROM sender_blocks WHERE owner_id=$1 AND sender_key=$2', [
-                    recipient.id,
-                    senderKey
-                ]))
-            );
-        }
+            return isBlocked(one, recipient.id, senderKey);
+        },
+        blocked: (one, ownerId, token) => isBlocked(one, ownerId, hash('sender', ownerId, token))
     };
 };
 module.exports.containsBlockedWord = containsBlockedWord;

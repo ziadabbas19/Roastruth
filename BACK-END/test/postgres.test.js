@@ -159,13 +159,7 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
         JWT_SECRET: secret.toString('base64url')
     };
     const run = (command, args) => exec(command, args, { cwd: root, env, timeout: 60000 });
-    const hotfixMigration = '20261202000100-plain-message-links.js';
-    const cli = (...args) =>
-        run(process.execPath, [
-            require.resolve('sequelize-cli/lib/sequelize'),
-            ...args,
-            ...(args.length === 1 && args[0] === 'db:migrate' ? ['--to', hotfixMigration] : [])
-        ]);
+    const cli = (...args) => run(process.execPath, [require.resolve('sequelize-cli/lib/sequelize'), ...args]);
     let started = false;
     let db;
     let backend;
@@ -1717,5 +1711,6 @@ test('PostgreSQL foundation on a new private cluster', { timeout: 180000 }, asyn
     await require('./product-integration')(t, db, backend, User);
     await require('./security-integration')(t, db, env);
     await require('./threads-integration')(t, db, env);
+    await require('./visits-integration')(t, db, env, cli);
     await require('./admin-integration')(t, db, env, cli);
 });

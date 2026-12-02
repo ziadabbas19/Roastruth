@@ -6,6 +6,7 @@ module.exports = function authMiddleware(auth, config) {
     const refresh = prefix + 'rt_refresh';
     const binding = prefix + 'rt_device';
     const adminCookie = prefix + 'rt_admin';
+    const sender = prefix + 'rt_sender';
     const cookie = { httpOnly: true, secure: config.production, sameSite: 'strict', path: '/' };
 
     function read(req, name) {
@@ -14,6 +15,19 @@ module.exports = function authMiddleware(auth, config) {
             .map(value => value.trim())
             .filter(value => value.startsWith(name + '='));
         return values.length === 1 ? values[0].slice(name.length + 1) : undefined;
+    }
+
+    const token = (req, name) => {
+        const value = read(req, name);
+        return /^[A-Za-z0-9_-]{43}$/.test(value || '') ? value : undefined;
+    };
+    /** A random token the browser keeps in a private cookie, created on first use. */
+    function browserToken(req, res, name, options) {
+        const current = token(req, name);
+        if (current) return current;
+        const created = randomBytes(32).toString('base64url');
+        res.cookie(name, created, { ...cookie, sameSite: 'lax', ...options });
+        return created;
     }
 
     const safe = req => ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
@@ -30,14 +44,15 @@ module.exports = function authMiddleware(auth, config) {
         user: req => auth.authenticate(read(req, access)),
         getGuest: req => read(req, prefix + 'rt_duo'),
         /** Random per-browser sender token; only keyed hashes of it are stored server-side. */
-        sender(req, res) {
-            const name = prefix + 'rt_sender';
-            const current = read(req, name);
-            if (/^[A-Za-z0-9_-]{43}$/.test(current || '')) return current;
-            const token = randomBytes(32).toString('base64url');
-            res.cookie(name, token, { ...cookie, sameSite: 'lax', maxAge: 365 * 86400000 });
-            return token;
-        },
+        sender: (req, res) => browserToken(req, res, sender, { maxAge: 365 * 86400000 }),
+        /** The sender token of a browser that already has one; never creates it. */
+        knownSender: req => token(req, sender),
+        /** Separate from the sender token, and gone when the UTC day ends. */
+        visitor: (req, res) =>
+            browserToken(req, res, prefix + 'rt_visit', {
+                expires: new Date(new Date().setUTCHours(24, 0, 0, 0))
+            }),
+        account: req => auth.accountOf(read(req, refresh)),
         setGuest: (res, token) => res.cookie(prefix + 'rt_duo', token, { ...cookie, maxAge: 86400000 }),
         noStore(req, res, next) {
             res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });

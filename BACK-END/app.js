@@ -28,6 +28,7 @@ function createApp({
     oauth,
     turnstile,
     notifications,
+    visits,
     admin,
     limits = profileConfig({})
 }) {
@@ -54,6 +55,11 @@ function createApp({
     app.use('/api/auth', authRoutes(auth, security, { accounts, oauth, turnstile, config, usernames }));
     if (notifications)
         app.use('/api/me/notifications', require('./routes/notifications')(notifications, security));
+    if (visits) {
+        const { publicVisits, ownerVisits } = require('./routes/visits');
+        app.use('/api/visits', publicVisits(visits, security));
+        app.use('/api/me/visits', ownerVisits(visits, security));
+    }
     app.use(
         '/api/me',
         privateRoutes(messaging, moderation, security, { replies, avatars, covers, usernames, limits })

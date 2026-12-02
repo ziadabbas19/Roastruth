@@ -3,6 +3,7 @@ import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 import type { CoverPreset } from './covers';
 import type { PersonalDesign } from '@/features/share/personal-card';
 import type { Localized } from '@/features/library/types';
+import type { VisitSource } from '@/features/visits/source';
 
 export type Visibility = 'public' | 'private';
 export const socialFields = ['facebookUrl', 'xUrl', 'instagramUrl', 'snapchatUrl', 'websiteUrl'] as const;
@@ -376,6 +377,30 @@ export const blockSender = (id: string) => api.post('/me/messages/' + linkPath(i
 export const getBlockedSenders = async (signal?: AbortSignal) =>
     (await api.get<{ count: number }>('/me/blocks', { signal })).data.count;
 export const unblockSenders = () => api.delete('/me/blocks');
+
+/** A message link, one of its question links, or a profile by its id. */
+export type VisitedLink = { handle: string; prompt?: string } | { profile: string };
+export interface Visit {
+    id: string;
+    kind: 'message' | 'profile' | 'question';
+    /** The custom ending of the link, or null for the plain link. */
+    ending: string | null;
+    question: Localized | null;
+    source: VisitSource;
+    visitedAt: string;
+}
+export const recordVisit = (link: VisitedLink, source: VisitSource) =>
+    direct.post('/visits', { ...link, source });
+export const getVisits = async (after: string | null, signal: AbortSignal) =>
+    (
+        await api.get<{ items: Visit[]; next: string | null }>('/me/visits', {
+            params: after ? { after } : undefined,
+            signal
+        })
+    ).data;
+export const getVisitCount = async (since: Date, signal: AbortSignal) =>
+    (await api.get<{ count: number }>('/me/visits/count', { params: { since: since.toISOString() }, signal }))
+        .data.count;
 
 const ownerReplyPath = (id: string) => '/me/messages/' + linkPath(id) + '/reply';
 

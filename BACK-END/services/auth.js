@@ -152,6 +152,15 @@ module.exports = function createAuth(sequelize, { User, RefreshSession }, secret
         activeSession,
         revoke,
         activeFamily,
+        /** The account this browser signed in to, even once its short access token has expired. */
+        async accountOf(refresh) {
+            if (!validToken(refresh)) return null;
+            const session = await tokenRows.findOne({
+                attributes: ['userId'],
+                where: { tokenHash: hashToken(refresh) }
+            });
+            return session?.userId ?? null;
+        },
         updateRecent(familyId, userId, transaction) {
             return RefreshSession.update(
                 { authenticatedAt: new Date() },

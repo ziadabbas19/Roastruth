@@ -8,6 +8,7 @@ Roastruth is an anonymous Q&A platform in Arabic and English. People send anonym
 
 - **Message links.** Every account has a plain link, `roastruth.com/username`, and can switch to a custom one, `roastruth.com/username~ending`. Only the active link receives messages.
 - **Inbox and replies.** Search, filters, unread counts and archive, with one editable reply per message that stays private or goes public. Public answers can continue as follow-up threads.
+- **Link visits.** A private list of when each link was opened and a coarse source, without identifying visitors.
 - **Public profiles.** Opt-in pages with an avatar, cover, bio, social links and published answers, plus a short link at `/u/username`.
 - **Sharing.** Downloadable PNG cards for questions and answers, QR codes, native sharing and social previews.
 - **Studio and question library.** A bilingual library of 1,000 questions in 10 categories, saved collections, and designed question cards whose links can be revoked one by one.
@@ -46,8 +47,8 @@ Roastruth is an anonymous Q&A platform in Arabic and English. People send anonym
 | Suite                  | Command                 | Tests                                                                    |
 | ---------------------- | ----------------------- | ------------------------------------------------------------------------ |
 | Backend unit tests     | `npm test`              | 26                                                                       |
-| PostgreSQL integration | `npm run test:postgres` | 52: 5 configuration checks and 47 scenarios on a temporary real database |
-| Browser tests          | `npm run test:e2e`      | 48 Playwright tests in 16 files, against a production build and real API |
+| PostgreSQL integration | `npm run test:postgres` | 62: 5 configuration checks and 57 scenarios on a temporary real database |
+| Browser tests          | `npm run test:e2e`      | 51 Playwright tests in 17 files, against a production build and real API |
 
 The browser tests cover both languages, all themes, phone to desktop widths, sharing, Duo and the admin console. ESLint and Prettier check both projects, and the web app also has a strict TypeScript check.
 

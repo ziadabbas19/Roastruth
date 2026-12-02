@@ -19,14 +19,15 @@ function client(base) {
     const jar = new Map();
     return {
         jar,
-        async call(path, { method = 'GET', body } = {}) {
+        async call(path, { method = 'GET', body, headers } = {}) {
             const response = await fetch(base + path, {
                 method,
                 headers: {
                     cookie: [...jar.values()].join('; '),
                     'Content-Type': 'application/json',
                     'X-Roastruth-Request': '1',
-                    ...edge(method, path)
+                    ...edge(method, path),
+                    ...headers
                 },
                 body: body === undefined ? undefined : JSON.stringify(body)
             });

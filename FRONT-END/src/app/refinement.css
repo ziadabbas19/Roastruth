@@ -1594,8 +1594,10 @@
     margin: 0;
     font-size: var(--text-xl);
 }
-.overview .overview-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 720px) {
+    .overview .overview-stat:last-child {
+        grid-column: 1 / -1;
+    }
 }
 .overview .overview-stat {
     text-decoration: none;
@@ -1628,6 +1630,77 @@
 }
 .verification-banner .verification-flow {
     grid-column: 1 / -1;
+}
+
+/* Visits: a list grouped by day, like a phone's recents. */
+.visits-heading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.visits-heading h1 {
+    margin: 0;
+    font-size: var(--text-xl);
+}
+.visits-total {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+}
+.visits-total strong {
+    margin-inline-start: auto;
+    font-size: 2rem;
+    line-height: 1.05;
+}
+.visits-total svg,
+.visit-icon {
+    color: var(--accent-ink);
+}
+.visits-day h2 {
+    margin: 0 0 8px;
+    font-size: var(--text-sm);
+    color: var(--muted);
+}
+.visits-day ul {
+    list-style: none;
+    margin: 0;
+    padding: 0 14px;
+}
+.visits-day li + li {
+    border-block-start: 1px solid var(--border);
+}
+.visits-day a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding-block: 10px;
+    color: var(--ink);
+    text-decoration: none;
+}
+.visits-day svg {
+    flex: none;
+}
+.visit-link {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.visit-link strong {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+.visits-day small,
+.visits-day time {
+    color: var(--muted);
+    font-size: var(--text-sm);
+}
+.visits-day time {
+    white-space: nowrap;
 }
 
 /* User-written text follows its own language, whatever the page language. */

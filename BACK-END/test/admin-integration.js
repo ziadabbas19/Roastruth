@@ -1056,7 +1056,7 @@ module.exports = async function adminConsole(t, db, env, cli) {
             const system = await json(get(admin, '/system'));
             assert.equal(system.version, require('../package.json').version);
             assert.deepEqual(system.migrations.pending, []);
-            assert.equal(system.migrations.latest, '20261202000100-plain-message-links.js');
+            assert.equal(system.migrations.latest, '20261202000200-link-visits.js');
             assert.equal(system.delivery.find(row => row.channel === 'email').failed24h, 1);
         });
 
@@ -1086,9 +1086,8 @@ module.exports = async function adminConsole(t, db, env, cli) {
         });
 
         await t.test('rollback refuses to discard admin decisions', async () => {
-            // The plain link and index migrations roll back and reapply cleanly; the console schema keeps its data.
-            await cli('db:migrate:undo');
-            await cli('db:migrate:undo');
+            // The visits, plain link and index migrations roll back and reapply cleanly; the console schema keeps its data.
+            for (let step = 0; step < 3; step++) await cli('db:migrate:undo');
             await assert.rejects(cli('db:migrate:undo'), /Admin console rollback would discard/);
             await cli('db:migrate');
         });

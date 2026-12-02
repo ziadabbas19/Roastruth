@@ -53,7 +53,8 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             '20261129000360-optional-email-verification.js',
             '20261129000370-threads-and-sender-safety.js',
             '20261129000400-admin-console.js',
-            '20261202000100-plain-message-links.js'
+            '20261202000100-plain-message-links.js',
+            '20261202000200-link-visits.js'
         ];
         const migrations = await sequelize.query(
             'SELECT name FROM "SequelizeMeta" WHERE name = ANY($1::text[])',
@@ -140,6 +141,7 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             notifications,
             safety
         );
+        const visits = require('../services/visits')(sequelize, safety);
         if (env.NODE_ENV !== 'test') {
             const sweep = () => {
                 cleanup ??= Promise.all([
@@ -147,6 +149,7 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
                     covers.sweep(),
                     studio.sweep(),
                     notifications.sweep(),
+                    visits.sweep(),
                     jobs.sweep(),
                     oauth.sweep(),
                     turnstile.sweep()
@@ -187,6 +190,7 @@ module.exports = async function connectToDB(env = process.env, { request = fetch
             oauth,
             turnstile,
             notifications,
+            visits,
             drain,
             config,
             close

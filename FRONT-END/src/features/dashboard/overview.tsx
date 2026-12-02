@@ -1,27 +1,56 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUpRight, Inbox, Radio } from 'lucide-react';
+import { ArrowUpRight, Eye, Inbox, Radio, type LucideIcon } from 'lucide-react';
 import { usePublicOrigin } from '@/components/providers';
 import { VerificationBanner } from '@/features/auth/verification-banner';
 import { LinkTools, ProfileLink } from '@/features/share/link-tools';
 import { messagePath, profilePath } from '@/lib/links';
 import { useLocale, useTranslations, useFormatter } from 'next-intl';
 import { LocalTime } from '@/components/local-time';
-import { useQuery } from '@tanstack/react-query';
-import { profileQuery, recentQuery, unreadQuery } from '@/lib/queries';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { profileQuery, recentQuery, unreadQuery, visitCountQuery } from '@/lib/queries';
+import { useSettled } from '@/lib/settled';
 import { AnonymousAvatar } from '@/components/anonymous-avatar';
 import { Failure, Loading } from '@/components/feedback';
+
+function CountCard({
+    href,
+    prefetch,
+    Icon,
+    title,
+    count
+}: {
+    href: string;
+    prefetch?: boolean;
+    Icon: LucideIcon;
+    title: string;
+    count: UseQueryResult<number>;
+}) {
+    const format = useFormatter();
+    return (
+        <Link className="panel overview-stat" href={href} prefetch={prefetch}>
+            <Icon size={22} aria-hidden="true" />
+            <span>{title}</span>
+            {count.isError ? (
+                <Failure error={count.error} retry={() => void count.refetch()} />
+            ) : (
+                <strong className="metric">{count.isPending ? '–' : format.number(count.data)}</strong>
+            )}
+        </Link>
+    );
+}
 
 export default function Overview() {
     const base = `/${useLocale()}/app`;
     const t = useTranslations('dashboard');
     const nav = useTranslations('nav');
-    const format = useFormatter();
     const origin = usePublicOrigin();
     const account = useQuery(profileQuery);
     const unread = useQuery(unreadQuery);
+    const visits = useQuery(visitCountQuery('today'));
     const recent = useQuery(recentQuery);
+    const settled = useSettled();
     if (!account.data) return <Loading block />;
     const name = account.data.displayName || account.data.username;
     const url = new URL(messagePath(account.data.publicHandle), origin).href;
@@ -42,17 +71,14 @@ export default function Overview() {
             </section>
             {!account.data.emailVerified && <VerificationBanner />}
             <div className="overview-grid">
-                <Link className="panel overview-stat" href={base + '/inbox'}>
-                    <Inbox size={22} aria-hidden="true" />
-                    <span>{t('unread')}</span>
-                    {unread.isPending ? (
-                        <Loading />
-                    ) : unread.isError ? (
-                        <Failure error={unread.error} retry={() => void unread.refetch()} />
-                    ) : (
-                        <strong className="metric">{format.number(unread.data)}</strong>
-                    )}
-                </Link>
+                <CountCard href={base + '/inbox'} Icon={Inbox} title={t('unread')} count={unread} />
+                <CountCard
+                    href={base + '/visits'}
+                    prefetch={settled}
+                    Icon={Eye}
+                    title={t('visitsToday')}
+                    count={visits}
+                />
                 <Link className="panel overview-stat" href={base + '/settings#privacy'}>
                     <Radio size={22} aria-hidden="true" />
                     <span>{t('receive')}</span>

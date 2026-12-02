@@ -14,7 +14,7 @@ async function resolve(params: Props['params']) {
         case 'privacy':
             return {
                 title: t.privacy,
-                copy: [t.privacy1, t.privacy2, t.privacy3, t.privacy4],
+                copy: [t.privacy1, t.privacy2, t.privacy3, t.privacy5, t.privacy4],
                 draft: t.draft
             };
         case 'guidelines':

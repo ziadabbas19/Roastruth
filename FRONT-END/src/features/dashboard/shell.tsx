@@ -182,6 +182,9 @@ export default function PrivateShell({ children }: { children: React.ReactNode }
                         <Link href={base + '/app/share'} prefetch={settled}>
                             {t('share')}
                         </Link>
+                        <Link href={base + '/app/visits'} prefetch={settled}>
+                            {t('visits')}
+                        </Link>
                         <Link href={base + '/app/settings'} prefetch={settled}>
                             {t('settings')}
                         </Link>

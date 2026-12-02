@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import PublicQuestion from '@/features/studio/answer';
+import { RecordVisit } from '@/features/visits/record-visit';
 import { publicAddress, publicPrompt } from '@/lib/public-data';
 import { label } from '@/features/library/types';
 import { socialMetadata } from '@/features/share/social-metadata';
@@ -40,6 +41,7 @@ export default async function Page({ params }: Props) {
                 endpoint={'/studio/p/' + encodeURIComponent(p.handle) + '/' + p.path}
                 canonicalPath={'/' + encodeURIComponent(p.handle) + '/' + p.path}
             />
+            <RecordVisit link={{ handle: p.handle, prompt: p.path }} />
         </div>
     );
 }

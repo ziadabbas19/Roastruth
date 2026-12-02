@@ -6317,6 +6317,258 @@
                     }
                 }
             }
+        },
+        "/api/visits": {
+            "post": {
+                "summary": "Report a visit to a message, question or profile link from a loaded page",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["source"],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "handle": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                    },
+                                    "prompt": {
+                                        "type": "string",
+                                        "description": "Question path; requires handle"
+                                    },
+                                    "profile": {
+                                        "type": "string",
+                                        "description": "Public profile id"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "enum": [
+                                            "direct",
+                                            "whatsapp",
+                                            "instagram",
+                                            "facebook",
+                                            "x",
+                                            "telegram",
+                                            "other"
+                                        ]
+                                    }
+                                },
+                                "oneOf": [
+                                    {
+                                        "required": ["handle"]
+                                    },
+                                    {
+                                        "required": ["profile"]
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Received, whether or not the visit counts"
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Request origin or CSRF header rejected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/me/visits": {
+            "get": {
+                "summary": "List visits to the account’s links, newest first",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 180
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["items", "next"],
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "required": [
+                                                    "id",
+                                                    "kind",
+                                                    "ending",
+                                                    "question",
+                                                    "source",
+                                                    "visitedAt"
+                                                ],
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "kind": {
+                                                        "type": "string",
+                                                        "enum": ["message", "profile", "question"]
+                                                    },
+                                                    "ending": {
+                                                        "type": ["string", "null"]
+                                                    },
+                                                    "question": {
+                                                        "type": ["object", "null"]
+                                                    },
+                                                    "source": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "direct",
+                                                            "whatsapp",
+                                                            "instagram",
+                                                            "facebook",
+                                                            "x",
+                                                            "telegram",
+                                                            "other"
+                                                        ]
+                                                    },
+                                                    "visitedAt": {
+                                                        "type": "string",
+                                                        "format": "date-time"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "next": {
+                                            "type": ["string", "null"]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid cursor",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/me/visits/count": {
+            "get": {
+                "summary": "Count visits since a moment in the last 30 days",
+                "security": [
+                    {
+                        "accessCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "since",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["count"],
+                                    "properties": {
+                                        "count": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {

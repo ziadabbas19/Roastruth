@@ -145,6 +145,14 @@ node -e 'const e=require("node:crypto").createECDH("prime256v1");e.generateKeys(
 4. Verify old accounts, public routes, R2, Socket.IO, anonymous messaging, and the optional integrations in order. Use separate controlled test users and verified test mailboxes for any live smoke tests. Run a loopback or staging dry run first. Confirm Instagram, Snapchat, and WhatsApp handoff on installed apps, plus the real X and WhatsApp link unfurls.
 5. Roll back application versions first and leave the additive migrations in place. A schema rollback drops delivery jobs, connected-account and notification data, so use it only against a restored backup with an explicit reconciliation plan for writes made after the snapshot. If rolling back to a version without OAuth, account for users with provider-only credentials before disabling their sign-in path. Restore the matching R2 data only if the rollback changes storage references.
 
+## Link visits
+
+A public page reports its own visit with `POST /api/visits` after it has loaded and is on screen, so link previews never count. The server skips known bots, the owner's signed-in browser, blocked senders, and paused, hidden or retired links. The answer is 204 either way.
+
+`link_visits` stores the link, a coarse source and the time. It has no visitor column and no reference to messages. Each visitor counts once per link per UTC day. The browser keeps a random `rt_visit` cookie until the day ends, and the process holds a keyed hash of it in memory only, under a random key that changes every day. A restart forgets the hashes, so a returning visitor can count again that day. Several API instances would each count separately. The daily cleanup deletes visits older than 30 days, and reads already leave them out.
+
+`GET /api/me/visits` returns the owner's list in pages of 30. `GET /api/me/visits/count?since=` takes the start of the day or week in the owner's time zone. Rolling back `20261202000200-link-visits.js` drops only this log. Roll back the application first, because the new backend requires the migration.
+
 ## Database and verification
 
 Run `npm run db:seed` only in an isolated development or test environment. The seeder uses synthetic data with fixed identifiers. `npm run db:unseed` removes its sample rows in a transaction and refuses to remove profiles with dependent data.
